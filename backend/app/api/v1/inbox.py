@@ -14,7 +14,12 @@ from app.models.job import JobOffer
 from app.schemas.inbox import ExtractedJobPayload, InboxCheckResponse, InboxResponse
 from app.schemas.realtime import RealtimeEventPayload
 from app.services.events_broadcaster import events_broadcaster
-from app.services.job_parser import canonicalize_url, sanitize_work_model_details
+from app.services.heuristic_job_parser import detect_contract_type, detect_language
+from app.services.job_parser import (
+    canonicalize_url,
+    job_parser_worker,
+    sanitize_work_model_details,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -238,13 +243,21 @@ async def ingest_job_offer(
             created_at=existing.created_at,
         )
 
+    detected_language = detect_language(payload.description_text, payload.title)
+    detected_contract = detect_contract_type(
+        payload.contract_type_raw,
+        payload.salary_raw,
+        payload.description_text,
+    )
+
     job_offer = JobOffer(
         source_url=canonical_url,
         source_portal=payload.source_portal,
         company_name=payload.company,
         role_title=payload.title,
         status="inbox",
-        language="pl",  # Default pipeline language
+        language=detected_language,
+        contract_type=detected_contract,
         work_model=payload.work_model,
         work_model_details=sanitize_work_model_details(payload.work_model_details),
         locations=payload.locations,
@@ -262,6 +275,7 @@ async def ingest_job_offer(
     db.add(job_offer)
     await db.commit()
     await db.refresh(job_offer)
+    job_parser_worker.notify()
 
     logger.info("Successfully ingested job offer %s from %s", job_offer.id, payload.source_portal)
     await events_broadcaster.broadcast(

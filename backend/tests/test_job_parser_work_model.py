@@ -62,7 +62,7 @@ async def test_job_parser_traditional_mode_detects_hybrid(cleanup_jobs: list[Job
 
         assert job.status == "ready"
         assert job.work_model == "hybrid"
-        assert job.work_model_details == "Wykryto wymóg pracy hybrydowej w opisie"
+        assert job.work_model_details == "1-2 dni w tygodniu w biurze w Warszawie"
 
 
 @pytest.mark.asyncio
@@ -155,13 +155,13 @@ async def test_job_parser_ai_mode_overrides_remote_to_hybrid_and_guards_none(
             assert mock_generate_json.called
             call_kwargs = mock_generate_json.call_args.kwargs
             assert "CRITICAL WORK MODEL & ATTENDANCE RULE" in call_kwargs["system_prompt"]
-            assert "CRITICAL WORK MODEL & ATTENDANCE RULE" in call_kwargs["user_prompt"]
+            assert "CRITICAL WORK MODEL & ATTENDANCE RULE" not in call_kwargs["user_prompt"]
             assert "Initial Work Model Tag: remote" in call_kwargs["user_prompt"]
 
         assert job.status == "ready"
         assert job.work_model == "hybrid"
         assert job.work_model_details == "Hybrydowo: 1-2 dni w tygodniu w biurze w Warszawie"
-        assert job.structured_data["must_have"] == []
+        assert job.structured_data["must_have"] == ["Python"]
         assert job.structured_data["nice_to_have"] == []
         assert job.structured_data["benefits"] == []
         assert job.structured_data["tech_stack"] == ["Python", "PostgreSQL"]
@@ -218,14 +218,15 @@ async def test_job_parser_ai_mode_preserves_remote(cleanup_jobs: list[JobOffer])
 
 
 @pytest.mark.asyncio
-async def test_job_parser_prompt_expands_raw_text_to_8000_chars(
+async def test_job_parser_prompt_caps_raw_text_at_4500_chars_and_strips_gdpr(
     cleanup_jobs: list[JobOffer],
 ):
-    """Verify raw_text up to 8000 chars is included in user_prompt."""
+    """Verify raw_text is stripped of GDPR clauses and capped at 4500 chars in user_prompt."""
     worker = JobParserWorker()
-    padding = "X" * 3000
+    padding = "X" * 1800
     description = (
-        f"Początek oferty. {padding} Środek oferty. {padding} Klauzula na końcu 6000 znaków."
+        f"Początek oferty. {padding} Środek oferty. {padding} Koniec treści właściwej.\n\n"
+        "Klauzula RODO: Wyrażam zgodę na przetwarzanie moich danych osobowych."
     )
     ai_mock_response = {
         "role_summary": "Summary",
@@ -263,7 +264,8 @@ async def test_job_parser_prompt_expands_raw_text_to_8000_chars(
 
             call_kwargs = mock_generate_json.call_args.kwargs
             user_prompt = call_kwargs["user_prompt"]
-            assert "Klauzula na końcu 6000 znaków." in user_prompt
+            assert "Koniec treści właściwej." in user_prompt
+            assert "Wyrażam zgodę na przetwarzanie" not in user_prompt
 
 
 def test_sanitize_work_model_details_user_reported_essay():

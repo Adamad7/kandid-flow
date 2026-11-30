@@ -85,6 +85,11 @@ export interface ExtractedJobPayload {
   description_text: string;
   requirements_raw: string[];
   tech_stack_raw?: string[];
+  must_have_raw?: string[];
+  nice_to_have_raw?: string[];
+  benefits_raw?: string[];
+  experience_level_raw?: string | null;
+  contract_type_raw?: string | null;
   application_deadline?: string | null;
   notes?: string | null;
   rating: number;

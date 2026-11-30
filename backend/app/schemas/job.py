@@ -69,6 +69,57 @@ class StructuredJobData(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
 
+class JobParsingLLMOutput(BaseModel):
+    """Strict Pydantic v2 Structured Output schema for full AI job parsing."""
+
+    role_summary: str | None = Field(default=None, description="Concise 2-sentence summary of role")
+    must_have: list[str] = Field(
+        default_factory=list, description="Must-have requirements and key skills"
+    )
+    nice_to_have: list[str] = Field(
+        default_factory=list, description="Nice-to-have or optional qualifications"
+    )
+    tech_stack: list[str] = Field(
+        default_factory=list, description="Specific technologies, frameworks, and tools"
+    )
+    benefits: list[str] = Field(
+        default_factory=list, description="Key employment perks and benefits"
+    )
+    experience_level: str | None = Field(
+        default=None, description="Normalized seniority level (Intern, Junior, Mid, Senior, Lead)"
+    )
+    work_model: WorkModelType | None = Field(
+        default=None, description="Work model classification: remote, hybrid, or onsite"
+    )
+    work_model_details: str | None = Field(
+        default=None, description="Concise factual office attendance schedule or null"
+    )
+    application_deadline: str | None = Field(
+        default=None, description="Application deadline in YYYY-MM-DD format or null"
+    )
+    company_name: str | None = Field(default=None, description="Hiring company name")
+    role_title: str | None = Field(default=None, description="Cleaned role title")
+
+    model_config = ConfigDict(extra="ignore")
+
+
+class JobParsingMicroLLMOutput(BaseModel):
+    """Strict Pydantic v2 Structured Output schema for Micro-AI hybrid job parsing."""
+
+    role_summary: str = Field(..., description="Concise 2-sentence summary of the role")
+    experience_level: str | None = Field(
+        default=None, description="Normalized seniority level (Intern, Junior, Mid, Senior, Lead)"
+    )
+    work_model: WorkModelType | None = Field(
+        default=None, description="Work model classification: remote, hybrid, or onsite"
+    )
+    work_model_details: str | None = Field(
+        default=None, description="Concise factual office attendance schedule or null"
+    )
+
+    model_config = ConfigDict(extra="ignore")
+
+
 class JobOfferBase(BaseModel):
     """Base fields shared across Job Offer operations."""
 

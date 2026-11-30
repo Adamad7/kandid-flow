@@ -1,5 +1,6 @@
 """Resilient LLM orchestration client with local Ollama and Cloud API fallback."""
 
+import asyncio
 import json
 import logging
 import os
@@ -150,6 +151,156 @@ class LLMClient:
     def __init__(self) -> None:
         self.gemini_api_key = settings.GEMINI_API_KEY
         self.openai_api_key = settings.OPENAI_API_KEY
+        self._http_client: httpx.AsyncClient | None = None
+        self._http_client_loop: asyncio.AbstractEventLoop | None = None
+
+    async def _get_http_client(self) -> httpx.AsyncClient:
+        """Lazily initialize or refresh a shared httpx.AsyncClient bound to the active loop."""
+        current_loop = asyncio.get_running_loop()
+        if (
+            self._http_client is None
+            or self._http_client.is_closed
+            or self._http_client_loop is not current_loop
+        ):
+            self._http_client = httpx.AsyncClient()
+            self._http_client_loop = current_loop
+        return self._http_client
+
+    async def close(self) -> None:
+        """Close shared HTTP client gracefully."""
+        if self._http_client is not None and not self._http_client.is_closed:
+            await self._http_client.aclose()
+        self._http_client = None
+        self._http_client_loop = None
+
+    async def _call_litellm_once_with_503_retry(
+        self,
+        *,
+        litellm_model: str,
+        api_key: str,
+        messages: list[dict[str, str]],
+        response_format: dict[str, Any],
+        max_tokens: int,
+        timeout: float,
+        temperature: float,
+        extra_kwargs: dict[str, Any],
+    ) -> Any:
+        """Execute litellm.acompletion with a single short retry on transient 503 spikes."""
+        import litellm
+
+        for attempt in range(2):
+            try:
+                response = await litellm.acompletion(
+                    model=litellm_model,
+                    api_key=api_key,
+                    messages=messages,
+                    response_format=response_format,
+                    max_tokens=max_tokens,
+                    temperature=temperature,
+                    timeout=timeout,
+                    **extra_kwargs,
+                )
+                content = response.choices[0].message.content
+                return _extract_json_data(content)
+            except Exception as err:
+                err_lower = str(err).lower()
+                is_transient_503 = any(
+                    tok in err_lower for tok in ("503", "unavailable", "high demand", "overloaded")
+                )
+                if attempt == 0 and is_transient_503:
+                    logger.warning(
+                        "Cloud provider (%s) returned transient 503/unavailable, retrying once: %s",
+                        litellm_model,
+                        err,
+                    )
+                    await asyncio.sleep(2.0)
+                    continue
+                raise
+
+    async def _call_litellm_json(
+        self,
+        *,
+        litellm_model: str,
+        api_key: str,
+        system_prompt: str,
+        user_prompt: str,
+        max_tokens: int,
+        timeout: float,
+        temperature: float,
+        response_schema: dict[str, Any] | None,
+        extra_kwargs: dict[str, Any],
+    ) -> Any:
+        """Invoke LiteLLM completion with structured json_schema and json_object fallback."""
+        import litellm
+
+        litellm.drop_params = True
+        messages = [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ]
+        if response_schema:
+            structured_format: dict[str, Any] = {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "structured_output",
+                    "schema": response_schema,
+                },
+            }
+            try:
+                return await self._call_litellm_once_with_503_retry(
+                    litellm_model=litellm_model,
+                    api_key=api_key,
+                    messages=messages,
+                    response_format=structured_format,
+                    max_tokens=max_tokens,
+                    timeout=timeout,
+                    temperature=temperature,
+                    extra_kwargs=extra_kwargs,
+                )
+            except Exception as schema_err:
+                err_lower = str(schema_err).lower()
+                if any(
+                    tok in err_lower
+                    for tok in (
+                        "401",
+                        "403",
+                        "429",
+                        "500",
+                        "502",
+                        "503",
+                        "504",
+                        "unauthorized",
+                        "authentication",
+                        "rate",
+                        "quota",
+                        "unavailable",
+                        "overloaded",
+                        "high demand",
+                        "api_key",
+                        "api key",
+                        "timeout",
+                        "timed out",
+                        "connect",
+                    )
+                ):
+                    raise
+                logger.warning(
+                    "Cloud provider rejected json_schema format (%s), "
+                    "falling back to json_object: %s",
+                    litellm_model,
+                    schema_err,
+                )
+
+        return await self._call_litellm_once_with_503_retry(
+            litellm_model=litellm_model,
+            api_key=api_key,
+            messages=messages,
+            response_format={"type": "json_object"},
+            max_tokens=max_tokens,
+            timeout=timeout,
+            temperature=temperature,
+            extra_kwargs=extra_kwargs,
+        )
 
     async def _resolve_runtime_config(self, task: str | None = None) -> dict[str, Any]:
         """Resolve current runtime settings strictly from database AppSettings.
@@ -257,6 +408,8 @@ class LLMClient:
         context_window: int | None = None,
         max_tokens: int | None = None,
         task: str | None = None,
+        response_schema: dict[str, Any] | None = None,
+        temperature: float = 0.2,
     ) -> Any:
         """Attempt local Ollama or specified provider; fall back to cloud API or fallback data."""
         runtime_cfg = await self._resolve_runtime_config(task=task)
@@ -350,44 +503,63 @@ class LLMClient:
                 eff_context_window = (
                     context_window or runtime_cfg.get("local_context_window") or 32768
                 )
+                if task == "job_parsing" and not ollama_think and context_window is None:
+                    eff_context_window = min(eff_context_window, 8192)
                 eff_max_tokens = max_tokens or min(eff_context_window, 16384)
                 options_payload: dict[str, Any] = {
                     "num_ctx": eff_context_window,
                     "num_predict": eff_max_tokens,
-                    "temperature": 0.2,
+                    "temperature": temperature,
                     "repeat_penalty": 1.15,
                 }
                 try:
-                    async with httpx.AsyncClient(timeout=ollama_timeout) as client:
+                    client = await self._get_http_client()
+                    ollama_format: dict[str, Any] | str = (
+                        response_schema if response_schema else "json"
+                    )
+                    ollama_payload: dict[str, Any] = {
+                        "model": ollama_target_model,
+                        "system": system_prompt,
+                        "prompt": user_prompt,
+                        "stream": False,
+                        "format": ollama_format,
+                        "think": ollama_think,
+                        "options": options_payload,
+                    }
+                    resp = await client.post(
+                        f"{effective_ollama_base_url}/api/generate",
+                        json=ollama_payload,
+                        timeout=ollama_timeout,
+                    )
+                    if resp.status_code == 400 and response_schema is not None:
+                        logger.warning(
+                            "Ollama returned HTTP 400 with response_schema (%s); "
+                            "retrying with format='json'",
+                            ollama_target_model,
+                        )
+                        retry_payload = {**ollama_payload, "format": "json"}
                         resp = await client.post(
                             f"{effective_ollama_base_url}/api/generate",
-                            json={
-                                "model": ollama_target_model,
-                                "system": system_prompt,
-                                "prompt": user_prompt,
-                                "stream": False,
-                                "format": "json",
-                                "think": ollama_think,
-                                "options": options_payload,
-                            },
+                            json=retry_payload,
+                            timeout=ollama_timeout,
                         )
-                        if resp.status_code == 200:
-                            data = resp.json()
-                            raw_response = data.get("response", "").strip()
-                            # Fallback to thinking tokens if reasoning model generated JSON in think
-                            if not raw_response:
-                                raw_response = data.get("thinking", "").strip()
-                            if raw_response:
-                                return _extract_json_data(raw_response)
-                            else:
-                                local_error_detail = "Model lokalny zwrócił pustą odpowiedź"
+                    if resp.status_code == 200:
+                        data = resp.json()
+                        raw_response = data.get("response", "").strip()
+                        # Fallback to thinking tokens if reasoning model generated JSON in think
+                        if not raw_response:
+                            raw_response = data.get("thinking", "").strip()
+                        if raw_response:
+                            return _extract_json_data(raw_response)
                         else:
-                            local_error_detail = (
-                                f"Serwer Ollama zwrócił kod HTTP {resp.status_code}: {resp.text}"
-                            )
-                            logger.warning(
-                                "Local Ollama returned HTTP %s: %s", resp.status_code, resp.text
-                            )
+                            local_error_detail = "Model lokalny zwrócił pustą odpowiedź"
+                    else:
+                        local_error_detail = (
+                            f"Serwer Ollama zwrócił kod HTTP {resp.status_code}: {resp.text}"
+                        )
+                        logger.warning(
+                            "Local Ollama returned HTTP %s: %s", resp.status_code, resp.text
+                        )
                 except httpx.TimeoutException:
                     local_error_detail = (
                         f"Przekroczono limit czasu oczekiwania na odpowiedź modelu lokalnego "
@@ -478,9 +650,6 @@ class LLMClient:
                     raise RuntimeError(cloud_error_detail)
             else:
                 try:
-                    import litellm
-
-                    litellm.drop_params = True
                     litellm_model = (
                         target_api_model
                         if target_api_model.startswith("gemini/")
@@ -493,20 +662,17 @@ class LLMClient:
                         if eff_cloud_thinking_budget is not None and eff_cloud_thinking_budget > 0:
                             gemini_kwargs["thinking_budget"] = eff_cloud_thinking_budget
 
-                    response = await litellm.acompletion(
-                        model=litellm_model,
-                        api_key=gemini_key,
-                        messages=[
-                            {"role": "system", "content": system_prompt},
-                            {"role": "user", "content": user_prompt},
-                        ],
-                        response_format={"type": "json_object"},
+                    return await self._call_litellm_json(
+                        litellm_model=litellm_model,
+                        api_key=gemini_key or "",
+                        system_prompt=system_prompt,
+                        user_prompt=user_prompt,
                         max_tokens=eff_cloud_max_tokens,
                         timeout=cloud_timeout,
-                        **gemini_kwargs,
+                        temperature=temperature,
+                        response_schema=response_schema,
+                        extra_kwargs=gemini_kwargs,
                     )
-                    content = response.choices[0].message.content
-                    return _extract_json_data(content)
                 except Exception as err:
                     cloud_error_detail = (
                         f"Błąd wykonania zapytania do Gemini ({target_api_model}): {err}"
@@ -531,9 +697,6 @@ class LLMClient:
                     raise RuntimeError(cloud_error_detail)
             else:
                 try:
-                    import litellm
-
-                    litellm.drop_params = True
                     openai_kwargs: dict[str, Any] = {}
                     if eff_cloud_enable_thinking and any(
                         m in target_api_model.lower() for m in ("o1", "o3", "reasoning")
@@ -541,20 +704,17 @@ class LLMClient:
                         openai_kwargs["reasoning_effort"] = eff_cloud_reasoning_effort
 
                     eff_cloud_max_tokens = max_tokens or min(eff_cloud_context_window, 16384)
-                    response = await litellm.acompletion(
-                        model=target_api_model,
-                        api_key=openai_key,
-                        messages=[
-                            {"role": "system", "content": system_prompt},
-                            {"role": "user", "content": user_prompt},
-                        ],
-                        response_format={"type": "json_object"},
+                    return await self._call_litellm_json(
+                        litellm_model=target_api_model,
+                        api_key=openai_key or "",
+                        system_prompt=system_prompt,
+                        user_prompt=user_prompt,
                         max_tokens=eff_cloud_max_tokens,
                         timeout=cloud_timeout,
-                        **openai_kwargs,
+                        temperature=temperature,
+                        response_schema=response_schema,
+                        extra_kwargs=openai_kwargs,
                     )
-                    content = response.choices[0].message.content
-                    return _extract_json_data(content)
                 except Exception as err:
                     cloud_error_detail = (
                         f"Błąd wykonania zapytania do OpenAI ({target_api_model}): {err}"

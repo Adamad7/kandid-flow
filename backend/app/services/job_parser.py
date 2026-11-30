@@ -1,23 +1,56 @@
-"""Resilient database-backed job parsing worker and URL canonicalizer."""
+"""Resilient database-backed job parsing worker, FIFO queue, and URL canonicalizer."""
 
 import asyncio
 import logging
-import re
 from datetime import UTC, datetime
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.database import async_session_factory
+import app.database as app_db
 from app.models.job import JobOffer
-from app.schemas.job import StructuredJobData
+from app.models.settings import AppSettings
+from app.schemas.job import (
+    JobParsingLLMOutput,
+    JobParsingMicroLLMOutput,
+    StructuredJobData,
+)
 from app.schemas.realtime import RealtimeEventPayload
 from app.services.events_broadcaster import events_broadcaster
+from app.services.heuristic_job_parser import (
+    COT_MARKERS_REGEX,
+    GENERIC_WORK_MODEL_LABELS,
+    GENERIC_WORK_MODEL_REGEX,
+    HYBRID_DETECTION_REGEX,
+    META_REASONING_REGEX,
+    PAREN_REMARKS_REGEX,
+    TRANSITIONAL_HYBRID_REGEX,
+    parse_job_heuristically,
+    prepare_description_for_llm,
+    sanitize_work_model_details,
+)
 from app.services.llm_client import llm_client
 
 logger = logging.getLogger(__name__)
+
+# Re-export work model helpers for backwards compatibility
+__all__ = [
+    "COT_MARKERS_REGEX",
+    "GENERIC_WORK_MODEL_LABELS",
+    "GENERIC_WORK_MODEL_REGEX",
+    "HYBRID_DETECTION_REGEX",
+    "META_REASONING_REGEX",
+    "PAREN_REMARKS_REGEX",
+    "TRANSITIONAL_HYBRID_REGEX",
+    "JobParserWorker",
+    "auto_archive_expired_jobs",
+    "canonicalize_url",
+    "job_parser_worker",
+    "reparse_job_by_id",
+    "sanitize_work_model_details",
+]
 
 # Query parameters to strip for canonical URL normalization
 TRACKING_PARAMS = {
@@ -39,47 +72,13 @@ TRACKING_PARAMS = {
     "source",
 }
 
-# Heuristic pattern to detect hybrid arrangements or mandatory office attendance
-HYBRID_DETECTION_REGEX = re.compile(
-    r"(?:"
-    r"hybrydow[a-ząćęłńóśźż]*"
-    r"|\bhybrid\b"
-    r"|\d+\s*(?:-\s*\d+)?\s*dn[i|ia].*?w\s+biurze"
-    r"|dni\s+w\s+tygodniu\s+w\s+biurze"
-    r"|obecnoś[cć]\s+w\s+biurze"
-    r"|wizyt[y|a]?\s+w\s+biurze"
-    r"|początkowo.*?(?:biur|stacjonarn).*?hybryd"
-    r"|wdrożeni[a-ząćęłńóśźż]*.*?(?:biur|stacjonarn)"
-    r"|onboarding.*?(?:biur|stacjonarn)"
-    r")",
-    re.IGNORECASE,
-)
-
-# Heuristic pattern to extract transitional hybrid sentences
-TRANSITIONAL_HYBRID_REGEX = re.compile(
-    r"(?:"
-    r"początkowo[^\.\n]*?(?:biur|stacjonarn)[^\.\n]*?hybryd[^\.\n]*"
-    r"|wdrożeni[a-ząćęłńóśźż]*[^\.\n]*?(?:biur|stacjonarn)[^\.\n]*"
-    r"|onboarding[^\.\n]*?(?:biur|stacjonarn)[^\.\n]*"
-    r")",
-    re.IGNORECASE,
-)
-
 
 def canonicalize_url(url: str) -> str:
-    """Canonicalize job offer URL by stripping tracking and analytics parameters.
-
-    Args:
-        url: Raw posting URL.
-
-    Returns:
-        Clean, normalized canonical URL string.
-    """
+    """Canonicalize job offer URL by stripping tracking and analytics parameters."""
     if not url:
         return ""
 
     parsed = urlparse(url.strip())
-    # Keep query parameters that are not in the tracking blacklist
     query_items = parse_qsl(parsed.query, keep_blank_values=False)
     filtered_items = [
         (k, v)
@@ -88,148 +87,84 @@ def canonicalize_url(url: str) -> str:
     ]
     new_query = urlencode(filtered_items)
 
-    # Normalize path (remove trailing slash except for root)
     path = parsed.path
     if len(path) > 1 and path.endswith("/"):
         path = path.rstrip("/")
 
-    # Just Join IT: normalize /oferta-pracy/ to /job-offer/
     netloc = parsed.netloc.lower()
     if "justjoin.it" in netloc and path.startswith("/oferta-pracy/"):
         path = "/job-offer/" + path[len("/oferta-pracy/") :]
 
-    # Reconstruct without fragment and with cleaned query
-    normalized = urlunparse(
+    return urlunparse(
         (
             parsed.scheme.lower(),
             parsed.netloc.lower(),
             path,
             parsed.params,
             new_query,
-            "",  # Drop fragment
+            "",
         )
     )
-    return normalized
 
 
-# Regex pattern to strip parenthetical remarks (e.g. "(...)", "[...]")
-PAREN_REMARKS_REGEX = re.compile(
-    r"\s*[\(\[][^)\]]*(?:[\)\]]|$)",
-    re.IGNORECASE | re.DOTALL,
-)
-
-# Meta-reasoning and deliberation keywords indicating absence of factual schedule
-META_REASONING_REGEX = re.compile(
-    r"\b(?:"
-    r"mention|description|provided|stated|specified|no office|"
-    r"brak wzmianki|brak informacji|not defined|per the|"
-    r"attendance rule|cannot assume|re-reading|i must set|"
-    r"based strictly|given the ambiguity|therefore|given that|"
-    r"clarification|default to remote"
-    r")\b",
-    re.IGNORECASE,
-)
-COT_MARKERS_REGEX = META_REASONING_REGEX
-
-# Generic work model labels that should be nullified if returned without specific schedule
-GENERIC_WORK_MODEL_LABELS = {
-    "zdalnie",
-    "zdalna",
-    "praca zdalna",
-    "w pełni zdalna",
-    "100% zdalnie",
-    "100% zdalna",
-    "remote",
-    "fully remote",
-    "100% remote",
-    "stacjonarnie",
-    "stacjonarna",
-    "praca stacjonarna",
-    "onsite",
-    "on-site",
-    "office",
-    "brak",
-    "brak informacji",
-    "brak danych",
-    "nie podano",
-    "not specified",
-    "not defined",
-    "null",
-    "none",
-    "n/a",
-    "-",
-}
-
-# Regex matching generic work model phrases without specific office schedules
-GENERIC_WORK_MODEL_REGEX = re.compile(
-    r"^(?:"
-    r"(?:(?:w\s+)?100%|pełna|w\s+pełni|fully)?\s*(?:praca\s+)?(?:zdalna|zdalnie|remote)(?:\s+praca)?"
-    r"|(?:w\s+pełni\s+)?(?:praca\s+)?(?:stacjonarna|stacjonarnie|onsite|on-site|biuro)(?:\s+praca)?"
-    r"|brak(?:\s+informacji|\s+danych|\s+wzmianki)?"
-    r"|nie\s+podano"
-    r"|not\s+(?:specified|defined)"
-    r"|null|none|n/a|-"
-    r")$",
-    re.IGNORECASE,
-)
+def _merge_tech_stack_case_insensitive(*lists: list[str]) -> list[str]:
+    """Merge multiple technology lists preserving order and deduplicating case-insensitively."""
+    merged: list[str] = []
+    seen: set[str] = set()
+    for items in lists:
+        for item in items:
+            if not isinstance(item, str):
+                continue
+            clean = item.strip()
+            if not clean:
+                continue
+            key = clean.lower()
+            if key not in seen:
+                seen.add(key)
+                merged.append(clean)
+    return merged
 
 
-def sanitize_work_model_details(details: str | None) -> str | None:
-    """Sanitize and clean work_model_details string from LLM output.
+def _coerce_llm_list_fields(raw_dict: dict[str, object]) -> dict[str, object]:
+    """Ensure list fields in raw LLM dictionary are lists rather than None."""
+    coerced = dict(raw_dict)
+    for field_name in ("must_have", "nice_to_have", "tech_stack", "benefits"):
+        val = coerced.get(field_name)
+        if val is None:
+            coerced[field_name] = []
+        elif isinstance(val, list):
+            coerced[field_name] = [str(item).strip() for item in val if item is not None]
+    return coerced
 
-    Strips parenthetical commentary, nullifies generic labels ('zdalnie', 'remote', etc.)
-    and meta-reasoning/chain-of-thought leaks, and enforces a maximum length of 80 characters.
 
-    Args:
-        details: Raw string returned by LLM or existing job attribute.
+def _build_work_model_rule() -> str:
+    """Return concise work model & office attendance prompt rule."""
+    return (
+        "CRITICAL WORK MODEL & ATTENDANCE RULE: Inspect the description for any mandatory "
+        "office attendance, periodic office visits, hybrid schedules, or in-office onboarding "
+        "(e.g. 'Początkowo praca z biura, następnie hybrydowo').\n"
+        "- If ANY office attendance or hybrid/onboarding office requirement is stated, set "
+        "work_model='hybrid' and work_model_details to a SHORT FACTUAL PHRASE (MAX 10 WORDS, "
+        "e.g. '1-2 dni w tygodniu w biurze').\n"
+        "- If 100% remote with no office requirement, set work_model='remote' and "
+        "work_model_details=null. If full-time office, set work_model='onsite' and "
+        "work_model_details=null.\n"
+        "- NEVER write explanations, reasoning, rule citations, or generic labels like "
+        "'Zdalnie'/'Remote' in work_model_details."
+    )
 
-    Returns:
-        Clean, concise factual string, or None if empty / generic / pure reasoning.
-    """
-    if not details or not isinstance(details, str):
-        return None
 
-    clean = details.strip()
-    if not clean or clean.lower() in ("null", "none", "n/a", "-"):
-        return None
-
-    # 1. Strip all parenthetical remarks: e.g. "(...)" or "[...]"
-    clean = PAREN_REMARKS_REGEX.sub("", clean).strip()
-
-    # 2. Strip trailing punctuation
-    clean = re.sub(r"[\s,;:\.\-]+$", "", clean).strip()
-
-    # 3. If empty or a generic label (e.g. 'zdalnie', 'remote', '100% zdalnie'), return None
-    if (
-        not clean
-        or clean.lower() in GENERIC_WORK_MODEL_LABELS
-        or GENERIC_WORK_MODEL_REGEX.match(clean)
-    ):
-        return None
-
-    # 4. If remaining string contains reasoning/meta words or no alphanumeric chars, return None
-    if META_REASONING_REGEX.search(clean) or not any(c.isalnum() for c in clean):
-        return None
-
-    # 5. Enforce maximum length of 80 characters
-    if len(clean) > 80:
-        return None
-
-    return clean
+def _build_language_rule(target_lang: str) -> str:
+    """Return concise language preservation rule."""
+    lang_label = "POLISH" if target_lang == "pl" else "ENGLISH"
+    return (
+        f"LANGUAGE RULE: Write all descriptive output fields strictly in {lang_label}. "
+        "Keep standard technical keywords/tool names (e.g. Python, Docker) in standard notation."
+    )
 
 
 async def auto_archive_expired_jobs(session: AsyncSession) -> list[UUID]:
-    """Auto-archive expired job offers where application deadline has passed without submission.
-
-    Queries and updates all JobOffers where:
-      - JobOffer.status is in ['inbox', 'parsing', 'failed_parsing', 'ready']
-      - JobOffer.applied_at is None
-      - JobOffer.application_deadline is not None
-      - JobOffer.application_deadline < current UTC date
-
-    Transitions their status to 'archived', sets updated_at = func.now(), commits,
-    broadcasts 'job_updated' SSE event for each affected job, and returns list of UUIDs.
-    """
+    """Auto-archive expired job offers where application deadline has passed without submission."""
     today = datetime.now(UTC).date()
     stmt = select(JobOffer).where(
         JobOffer.status.in_(["inbox", "parsing", "failed_parsing", "ready"]),
@@ -268,12 +203,18 @@ async def auto_archive_expired_jobs(session: AsyncSession) -> list[UUID]:
 
 
 class JobParserWorker:
-    """Background worker processing inbox offers with DB-backed locking."""
+    """Background worker processing inbox offers sequentially in strict FIFO order."""
 
     def __init__(self, poll_interval_seconds: float = 3.0) -> None:
         self.poll_interval = poll_interval_seconds
         self.is_running = False
         self._task: asyncio.Task[None] | None = None
+        self._parse_lock = asyncio.Lock()
+        self._wake_event = asyncio.Event()
+
+    def notify(self) -> None:
+        """Wake the background worker immediately when a new inbox job arrives."""
+        self._wake_event.set()
 
     def start(self) -> None:
         """Start worker background task loop."""
@@ -285,6 +226,7 @@ class JobParserWorker:
     async def stop(self) -> None:
         """Stop worker background task gracefully."""
         self.is_running = False
+        self._wake_event.set()
         if self._task and not self._task.done():
             self._task.cancel()
             try:
@@ -293,25 +235,73 @@ class JobParserWorker:
                 pass
             logger.info("JobParserWorker background queue stopped")
 
+    async def _recover_stuck_parsing_jobs(self) -> int:
+        """Reset any orphaned 'parsing' jobs from prior crashes back to 'inbox'."""
+        async with app_db.async_session_factory() as session:
+            stmt = (
+                update(JobOffer)
+                .where(JobOffer.status == "parsing")
+                .values(status="inbox", error_message=None)
+                .returning(JobOffer.id)
+            )
+            result = await session.execute(stmt)
+            recovered_ids = list(result.scalars().all())
+            await session.commit()
+            if recovered_ids:
+                logger.warning(
+                    "Recovered %d stuck 'parsing' job offer(s) back to 'inbox'",
+                    len(recovered_ids),
+                )
+            return len(recovered_ids)
+
+    async def _is_auto_parse_manual(self) -> bool:
+        """Check whether AppSettings.auto_parse_mode is set to 'manual'."""
+        try:
+            async with app_db.async_session_factory() as session:
+                stmt = select(AppSettings.auto_parse_mode).where(AppSettings.id == 1)
+                res = await session.execute(stmt)
+                mode_val = res.scalar_one_or_none()
+                return mode_val == "manual"
+        except Exception as err:
+            logger.warning("Could not read AppSettings.auto_parse_mode: %s", err)
+            return False
+
     async def _run_loop(self) -> None:
-        """Continuous polling loop fetching offers with FOR UPDATE SKIP LOCKED."""
+        """Continuous FIFO loop waking on notify or poll_interval."""
+        try:
+            await self._recover_stuck_parsing_jobs()
+        except Exception as rec_err:
+            logger.warning("Failed to recover stuck parsing jobs on startup: %s", rec_err)
+
         last_archive_check = 0.0
         while self.is_running:
             try:
-                now_ts = asyncio.get_event_loop().time()
+                now_ts = asyncio.get_running_loop().time()
                 if now_ts - last_archive_check >= 60.0:
                     last_archive_check = now_ts
                     try:
-                        async with async_session_factory() as session:
+                        async with app_db.async_session_factory() as session:
                             await auto_archive_expired_jobs(session)
                     except Exception as arch_err:
                         logger.warning(
                             "Error running auto_archive_expired_jobs in worker: %s", arch_err
                         )
 
-                processed = await self._process_next_job()
-                if not processed:
-                    await asyncio.sleep(self.poll_interval)
+                self._wake_event.clear()
+
+                processed = False
+                if not await self._is_auto_parse_manual():
+                    async with self._parse_lock:
+                        processed = await self._process_next_job()
+
+                if not processed and self.is_running:
+                    try:
+                        await asyncio.wait_for(
+                            self._wake_event.wait(),
+                            timeout=self.poll_interval,
+                        )
+                    except TimeoutError:
+                        pass
             except asyncio.CancelledError:
                 break
             except Exception as exc:
@@ -319,9 +309,8 @@ class JobParserWorker:
                 await asyncio.sleep(self.poll_interval)
 
     async def _process_next_job(self) -> bool:
-        """Lock and parse a single 'inbox' job offer atomically."""
-        async with async_session_factory() as session:
-            # 1. Fetch next offer using SELECT ... FOR UPDATE SKIP LOCKED
+        """Lock and parse a single oldest 'inbox' job offer atomically (strict FIFO)."""
+        async with app_db.async_session_factory() as session:
             stmt = (
                 select(JobOffer)
                 .where(JobOffer.status == "inbox")
@@ -350,122 +339,154 @@ class JobParserWorker:
                 ),
             )
 
-            # 2. Parse job offer
-            await self.parse_job(session, job)
+            await self.parse_job(session, job, mode="hybrid")
             return True
 
     async def parse_job(
         self,
         session: AsyncSession,
         job: JobOffer,
-        mode: str = "ai",
+        mode: str = "hybrid",
     ) -> None:
-        """Extract structured data and transition offer status to ready or failed_parsing.
-
-        Args:
-            session: Active database session.
-            job: Target JobOffer record.
-            mode: 'ai' for LLM analysis, 'traditional' for heuristic extraction without LLM.
-        """
+        """Extract structured data using traditional, hybrid, or full AI mode."""
         try:
             raw_payload = job.raw_payload or {}
-            raw_text = raw_payload.get("description_text", "")
-            title = job.role_title or raw_payload.get("title", "")
-            company = job.company_name or raw_payload.get("company", "")
-            requirements = raw_payload.get("requirements_raw", [])
-            tech_stack_raw = raw_payload.get("tech_stack_raw", [])
+            raw_text = str(raw_payload.get("description_text") or "")
+            title = job.role_title or raw_payload.get("title") or ""
+            company = job.company_name or raw_payload.get("company") or ""
+            tech_stack_raw = [str(t) for t in (raw_payload.get("tech_stack_raw") or []) if t]
+            requirements_raw = [str(r) for r in (raw_payload.get("requirements_raw") or []) if r]
             company_label = company or "zespole IT"
             role_label = title or "Specjalisty"
 
+            heuristic = parse_job_heuristically(raw_payload, job)
+            job.language = heuristic.language
+            if not job.contract_type and heuristic.contract_type:
+                job.contract_type = heuristic.contract_type
+
             if mode == "traditional":
-                # Heuristic / traditional rule-based normalization without calling LLM
                 logger.info("Executing traditional (rule-based) parsing for job %s", job.id)
-                traditional_tech = (
-                    tech_stack_raw
-                    if tech_stack_raw
-                    else [r for r in requirements if len(r) < 30][:8]
-                )
                 structured = StructuredJobData(
                     role_summary=f"Rola {role_label} w firmie {company_label}.",
-                    must_have=requirements[:8] if requirements else ["Znajomość technologii IT"],
-                    nice_to_have=requirements[8:16] if len(requirements) > 8 else [],
-                    tech_stack=traditional_tech,
-                    benefits=[],
-                    experience_level="Mid",
+                    must_have=(
+                        heuristic.must_have if heuristic.must_have else ["Znajomość technologii IT"]
+                    ),
+                    nice_to_have=heuristic.nice_to_have,
+                    tech_stack=heuristic.tech_stack,
+                    benefits=heuristic.benefits,
+                    experience_level=heuristic.experience_level or "Mid",
                 )
-                # Heuristic detection for transitional or general hybrid requirements in raw_text
-                transitional_match = TRANSITIONAL_HYBRID_REGEX.search(raw_text)
-                if transitional_match:
-                    snippet = transitional_match.group(0).strip()
-                    job.work_model = "hybrid"
-                    job.work_model_details = (
-                        snippet
-                        if len(snippet) <= 80
-                        else "Początkowo praca z biura, następnie hybrydowo"
+                if heuristic.work_model is not None:
+                    job.work_model = heuristic.work_model
+                job.work_model_details = heuristic.work_model_details
+
+            elif mode == "hybrid" and heuristic.is_well_structured:
+                logger.info("Executing Micro-AI hybrid parsing for structured job %s", job.id)
+                compressed_desc = prepare_description_for_llm(raw_text, max_chars=3000)
+                lang_rule = _build_language_rule(heuristic.language)
+
+                tasks_parts = [
+                    "1. Write a concise 2-sentence 'role_summary'.",
+                ]
+                if heuristic.experience_level is None:
+                    tasks_parts.append(
+                        "2. Determine 'experience_level' (Intern, Junior, Mid, Senior, or Lead)."
                     )
-                elif HYBRID_DETECTION_REGEX.search(raw_text):
-                    job.work_model = "hybrid"
-                    job.work_model_details = "Wykryto wymóg pracy hybrydowej w opisie"
-                elif job.work_model_details:
-                    job.work_model_details = sanitize_work_model_details(job.work_model_details)
-            else:
-                # Strict AI normalization via local Ollama or Cloud API
-                language_rule = (
-                    "CRITICAL LANGUAGE PRESERVATION RULE: Detect the primary language "
-                    "of the original job posting. If the job posting is in Polish, "
-                    "write 'role_summary', 'must_have', 'nice_to_have', 'benefits', "
-                    "'work_model_details', and all descriptive fields STRICTLY IN POLISH. "
-                    "If the posting is in English, write them in English. "
-                    "NEVER translate Polish job postings into English or vice versa. "
-                    "Keep standard technical keywords and tool names "
-                    "(e.g. Python, Docker, Kubernetes) in their standard professional notation."
+                else:
+                    tasks_parts.append(
+                        f"2. Set 'experience_level' to '{heuristic.experience_level}'."
+                    )
+
+                work_model_section = ""
+                if heuristic.needs_work_model_ai_check:
+                    tasks_parts.append(
+                        "3. Determine 'work_model' (remote/hybrid/onsite) and concise "
+                        "'work_model_details'."
+                    )
+                    work_model_section = f"\n\n{_build_work_model_rule()}"
+                else:
+                    tasks_parts.append(
+                        "3. Set 'work_model' and 'work_model_details' to null (already resolved)."
+                    )
+
+                system_prompt = (
+                    "You are an ATS Recruitment Assistant. Return a compact JSON object.\n"
+                    + "\n".join(tasks_parts)
+                    + work_model_section
+                    + f"\n\n{lang_rule}"
+                )
+                user_prompt = (
+                    f"Title: {title}\nCompany: {company}\n"
+                    f"Initial Work Model Tag: {job.work_model or 'Not specified'}\n"
+                    f"Tech Stack: {', '.join(heuristic.tech_stack[:15])}\n"
+                    f"Must-have sample: {'; '.join(heuristic.must_have[:6])}\n\n"
+                    f"Description:\n{compressed_desc}"
                 )
 
-                work_model_rule = (
-                    "CRITICAL WORK MODEL & ATTENDANCE RULE: Examine the full job description "
-                    "carefully for any office attendance requirements. Many job postings are "
-                    "initially tagged or labeled as 'remote' (zdalna) in metadata or headers "
-                    "(e.g. on Just Join IT, Pracuj), but explicitly state in the description that "
-                    "the candidate must come to the office (e.g. 1-2 days a week in the office, "
-                    "several days a month, mandatory hybrid schedule, periodic office visits, "
-                    "or transitional / onboarding arrangements where work is initially in-office "
-                    "and later hybrid).\n"
-                    "- If the job description mentions ANY required office days, periodic office "
-                    "visits, hybrid arrangement, or transitional/onboarding in-office presence "
-                    "(e.g. 'Początkowo praca z biura, następnie hybrydowo'), you MUST set "
-                    "'work_model' to 'hybrid' and provide the factual schedule in "
-                    "'work_model_details' as a SHORT PHRASE (MAX 10 WORDS, e.g. '1-2 dni w "
-                    "tygodniu w biurze' or 'Początkowo praca z biura, następnie hybrydowo').\n"
-                    "- If the job posting does not mention office days and has no hybrid or "
-                    "office requirement (100% remote), set 'work_model' to 'remote' (or 'onsite' "
-                    "if full-time office role) and set 'work_model_details' strictly to null. "
-                    "Do NOT write 'Zdalnie', '100% zdalnie', or explanations in "
-                    "work_model_details.\n\n"
-                    "STRICT FORMAT PROHIBITION FOR work_model_details:\n"
-                    "DO NOT WRITE ESSAYS, EXPLANATIONS, REASONING, DELIBERATIONS, "
-                    "OR CITATIONS OF RULES. "
-                    "Never explain your thought process or cite absence of details. "
-                    "Output ONLY the factual concise schedule (max 10 words) or null."
+                parsed_data = await llm_client.generate_json(
+                    system_prompt=system_prompt,
+                    user_prompt=user_prompt,
+                    fallback_data=None,
+                    enable_thinking=False,
+                    task="job_parsing",
+                    response_schema=JobParsingMicroLLMOutput.model_json_schema(),
+                    max_tokens=400,
+                    temperature=0.1,
                 )
+                if not isinstance(parsed_data, dict):
+                    raise RuntimeError("Model AI zwrócił pustą lub niepoprawną odpowiedź")
+
+                safe_payload = dict(parsed_data)
+                if not safe_payload.get("role_summary"):
+                    safe_payload["role_summary"] = f"Rola {role_label} w firmie {company_label}."
+                micro_out = JobParsingMicroLLMOutput.model_validate(safe_payload)
+
+                structured = StructuredJobData(
+                    role_summary=micro_out.role_summary,
+                    must_have=heuristic.must_have,
+                    nice_to_have=heuristic.nice_to_have,
+                    tech_stack=heuristic.tech_stack,
+                    benefits=heuristic.benefits,
+                    experience_level=heuristic.experience_level or micro_out.experience_level,
+                )
+
+                if heuristic.needs_work_model_ai_check:
+                    if micro_out.work_model:
+                        job.work_model = micro_out.work_model
+                    if micro_out.work_model_details:
+                        job.work_model_details = sanitize_work_model_details(
+                            micro_out.work_model_details
+                        )
+                    elif job.work_model_details:
+                        job.work_model_details = sanitize_work_model_details(job.work_model_details)
+                else:
+                    if heuristic.work_model is not None:
+                        job.work_model = heuristic.work_model
+                    job.work_model_details = heuristic.work_model_details
+
+            else:
+                # Full-AI branch (mode == 'ai' or unstructured offer in mode == 'hybrid')
+                logger.info("Executing Full-AI parsing for job %s (mode=%s)", job.id, mode)
+                compressed_desc = prepare_description_for_llm(raw_text, max_chars=4500)
+                include_work_model_rule = heuristic.needs_work_model_ai_check or job.work_model in (
+                    "remote",
+                    None,
+                )
+
+                work_model_prompt_block = (
+                    f"\n\n{_build_work_model_rule()}" if include_work_model_rule else ""
+                )
+                language_prompt_block = f"\n\n{_build_language_rule(heuristic.language)}"
 
                 system_prompt = (
                     "You are an ATS Recruitment Assistant. Extract structured information from "
-                    "the job posting description and return a JSON object with: "
-                    "role_summary (concise 2-sentence summary), "
-                    "must_have (list of required skills/technologies), "
-                    "nice_to_have (list of preferred skills), "
-                    "tech_stack (list of specific tools/languages), "
-                    "benefits (key employment benefits), "
-                    "experience_level (Junior/Mid/Senior/Lead), "
-                    "work_model (remote/hybrid/onsite), "
-                    "work_model_details (concise schedule max 10 words or null; "
-                    "NEVER write explanations or reasoning), "
-                    "application_deadline (date in YYYY-MM-DD format if explicitly stated, "
-                    "or null), "
-                    "company_name (if not evident, infer or leave as is), "
-                    "role_title (cleaned title).\n\n"
-                    f"{work_model_rule}\n\n"
-                    f"{language_rule}"
+                    "the job posting and return JSON with: role_summary (concise 2-sentence "
+                    "summary), must_have (list), nice_to_have (list), tech_stack (list of "
+                    "specific tools/languages), benefits (list), experience_level "
+                    "(Intern/Junior/Mid/Senior/Lead), work_model (remote/hybrid/onsite), "
+                    "work_model_details (concise schedule max 10 words or null), "
+                    "application_deadline (YYYY-MM-DD or null), company_name, role_title."
+                    f"{work_model_prompt_block}{language_prompt_block}"
                 )
 
                 initial_model_info = (
@@ -477,76 +498,78 @@ class JobParserWorker:
                     if tech_stack_raw
                     else ""
                 )
+                reqs_block = (
+                    "\nRequirements:\n" + "\n".join(f"- {r}" for r in requirements_raw[:15])
+                    if requirements_raw
+                    else ""
+                )
 
                 user_prompt = (
                     f"Title: {title}\nCompany: {company}\n"
-                    f"{initial_model_info}{initial_tech_stack_info}\nRequirements:\n"
-                    + "\n".join(f"- {r}" for r in requirements[:15])
-                    + f"\n\nDescription:\n{raw_text[:8000]}\n\n"
-                    + f"{work_model_rule}\n\n"
-                    + f"{language_rule}"
+                    f"{initial_model_info}{initial_tech_stack_info}{reqs_block}\n\n"
+                    f"Description:\n{compressed_desc}"
                 )
 
-                # Passing fallback_data=None forces error if no AI is available
                 parsed_data = await llm_client.generate_json(
                     system_prompt=system_prompt,
                     user_prompt=user_prompt,
                     fallback_data=None,
                     enable_thinking=False,
                     task="job_parsing",
+                    response_schema=JobParsingLLMOutput.model_json_schema(),
+                    max_tokens=1024,
+                    temperature=0.1,
                 )
 
                 if not isinstance(parsed_data, dict):
                     raise RuntimeError("Model AI zwrócił pustą lub niepoprawną odpowiedź")
 
-                # Normalize structured data with Pydantic
-                ai_tech = parsed_data.get("tech_stack") or []
-                final_tech = (
-                    list(dict.fromkeys(tech_stack_raw + ai_tech)) if tech_stack_raw else ai_tech
+                ai_out = JobParsingLLMOutput.model_validate(_coerce_llm_list_fields(parsed_data))
+
+                final_tech = _merge_tech_stack_case_insensitive(
+                    tech_stack_raw,
+                    ai_out.tech_stack,
+                    heuristic.tech_stack,
                 )
                 structured = StructuredJobData(
-                    role_summary=parsed_data.get("role_summary"),
-                    must_have=parsed_data.get("must_have") or [],
-                    nice_to_have=parsed_data.get("nice_to_have") or [],
+                    role_summary=ai_out.role_summary,
+                    must_have=ai_out.must_have or heuristic.must_have,
+                    nice_to_have=ai_out.nice_to_have or heuristic.nice_to_have,
                     tech_stack=final_tech,
-                    benefits=parsed_data.get("benefits") or [],
-                    experience_level=parsed_data.get("experience_level"),
+                    benefits=ai_out.benefits or heuristic.benefits,
+                    experience_level=ai_out.experience_level or heuristic.experience_level,
                 )
 
-                # Update job offer attributes if extracted by LLM
-                if not job.company_name and parsed_data.get("company_name"):
-                    job.company_name = parsed_data.get("company_name")
-                if not job.role_title and parsed_data.get("role_title"):
-                    job.role_title = parsed_data.get("role_title")
-                if parsed_data.get("work_model"):
-                    model_val = str(parsed_data.get("work_model", "")).lower().strip()
-                    if model_val in ("remote", "hybrid", "onsite"):
-                        job.work_model = model_val
-                if parsed_data.get("work_model_details"):
-                    job.work_model_details = sanitize_work_model_details(
-                        parsed_data.get("work_model_details")
-                    )
+                if not job.company_name and ai_out.company_name:
+                    job.company_name = ai_out.company_name
+                if not job.role_title and ai_out.role_title:
+                    job.role_title = ai_out.role_title
+
+                if ai_out.work_model:
+                    job.work_model = ai_out.work_model
+                elif heuristic.work_model:
+                    job.work_model = heuristic.work_model
+
+                if ai_out.work_model_details:
+                    job.work_model_details = sanitize_work_model_details(ai_out.work_model_details)
+                elif heuristic.work_model_details and job.work_model == "hybrid":
+                    job.work_model_details = heuristic.work_model_details
                 elif job.work_model_details:
                     job.work_model_details = sanitize_work_model_details(job.work_model_details)
-                if not job.application_deadline and parsed_data.get("application_deadline"):
-                    try:
-                        from datetime import datetime
 
-                        d_str = str(parsed_data["application_deadline"]).strip()
+                if not job.application_deadline and ai_out.application_deadline:
+                    try:
+                        d_str = ai_out.application_deadline.strip()
                         job.application_deadline = datetime.strptime(d_str[:10], "%Y-%m-%d").date()
                     except (ValueError, TypeError):
                         pass
 
-            # Fallback deadline extraction from raw_payload or description if not already set
-            if not job.application_deadline:
-                if raw_payload.get("application_deadline"):
-                    try:
-                        from datetime import datetime
-
-                        d_str = str(raw_payload["application_deadline"]).strip()
-                        job.application_deadline = datetime.strptime(d_str[:10], "%Y-%m-%d").date()
-                    except (ValueError, TypeError):
-                        pass
+            if not job.application_deadline and raw_payload.get("application_deadline"):
+                try:
+                    d_str = str(raw_payload["application_deadline"]).strip()
+                    job.application_deadline = datetime.strptime(d_str[:10], "%Y-%m-%d").date()
+                except (ValueError, TypeError):
+                    pass
 
             job.structured_data = structured.model_dump(mode="json")
             job.status = "ready"
@@ -597,18 +620,16 @@ class JobParserWorker:
                 )
 
 
+# Singleton background queue worker instance
+job_parser_worker = JobParserWorker()
+
+
 async def reparse_job_by_id(
     job_id: UUID,
     session: AsyncSession,
     mode: str = "ai",
 ) -> JobOffer:
-    """Trigger manual re-parsing for a specific job offer by ID.
-
-    Args:
-        job_id: Target JobOffer UUID.
-        session: Active database session.
-        mode: 'ai' for LLM analysis, 'traditional' for heuristic extraction.
-    """
+    """Trigger manual re-parsing for a specific job offer serialized through the worker lock."""
     stmt = select(JobOffer).where(JobOffer.id == job_id)
     result = await session.execute(stmt)
     job = result.scalar_one_or_none()
@@ -616,24 +637,41 @@ async def reparse_job_by_id(
     if not job:
         raise ValueError(f"Job offer {job_id} not found")
 
-    job.status = "parsing"
-    job.error_message = None
-    await session.commit()
-    await events_broadcaster.broadcast(
-        "job_updated",
-        RealtimeEventPayload(
-            job_id=job.id,
-            role_title=job.role_title,
-            company_name=job.company_name,
-            status=job.status,
-            message="Rozpoczęto ponowną analizę oferty",
-        ),
-    )
+    if job_parser_worker._parse_lock.locked():
+        job.status = "inbox"
+        job.error_message = None
+        await session.commit()
+        await events_broadcaster.broadcast(
+            "job_updated",
+            RealtimeEventPayload(
+                job_id=job.id,
+                role_title=job.role_title,
+                company_name=job.company_name,
+                status=job.status,
+                message="Oczekuje w kolejce parsowania",
+            ),
+        )
 
-    worker = JobParserWorker()
-    await worker.parse_job(session, job, mode=mode)
-    return job
+    async with job_parser_worker._parse_lock:
+        stmt_refresh = select(JobOffer).where(JobOffer.id == job_id)
+        res_refresh = await session.execute(stmt_refresh)
+        job = res_refresh.scalar_one_or_none()
+        if not job:
+            raise ValueError(f"Job offer {job_id} not found")
 
+        job.status = "parsing"
+        job.error_message = None
+        await session.commit()
+        await events_broadcaster.broadcast(
+            "job_updated",
+            RealtimeEventPayload(
+                job_id=job.id,
+                role_title=job.role_title,
+                company_name=job.company_name,
+                status=job.status,
+                message="Rozpoczęto ponowną analizę oferty",
+            ),
+        )
 
-# Singleton background queue worker instance
-job_parser_worker = JobParserWorker()
+        await job_parser_worker.parse_job(session, job, mode=mode)
+        return job

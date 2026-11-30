@@ -13,6 +13,7 @@ from app.config import settings
 from app.database import async_session_factory
 from app.models.settings import AppSettings
 from app.services.job_parser import job_parser_worker
+from app.services.llm_client import llm_client
 
 logger = logging.getLogger(__name__)
 
@@ -59,8 +60,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
     yield
 
-    # Gracefully stop background job parsing worker
+    # Gracefully stop background job parsing worker and close shared LLM HTTP client
     await job_parser_worker.stop()
+    await llm_client.close()
 
 
 app = FastAPI(

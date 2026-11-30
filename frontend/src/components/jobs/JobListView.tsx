@@ -31,6 +31,7 @@ import type {
   JobOfferRead,
   JobStatusType,
 } from "../../types";
+import type { JobRealtimeHint } from "../../hooks/useRealtime";
 import { FollowUpModal } from "../modals/FollowUpModal";
 import {
   PORTAL_LABELS,
@@ -99,6 +100,7 @@ interface JobListViewProps {
   onSelectJob: (job: JobOfferRead) => void;
   onGenerateCV: (job: JobOfferRead) => void;
   refreshTrigger?: number;
+  jobRealtimeHints?: Record<string, JobRealtimeHint>;
   onSwitchView?: (view: "kanban" | "list") => void;
 }
 
@@ -107,10 +109,12 @@ export const JobListView: React.FC<JobListViewProps> = ({
   onSelectJob,
   onGenerateCV,
   refreshTrigger,
+  jobRealtimeHints,
 }) => {
   const [jobs, setJobs] = useState<JobOfferRead[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [reparsingIds, setReparsingIds] = useState<Set<string>>(new Set());
+  const fetchSeqRef = useRef(0);
 
   // Filter & Search states
   const [searchTerm, setSearchTerm] = useState("");
@@ -187,24 +191,51 @@ export const JobListView: React.FC<JobListViewProps> = ({
   }, [activeMenu, workModelTooltip, salaryTooltip]);
 
   const fetchJobs = async () => {
+    const requestId = ++fetchSeqRef.current;
     try {
       setIsLoading(true);
       const [jobsData, tagsData] = await Promise.all([
         api.jobs.list({ archived: isArchive, limit: 150 }),
         api.jobs.listTags().catch(() => []),
       ]);
+      if (requestId !== fetchSeqRef.current) return;
       setJobs(jobsData);
       setAvailableTags(tagsData);
     } catch {
       // ignore
     } finally {
-      setIsLoading(false);
+      if (requestId === fetchSeqRef.current) {
+        setIsLoading(false);
+      }
     }
   };
 
   useEffect(() => {
     fetchJobs();
   }, [refreshTrigger, isArchive]);
+
+  useEffect(() => {
+    if (!jobRealtimeHints) return;
+    setJobs((prev) => {
+      let changed = false;
+      const next = prev.map((job) => {
+        const hint = jobRealtimeHints[job.id];
+        if (hint?.status && hint.status !== job.status) {
+          changed = true;
+          return {
+            ...job,
+            status: hint.status,
+            error_message:
+              hint.status === "inbox" || hint.status === "parsing"
+                ? null
+                : job.error_message,
+          };
+        }
+        return job;
+      });
+      return changed ? next : prev;
+    });
+  }, [jobRealtimeHints]);
 
   const availableLocations = useMemo(() => {
     const locSet = new Set<string>();
@@ -1306,7 +1337,11 @@ export const JobListView: React.FC<JobListViewProps> = ({
                       <div className="flex items-center justify-between gap-2">
                         <div>
                           {(() => {
-                            const statusInfo = getUnifiedJobStatus(job, isReparsing);
+                            const statusInfo = getUnifiedJobStatus(
+                              job,
+                              isReparsing,
+                              jobRealtimeHints?.[job.id]?.message
+                            );
                             return (
                               <span
                                 className={cn(
@@ -1519,7 +1554,8 @@ export const JobListView: React.FC<JobListViewProps> = ({
                   </button>
                 )}
 
-                {(activeMenu.job.status === "inbox" || activeMenu.job.status === "failed_parsing") && (
+                {(activeMenu.job.status === "inbox" || activeMenu.job.status === "failed_parsing") &&
+                  !reparsingIds.has(activeMenu.job.id) && (
                   <>
                     <button
                       type="button"

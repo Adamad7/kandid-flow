@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Building,
   MapPin,
@@ -26,6 +26,7 @@ import {
   ArchiveRestore,
   HelpCircle,
   XCircle,
+  RefreshCw,
 } from "lucide-react";
 import { api } from "../../lib/api";
 import { RatingStars } from "../ui/RatingStars";
@@ -34,6 +35,7 @@ import type {
   JobOfferRead,
   JobStatusType,
 } from "../../types";
+import type { JobRealtimeHint } from "../../hooks/useRealtime";
 import {
   PORTAL_LABELS,
   WORK_MODEL_LABELS,
@@ -80,6 +82,7 @@ interface JobDetailsModalProps {
   onGenerateCV: (job: JobOfferRead) => void;
   onOpenCVVersion: (version: CVVersionRead, job: JobOfferRead) => void;
   onJobUpdated: (updatedJob: JobOfferRead) => void;
+  realtimeHint?: JobRealtimeHint | null;
 }
 
 export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
@@ -89,6 +92,7 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
   onGenerateCV,
   onOpenCVVersion,
   onJobUpdated,
+  realtimeHint,
 }) => {
   const [activeTab, setActiveTab] = useState<
     "structured" | "timeline" | "attachments" | "notes" | "raw" | "versions"
@@ -105,26 +109,53 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
   const [isStatusModalOpen, setIsStatusModalOpen] = useState(false);
   const [isFollowUpModalOpen, setIsFollowUpModalOpen] = useState(false);
 
-  useEffect(() => {
-    if (job) {
-      setNotes(job.notes || "");
-      loadCVVersions(job.id);
-    }
-  }, [job]);
+  const prevJobIdRef = useRef<string | null>(null);
+  const prevServerNotesRef = useRef<string>("");
+  const versionsSeqRef = useRef(0);
 
   const loadCVVersions = async (jobId: string) => {
+    const requestId = ++versionsSeqRef.current;
     try {
       setIsLoadingVersions(true);
       const versions = await api.cv.listVersions(jobId);
-      setCvVersions(versions);
+      if (requestId === versionsSeqRef.current) {
+        setCvVersions(versions);
+      }
     } catch {
       // ignore
     } finally {
-      setIsLoadingVersions(false);
+      if (requestId === versionsSeqRef.current) {
+        setIsLoadingVersions(false);
+      }
     }
   };
 
+  useEffect(() => {
+    if (!job) {
+      prevJobIdRef.current = null;
+      prevServerNotesRef.current = "";
+      return;
+    }
+    const serverNotes = job.notes || "";
+    if (prevJobIdRef.current !== job.id) {
+      prevJobIdRef.current = job.id;
+      prevServerNotesRef.current = serverNotes;
+      setNotes(serverNotes);
+      setIsReparsing(false);
+      loadCVVersions(job.id);
+    } else if (prevServerNotesRef.current !== serverNotes) {
+      prevServerNotesRef.current = serverNotes;
+      setNotes(serverNotes);
+    }
+  }, [job]);
+
   if (!job) return null;
+
+  const isQueued =
+    job.status === "inbox" &&
+    (isReparsing || realtimeHint?.message === "Oczekuje w kolejce parsowania");
+  const isParsing =
+    job.status === "parsing" || (isReparsing && job.status !== "inbox");
 
   const salaryText = formatSalary(
     job.salary_min,
@@ -207,11 +238,20 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
       setIsReparsing(true);
       const updated = await api.jobs.reparse(job.id, mode);
       onJobUpdated(updated);
-      alert(
-        mode === "ai"
-          ? "Parsowanie AI zakończone pomyślnie."
-          : "Tradycyjne parsowanie zakończone pomyślnie."
-      );
+      if (updated.status === "failed_parsing") {
+        alert(
+          updated.error_message ||
+            (mode === "ai"
+              ? "Błąd podczas ponownego parsowania oferty przez AI."
+              : "Błąd podczas tradycyjnego parsowania oferty.")
+        );
+      } else {
+        alert(
+          mode === "ai"
+            ? "Parsowanie AI zakończone pomyślnie."
+            : "Tradycyjne parsowanie zakończone pomyślnie."
+        );
+      }
     } catch {
       alert(
         mode === "ai"
@@ -428,8 +468,38 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
           </div>
         )}
 
+        {/* Queued Parsing Banner */}
+        {isQueued && (
+          <div className="mt-3.5 rounded-2xl bg-amber-50/80 border border-amber-200 p-3.5 flex items-center gap-2.5 text-xs text-amber-800 dark:bg-amber-950/40 dark:border-transparent dark:text-amber-300 shadow-none">
+            <Clock className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
+            <div>
+              <p className="font-semibold text-amber-950 dark:text-amber-200">
+                {realtimeHint?.message || "Oczekuje w kolejce parsowania"}
+              </p>
+              <p className="mt-0.5 text-amber-700 dark:text-amber-300/90">
+                Inna oferta jest obecnie przetwarzana. Analiza rozpocznie się automatycznie po zwolnieniu kolejki.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Active Parsing Banner */}
+        {isParsing && (
+          <div className="mt-3.5 rounded-2xl bg-indigo-50/80 border border-indigo-200 p-3.5 flex items-center gap-2.5 text-xs text-indigo-800 dark:bg-indigo-950/40 dark:border-transparent dark:text-indigo-300 shadow-none">
+            <RefreshCw className="h-4 w-4 text-indigo-600 dark:text-indigo-400 animate-spin shrink-0" />
+            <div>
+              <p className="font-semibold text-indigo-950 dark:text-indigo-200">
+                {realtimeHint?.message || "Trwa analiza oferty pracy..."}
+              </p>
+              <p className="mt-0.5 text-indigo-700 dark:text-indigo-300/90">
+                Po zakończeniu przetwarzania dane strukturalne zaktualizują się automatycznie.
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* Failed Parsing Banner */}
-        {job.status === "failed_parsing" && (
+        {job.status === "failed_parsing" && !isParsing && (
           <div className="mt-3.5 rounded-2xl bg-rose-50/80 border border-rose-200 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-rose-800 dark:bg-rose-950/40 dark:border-transparent dark:text-rose-300 shadow-none">
             <div className="flex items-start gap-2.5">
               <AlertCircle className="h-4 w-4 text-rose-600 dark:text-rose-400 mt-0.5 shrink-0" />
@@ -470,22 +540,34 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
           {/* Left: Status Badge, Applied Date & Manual Select */}
           <div className="flex flex-wrap items-center gap-2.5">
             {/* Current Status Badge */}
-            <span
-              className={cn(
-                "inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full border-2 shadow-none",
-                STATUS_COLORS[job.status]?.bg || "bg-slate-100 dark:bg-neutral-800",
-                STATUS_COLORS[job.status]?.text || "text-slate-700 dark:text-neutral-200",
-                STATUS_COLORS[job.status]?.border || "border-slate-300 dark:border-neutral-700"
-              )}
-            >
+            {isQueued ? (
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full border-2 shadow-none bg-amber-50 text-amber-700 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-700">
+                <Clock className="h-3.5 w-3.5 shrink-0" />
+                Oczekuje w kolejce
+              </span>
+            ) : isParsing ? (
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full border-2 shadow-none bg-indigo-50 text-indigo-700 border-indigo-400 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-600">
+                <RefreshCw className="h-3.5 w-3.5 animate-spin shrink-0" />
+                Parsowanie AI...
+              </span>
+            ) : (
               <span
                 className={cn(
-                  "h-1.5 w-1.5 rounded-full shrink-0",
-                  STATUS_COLORS[job.status]?.dot || "bg-slate-400"
+                  "inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full border-2 shadow-none",
+                  STATUS_COLORS[job.status]?.bg || "bg-slate-100 dark:bg-neutral-800",
+                  STATUS_COLORS[job.status]?.text || "text-slate-700 dark:text-neutral-200",
+                  STATUS_COLORS[job.status]?.border || "border-slate-300 dark:border-neutral-700"
                 )}
-              />
-              {STATUS_LABELS[job.status] || job.status}
-            </span>
+              >
+                <span
+                  className={cn(
+                    "h-1.5 w-1.5 rounded-full shrink-0",
+                    STATUS_COLORS[job.status]?.dot || "bg-slate-400"
+                  )}
+                />
+                {STATUS_LABELS[job.status] || job.status}
+              </span>
+            )}
 
             {/* Applied Date Pill (Clickable to edit application details) */}
             {job.applied_at && (
@@ -581,7 +663,9 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
               </>
             )}
 
-            {(job.status === "inbox" || job.status === "failed_parsing") && (
+            {(job.status === "inbox" || job.status === "failed_parsing") &&
+            !isQueued &&
+            !isParsing && (
               <>
                 <Button
                   size="sm"
@@ -882,30 +966,36 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
             ) : (
               <div className="py-8 text-center">
                 <p className="text-sm text-slate-500 dark:text-neutral-400">
-                  Ta oferta nie posiada jeszcze przetworzonych danych strukturalnych AI.
+                  {isQueued
+                    ? "Oferta oczekuje w kolejce parsowania. Dane strukturalne pojawią się po zakończeniu analizy."
+                    : isParsing
+                    ? "Trwa parsowanie oferty. Dane strukturalne pojawią się automatycznie po zakończeniu."
+                    : "Ta oferta nie posiada jeszcze przetworzonych danych strukturalnych AI."}
                 </p>
-                <div className="flex items-center justify-center gap-2 mt-3">
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    onClick={() => handleReparse("ai")}
-                    isLoading={isReparsing}
-                    className="text-xs rounded-xl"
-                  >
-                    <Sparkles className="h-3.5 w-3.5 mr-1" />
-                    Parsuj przez AI
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => handleReparse("traditional")}
-                    isLoading={isReparsing}
-                    className="text-xs rounded-xl"
-                  >
-                    <Cpu className="h-3.5 w-3.5 mr-1 text-slate-600 dark:text-neutral-400" />
-                    Auto-parsuj tradycyjne
-                  </Button>
-                </div>
+                {!isQueued && !isParsing && (
+                  <div className="flex items-center justify-center gap-2 mt-3">
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      onClick={() => handleReparse("ai")}
+                      isLoading={isReparsing}
+                      className="text-xs rounded-xl"
+                    >
+                      <Sparkles className="h-3.5 w-3.5 mr-1" />
+                      Parsuj przez AI
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => handleReparse("traditional")}
+                      isLoading={isReparsing}
+                      className="text-xs rounded-xl"
+                    >
+                      <Cpu className="h-3.5 w-3.5 mr-1 text-slate-600 dark:text-neutral-400" />
+                      Auto-parsuj tradycyjne
+                    </Button>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -1041,7 +1131,9 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
       {/* Footer */}
       <div className="border-t border-slate-200/80 bg-slate-50/80 px-6 py-4 flex items-center justify-between shrink-0 dark:border-neutral-800 dark:bg-neutral-900/90">
         <div className="flex items-center gap-2">
-          {(job.status === "inbox" || job.status === "failed_parsing") && (
+          {(job.status === "inbox" || job.status === "failed_parsing") &&
+            !isQueued &&
+            !isParsing && (
             <>
               <Button
                 size="sm"

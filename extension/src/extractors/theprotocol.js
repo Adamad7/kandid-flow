@@ -14,7 +14,7 @@
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
-  const VERSION = "1.0.0";
+  const VERSION = "1.1.0";
 
   const DEFAULT_SECTION_TITLES = {
     "about-project": "O projekcie",
@@ -322,6 +322,91 @@
       workModel = utils.detectWorkModel(locationRaw);
     }
 
+    // 4b. Experience Level & Contract Type
+    let experienceLevelRaw = null;
+    let contractTypeRaw = null;
+
+    if (nextOffer && nextOffer.attributes && nextOffer.attributes.employment) {
+      const emp = nextOffer.attributes.employment;
+      const rawLevels = [];
+      if (Array.isArray(emp.positionLevels)) {
+        for (const p of emp.positionLevels) {
+          const val = typeof p === "string" ? p : (p && (p.name || p.value || p.id));
+          if (val) rawLevels.push(utils.cleanText(String(val)));
+        }
+      }
+      if (rawLevels.length === 0 && Array.isArray(emp.positionLevelIds)) {
+        for (const id of emp.positionLevelIds) {
+          if (id) rawLevels.push(utils.cleanText(String(id)));
+        }
+      }
+      if (rawLevels.length > 0) {
+        const joined = rawLevels.join(", ");
+        const detected = utils.detectExperienceLevel ? utils.detectExperienceLevel(joined) : null;
+        experienceLevelRaw = detected || joined;
+      }
+
+      if (Array.isArray(emp.typesOfContracts) && emp.typesOfContracts.length > 0) {
+        const contractNames = emp.typesOfContracts
+          .map((c) => utils.cleanText(typeof c === "string" ? c : (c && (c.name || c.type)) || ""))
+          .filter(Boolean);
+        if (contractNames.length > 0) {
+          const joined = contractNames.join(", ");
+          const detected = utils.detectContractType ? utils.detectContractType(joined) : null;
+          contractTypeRaw = detected || joined;
+        }
+      }
+    }
+
+    if (!experienceLevelRaw) {
+      const levelSelectors = [
+        '[data-test="text-positionLevels"]',
+        '[data-test="content-positionLevels"]',
+        '[data-test="section-positionLevels"]',
+      ];
+      for (const sel of levelSelectors) {
+        const el = document.querySelector(sel);
+        if (el && el.textContent.trim()) {
+          const txt = utils.cleanText(el.textContent);
+          if (txt) {
+            const detected = utils.detectExperienceLevel ? utils.detectExperienceLevel(txt) : null;
+            experienceLevelRaw = detected || txt;
+            matchedSelectors.push(sel);
+            break;
+          }
+        }
+      }
+    }
+    if (!experienceLevelRaw && title && utils.detectExperienceLevel) {
+      experienceLevelRaw = utils.detectExperienceLevel(title);
+    }
+
+    if (!contractTypeRaw) {
+      const contractSelectors = [
+        '[data-test="text-contractName"]',
+        '[data-test="section-contracts"]',
+        '[data-test="section-contract"]',
+      ];
+      for (const sel of contractSelectors) {
+        const el = document.querySelector(sel);
+        if (el && el.textContent.trim()) {
+          const txt = utils.cleanText(el.textContent);
+          if (txt) {
+            const detected = utils.detectContractType ? utils.detectContractType(txt) : null;
+            contractTypeRaw = detected || txt;
+            matchedSelectors.push(sel);
+            break;
+          }
+        }
+      }
+    }
+    if (!contractTypeRaw && ldData && ldData.employmentType && utils.detectContractType) {
+      const empStr = Array.isArray(ldData.employmentType)
+        ? ldData.employmentType.join(", ")
+        : String(ldData.employmentType);
+      contractTypeRaw = utils.detectContractType(empStr);
+    }
+
     // 5. Salary
     let salaryRaw = null;
     let salaryMin = null;
@@ -458,50 +543,72 @@
       }
     }
 
-    // 7. Requirements (requirements_raw)
+    // 7. Requirements (must_have_raw, nice_to_have_raw, requirements_raw) & Benefits (benefits_raw)
+    const mustHave = [];
+    const niceToHave = [];
     const requirements = [];
+    const benefits = [];
+
+    const pushUnique = (arr, raw, minLen = 2, maxLen = 400) => {
+      if (!raw) return;
+      const clean = utils.cleanText(raw);
+      if (clean && clean.length >= minLen && clean.length <= maxLen && !arr.includes(clean)) {
+        arr.push(clean);
+      }
+    };
+
     if (nextOffer && Array.isArray(nextOffer.textSections)) {
       for (const sec of nextOffer.textSections) {
-        if (
-          sec.type === "requirements-expected" ||
-          sec.type === "requirements-optional"
-        ) {
-          if (Array.isArray(sec.elements)) {
-            for (const el of sec.elements) {
-              const cleanReq = utils.cleanText(el);
-              if (
-                cleanReq &&
-                cleanReq.length > 1 &&
-                !requirements.includes(cleanReq)
-              ) {
-                requirements.push(cleanReq);
-              }
-            }
-          }
+        if (!sec || !Array.isArray(sec.elements)) continue;
+        if (sec.type === "requirements-expected") {
+          sec.elements.forEach((el) => pushUnique(mustHave, el));
+        } else if (sec.type === "requirements-optional") {
+          sec.elements.forEach((el) => pushUnique(niceToHave, el));
+        } else if (sec.type === "benefits" || sec.type === "offered") {
+          sec.elements.forEach((el) => pushUnique(benefits, el));
         }
       }
     }
 
-    if (requirements.length === 0) {
-      const reqSelectors = [
-        '[data-test="section-requirements-expected"] li',
-        '[data-test="section-requirements-optional"] li',
-        '[data-test="section-requirements"] li',
+    if (mustHave.length === 0) {
+      const mustItems = document.querySelectorAll('[data-test="section-requirements-expected"] li');
+      if (mustItems.length > 0) {
+        matchedSelectors.push('[data-test="section-requirements-expected"] li');
+        mustItems.forEach((item) => pushUnique(mustHave, item.textContent));
+      }
+    }
+
+    if (niceToHave.length === 0) {
+      const niceItems = document.querySelectorAll('[data-test="section-requirements-optional"] li');
+      if (niceItems.length > 0) {
+        matchedSelectors.push('[data-test="section-requirements-optional"] li');
+        niceItems.forEach((item) => pushUnique(niceToHave, item.textContent));
+      }
+    }
+
+    if (mustHave.length === 0 && niceToHave.length === 0) {
+      const generalItems = document.querySelectorAll('[data-test="section-requirements"] li');
+      if (generalItems.length > 0) {
+        matchedSelectors.push('[data-test="section-requirements"] li');
+        generalItems.forEach((item) => pushUnique(requirements, item.textContent));
+      }
+    }
+
+    for (const item of mustHave) pushUnique(requirements, item);
+    for (const item of niceToHave) pushUnique(requirements, item);
+
+    if (benefits.length === 0) {
+      const benefitSelectors = [
+        '[data-test="section-benefits"] li',
+        '[data-test="section-benefits"] [data-test="text-sectionItem"]',
+        '[data-test="section-offered"] li',
+        '[data-test="section-offered"] [data-test="text-sectionItem"]',
       ];
-      for (const sel of reqSelectors) {
+      for (const sel of benefitSelectors) {
         const items = document.querySelectorAll(sel);
         if (items.length > 0) {
           matchedSelectors.push(sel);
-          items.forEach((item) => {
-            const cleanReq = utils.cleanText(item.textContent);
-            if (
-              cleanReq &&
-              cleanReq.length > 1 &&
-              !requirements.includes(cleanReq)
-            ) {
-              requirements.push(cleanReq);
-            }
-          });
+          items.forEach((item) => pushUnique(benefits, item.textContent));
         }
       }
     }
@@ -753,7 +860,12 @@
       description_html: descriptionHtml,
       description_text: descriptionText,
       requirements_raw: Array.from(new Set(requirements)),
+      must_have_raw: Array.from(new Set(mustHave)),
+      nice_to_have_raw: Array.from(new Set(niceToHave)),
       tech_stack_raw: Array.from(new Set(techStack)),
+      benefits_raw: Array.from(new Set(benefits)),
+      experience_level_raw: experienceLevelRaw,
+      contract_type_raw: contractTypeRaw,
       application_deadline: applicationDeadline,
       custom_metadata: {
         page_title: document.title,

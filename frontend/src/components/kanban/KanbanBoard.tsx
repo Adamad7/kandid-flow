@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useEffect, useState, useMemo, useRef } from "react";
 import {
   Search,
   Filter,
@@ -14,6 +14,7 @@ import type {
   JobOfferRead,
   JobStatusType,
 } from "../../types";
+import type { JobRealtimeHint } from "../../hooks/useRealtime";
 import { KanbanCard } from "./KanbanCard";
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
@@ -24,6 +25,7 @@ interface KanbanBoardProps {
   onSelectJob: (job: JobOfferRead) => void;
   onGenerateCV: (job: JobOfferRead) => void;
   refreshTrigger?: number;
+  jobRealtimeHints?: Record<string, JobRealtimeHint>;
   onSwitchView?: (view: "kanban" | "list") => void;
 }
 
@@ -77,10 +79,12 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   onSelectJob,
   onGenerateCV,
   refreshTrigger,
+  jobRealtimeHints,
 }) => {
   const [jobs, setJobs] = useState<JobOfferRead[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [reparsingIds, setReparsingIds] = useState<Set<string>>(new Set());
+  const fetchSeqRef = useRef(0);
 
   // Filters State
   const [searchTerm, setSearchTerm] = useState("");
@@ -94,22 +98,49 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   const [followUpJob, setFollowUpJob] = useState<JobOfferRead | null>(null);
 
   const fetchJobs = async () => {
+    const requestId = ++fetchSeqRef.current;
     try {
       setIsLoading(true);
       const data = await api.jobs.list({
         limit: 150,
       });
+      if (requestId !== fetchSeqRef.current) return;
       setJobs(data);
     } catch {
       // ignore
     } finally {
-      setIsLoading(false);
+      if (requestId === fetchSeqRef.current) {
+        setIsLoading(false);
+      }
     }
   };
 
   useEffect(() => {
     fetchJobs();
   }, [refreshTrigger]);
+
+  useEffect(() => {
+    if (!jobRealtimeHints) return;
+    setJobs((prev) => {
+      let changed = false;
+      const next = prev.map((job) => {
+        const hint = jobRealtimeHints[job.id];
+        if (hint?.status && hint.status !== job.status) {
+          changed = true;
+          return {
+            ...job,
+            status: hint.status,
+            error_message:
+              hint.status === "inbox" || hint.status === "parsing"
+                ? null
+                : job.error_message,
+          };
+        }
+        return job;
+      });
+      return changed ? next : prev;
+    });
+  }, [jobRealtimeHints]);
 
   const handleStatusChange = async (
     job: JobOfferRead,
@@ -388,6 +419,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                       onOpenFollowUp={(j) => setFollowUpJob(j)}
                       onOpenApplicationDetails={(j) => setStatusTransitionJob(j)}
                       isReparsing={reparsingIds.has(job.id)}
+                      realtimeMessage={jobRealtimeHints?.[job.id]?.message}
                     />
                   ))
                 )}

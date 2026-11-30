@@ -73,6 +73,19 @@ class ExtractedJobPayload(BaseModel):
     tech_stack_raw: list[str] = Field(
         default_factory=list, description="Extracted tech stack items from job board tags"
     )
+    must_have_raw: list[str] = Field(
+        default_factory=list, description="Extracted must-have requirements"
+    )
+    nice_to_have_raw: list[str] = Field(
+        default_factory=list, description="Extracted nice-to-have requirements"
+    )
+    benefits_raw: list[str] = Field(
+        default_factory=list, description="Extracted employment benefits"
+    )
+    experience_level_raw: str | None = Field(
+        default=None, description="Raw seniority/experience level from portal"
+    )
+    contract_type_raw: str | None = Field(default=None, description="Raw contract type from portal")
     application_deadline: date | None = Field(
         default=None, description="Application submission deadline date"
     )

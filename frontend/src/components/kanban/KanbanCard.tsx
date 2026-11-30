@@ -45,6 +45,7 @@ interface KanbanCardProps {
   onOpenFollowUp?: (job: JobOfferRead) => void;
   onOpenApplicationDetails?: (job: JobOfferRead) => void;
   isReparsing?: boolean;
+  realtimeMessage?: string | null;
 }
 
 export const KanbanCard: React.FC<KanbanCardProps> = ({
@@ -58,6 +59,7 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
   onOpenFollowUp,
   onOpenApplicationDetails,
   isReparsing = false,
+  realtimeMessage,
 }) => {
   const [showMenu, setShowMenu] = useState(false);
   const salaryText = formatSalary(
@@ -65,7 +67,11 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
     job.salary_max,
     job.salary_currency
   );
-  const isParsing = job.status === "parsing" || isReparsing;
+  const isQueued =
+    job.status === "inbox" &&
+    (isReparsing || realtimeMessage === "Oczekuje w kolejce parsowania");
+  const isParsing =
+    job.status === "parsing" || (isReparsing && job.status !== "inbox");
   const isFailed = job.status === "failed_parsing";
   const locationText =
     job.locations && job.locations.length > 0
@@ -88,6 +94,8 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
           ? "border-2 border-rose-400 bg-rose-50/20 dark:border-rose-800 dark:bg-rose-950/20"
           : isParsing
           ? "border-2 border-indigo-400 bg-indigo-50/20 dark:border-indigo-600 dark:bg-indigo-950/20 animate-pulse"
+          : isQueued
+          ? "border-2 border-amber-300 bg-amber-50/20 dark:border-amber-700/80 dark:bg-amber-950/15"
           : "border-slate-200/80 hover:border-indigo-400 hover:bg-slate-50/60 dark:border-neutral-800 dark:hover:border-neutral-700 dark:hover:bg-neutral-850"
       }`}
     >
@@ -190,7 +198,9 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
                 </button>
               )}
 
-              {(job.status === "inbox" || job.status === "failed_parsing") && (
+              {(job.status === "inbox" || job.status === "failed_parsing") &&
+                !isParsing &&
+                !isQueued && (
                 <>
                   <button
                     type="button"
@@ -327,7 +337,7 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
 
       {/* Unified Status Badge */}
       {(() => {
-        const statusInfo = getUnifiedJobStatus(job, isParsing);
+        const statusInfo = getUnifiedJobStatus(job, isReparsing, realtimeMessage);
         const isClickable = job.status === "applied" && Boolean(onOpenApplicationDetails);
         const badgeContent = (
           <span
@@ -391,10 +401,17 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
       </div>
 
       {/* Status Warning / Parsing Indicator */}
+      {isQueued && (
+        <div className="mb-3 flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-1.5 text-xs text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 font-medium">
+          <Clock className="h-3.5 w-3.5 shrink-0" />
+          <span>{realtimeMessage || "Oczekuje w kolejce parsowania..."}</span>
+        </div>
+      )}
+
       {isParsing && (
         <div className="mb-3 flex items-center gap-2 rounded-xl bg-indigo-50 px-3 py-1.5 text-xs text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300 font-medium">
-          <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-          <span>Parsowanie AI w toku...</span>
+          <RefreshCw className="h-3.5 w-3.5 animate-spin shrink-0" />
+          <span>{realtimeMessage || "Parsowanie AI w toku..."}</span>
         </div>
       )}
 

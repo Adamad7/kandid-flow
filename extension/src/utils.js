@@ -238,7 +238,7 @@
     }
     const decoded = decodeHtmlEntities(text);
     return decoded
-      .replace(/\u00a0/g, " ")
+      .replace(/[\u00a0\u202f\u2009]/g, " ")
       .replace(/\r\n/g, "\n")
       .replace(/[ \t]+/g, " ")
       .replace(/\n\s*\n\s*\n+/g, "\n\n")
@@ -332,13 +332,90 @@
     return !isGenericWorkModel(clean);
   }
 
+  const EXPERIENCE_LEVEL_PATTERNS = [
+    [
+      "Trainee",
+      /(?:^|[^A-Za-z0-9_À-ž])(?:trainee|intern|internship|stażyst[aąęy]?|stazyst[aąęy]?|staż(?:e|u)?|staz(?:e|u)?|praktykant(?:ka|ki)?|praktyki)(?=$|[^A-Za-z0-9_À-ž])/i,
+    ],
+    [
+      "Junior",
+      /(?:^|[^A-Za-z0-9_À-ž])(?:junior|jr\.?|młodsz[yae]|mlodsz[yae]|entry[- ]?level)(?=$|[^A-Za-z0-9_À-ž])/i,
+    ],
+    [
+      "Mid",
+      /(?:^|[^A-Za-z0-9_À-ž])(?:mid(?:dle)?|regular|intermediate)(?=$|[^A-Za-z0-9_À-ž])/i,
+    ],
+    [
+      "Senior",
+      /(?:^|[^A-Za-z0-9_À-ž])(?:senior|sr\.?|starsz[yae]|ekspert(?:ka)?|expert)(?=$|[^A-Za-z0-9_À-ž])/i,
+    ],
+    [
+      "Lead",
+      /(?:^|[^A-Za-z0-9_À-ž])(?:tech\s+lead|team\s+lead|lead|lider|principal|staff|architect|architekt|head\s+of)(?=$|[^A-Za-z0-9_À-ž])/i,
+    ],
+  ];
+
   /**
-   * Parses compensation text into structured min/max/currency values.
-   * Supports Polish and international currency notations (e.g. 15 000 - 22 000 PLN, 5 000 – 7 000 zł, €4,000 - €6,000).
+   * Detects normalized seniority/experience level(s) from PL/EN portal text.
    *
-   * @param {string} text - Raw salary text
-   * @returns {{ raw: string, min: number | null, max: number | null, currency: string }}
+   * @param {string} text - Text describing seniority or experience level
+   * @returns {string | null} Normalized level string (e.g. 'Junior', 'Mid / Senior') or null
    */
+  function detectExperienceLevel(text) {
+    if (!text || typeof text !== "string") return null;
+    const clean = cleanText(text);
+    if (!clean) return null;
+
+    const matched = [];
+    for (const [label, pattern] of EXPERIENCE_LEVEL_PATTERNS) {
+      if (pattern.test(clean) && !matched.includes(label)) {
+        matched.push(label);
+      }
+    }
+
+    return matched.length > 0 ? matched.join(" / ") : null;
+  }
+
+  const CONTRACT_TYPE_PATTERNS = [
+    [
+      "B2B",
+      /(?:^|[^A-Za-z0-9_À-ž])(?:b2b|kontrakt\s+b2b|business[- ]to[- ]business|działalność\s+gospodarcza|jdg|self[- ]?employed)(?=$|[^A-Za-z0-9_À-ž])/i,
+    ],
+    [
+      "UoP",
+      /(?:^|[^A-Za-z0-9_À-ž])(?:uop|umow[aęyą]\s+o\s+prac[ęe]|employment\s+contract|contract\s+of\s+employment|permanent\s+contract)(?=$|[^A-Za-z0-9_À-ž])/i,
+    ],
+    [
+      "UZ",
+      /(?:^|[^A-Za-z0-9_À-ž])(?:uz|umow[aęyą]\s+zleceni[ea]|mandate\s+contract|contract\s+of\s+mandate)(?=$|[^A-Za-z0-9_À-ž])/i,
+    ],
+    [
+      "UoD",
+      /(?:^|[^A-Za-z0-9_À-ž])(?:uod|umow[aęyą]\s+o\s+dzie[łl]o|contract\s+for\s+specific\s+work)(?=$|[^A-Za-z0-9_À-ž])/i,
+    ],
+  ];
+
+  /**
+   * Detects normalized contract type(s) (B2B, UoP, UZ, UoD) from PL/EN portal text.
+   *
+   * @param {string} text - Text describing contract type
+   * @returns {string | null} Normalized contract type string (e.g. 'B2B / UoP') or null
+   */
+  function detectContractType(text) {
+    if (!text || typeof text !== "string") return null;
+    const clean = cleanText(text);
+    if (!clean) return null;
+
+    const matched = [];
+    for (const [label, pattern] of CONTRACT_TYPE_PATTERNS) {
+      if (pattern.test(clean) && !matched.includes(label)) {
+        matched.push(label);
+      }
+    }
+
+    return matched.length > 0 ? matched.join(" / ") : null;
+  }
+
   /**
    * Parses compensation text into structured min/max/currency/period values.
    * Supports Polish and international currency notations (e.g. 15 000 - 22 000 PLN, 5 000 – 7 000 zł, €4,000 - €6,000, 160 - 190 PLN/godz.).
@@ -352,6 +429,9 @@
     }
 
     const raw = cleanText(text);
+    if (!raw) {
+      return { raw: null, min: null, max: null, currency: "PLN", period: "month" };
+    }
     let currency = "PLN";
 
     if (/\$|USD/i.test(raw)) currency = "USD";
@@ -362,18 +442,23 @@
 
     // Detect compensation period (hour, day, month)
     let period = "month";
-    if (/(?:godz|\/h\b|\/hr\b|hour|na\s+godzin)/i.test(raw)) {
+    if (/(?:godz\.?|godzin[ęay]?|\/\s*h\b|\/\s*hr\b|\bhourly\b|\bhours?\b|\bhr\b|na\s+godzin)/i.test(raw)) {
       period = "hour";
-    } else if (/(?:dzień|dzien|\/d\b|day|na\s+dzień|na\s+dzien|dziennie)/i.test(raw)) {
+    } else if (/(?:(?:^|[^A-Za-z0-9_À-ž])(?:dzie[ńn]|dziennie)(?=$|[^A-Za-z0-9_À-ž])|\/\s*d\b|\/\s*day\b|\bdaily\b|\bday\b|na\s+dzie[ńn])/i.test(raw)) {
       period = "day";
-    } else if (/(?:mies|msc|\/mo\b|month|na\s+miesi|miesięczn)/i.test(raw)) {
+    } else if (/(?:mies\.?|miesi[aą]c|miesięczn|\bmsc\b|\/\s*m\b|\/\s*mo\b|\/\s*mies|\bmonthly\b|\bmonth\b|na\s+miesi)/i.test(raw)) {
       period = "month";
     }
 
-    // Normalize dashes and thousands separators
+    // Normalize dashes, percentages, decimal 'k' notation (e.g. 15.5k), integer 'k' notation, and decimal cents
     const normalized = raw
       .replace(/[\u2013\u2014]/g, "-")
-      .replace(/(\d+)\s*k\b/gi, (_, n) => `${n}000`)
+      .replace(/\b\d+\s*%/g, " ")
+      .replace(/(\d+)[.,](\d{1,2})\s*k(?=$|[^A-Za-z0-9_])/gi, (_, intPart, decPart) =>
+        String(Math.round(parseFloat(`${intPart}.${decPart}`) * 1000))
+      )
+      .replace(/(\d+)\s*k(?=$|[^A-Za-z0-9_])/gi, (_, n) => `${n}000`)
+      .replace(/(\d+)[.,]\d{1,2}(?=$|[^\d])/g, "$1")
       .replace(/\s+/g, " ");
 
     const matches = normalized.match(/\b\d{1,3}(?:[ ,.]\d{3})*\b|\b\d+\b/g);
@@ -817,6 +902,8 @@
     detectWorkModel,
     isGenericWorkModel,
     hasWorkModelDetails,
+    detectExperienceLevel,
+    detectContractType,
     parseSalary,
     parseBaseSalary,
     cleanLocationText,

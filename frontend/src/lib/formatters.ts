@@ -320,12 +320,51 @@ export interface UnifiedJobStatusInfo {
 
 export function getUnifiedJobStatus(
   job: JobOfferRead,
-  isReparsing: boolean = false
+  isReparsing: boolean = false,
+  realtimeMessage?: string | null
 ): UnifiedJobStatusInfo {
-  if (isReparsing || job.status === "parsing") {
+  if (job.status === "parsing") {
     return {
       label: "Parsowanie...",
-      detailText: "Parsowanie AI oferty pracy jest w toku",
+      detailText: realtimeMessage || "Parsowanie AI oferty pracy jest w toku",
+      badgeClass:
+        "bg-indigo-50 text-indigo-700 border-2 border-indigo-400 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-600",
+      dotClass: "bg-indigo-500",
+      iconType: "refresh",
+    };
+  }
+
+  if (job.status === "inbox") {
+    const isQueuedForParser =
+      isReparsing || realtimeMessage === "Oczekuje w kolejce parsowania";
+    if (isQueuedForParser) {
+      return {
+        label: "Oczekuje w kolejce",
+        detailText: realtimeMessage || "Oczekuje w kolejce parsowania",
+        badgeClass:
+          "bg-amber-50 text-amber-700 border-2 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-700",
+        dotClass: "bg-amber-500",
+        iconType: "clock",
+      };
+    }
+
+    return {
+      label: "Oczekuje na parsowanie",
+      detailText: realtimeMessage || "Oferta znajduje się w kolejce do sparsowania",
+      badgeClass: cnClass(
+        STATUS_COLORS.inbox.bg,
+        STATUS_COLORS.inbox.text,
+        STATUS_COLORS.inbox.border
+      ),
+      dotClass: STATUS_COLORS.inbox.dot,
+      iconType: "inbox",
+    };
+  }
+
+  if (isReparsing) {
+    return {
+      label: "Parsowanie...",
+      detailText: realtimeMessage || "Parsowanie AI oferty pracy jest w toku",
       badgeClass:
         "bg-indigo-50 text-indigo-700 border-2 border-indigo-400 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-600",
       dotClass: "bg-indigo-500",
@@ -344,20 +383,6 @@ export function getUnifiedJobStatus(
       ),
       dotClass: STATUS_COLORS.failed_parsing.dot,
       iconType: "alert",
-    };
-  }
-
-  if (job.status === "inbox") {
-    return {
-      label: "Oczekuje na parsowanie",
-      detailText: "Oferta znajduje się w kolejce do sparsowania",
-      badgeClass: cnClass(
-        STATUS_COLORS.inbox.bg,
-        STATUS_COLORS.inbox.text,
-        STATUS_COLORS.inbox.border
-      ),
-      dotClass: STATUS_COLORS.inbox.dot,
-      iconType: "inbox",
     };
   }
 

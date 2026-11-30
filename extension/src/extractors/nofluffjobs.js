@@ -14,7 +14,7 @@
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
-  const VERSION = "1.1.1";
+  const VERSION = "1.2.0";
 
   function extractNoFluffJobs() {
     const utils = (window.KandidFlow && window.KandidFlow.utils) || {};
@@ -23,6 +23,10 @@
       : window.location.href;
 
     const matchedSelectors = [];
+    const ldData = utils.getJobPostingJsonLd ? utils.getJobPostingJsonLd(document) : null;
+    if (ldData) {
+      matchedSelectors.push('script[type="application/ld+json"]');
+    }
 
     // 1. Role Title
     let title = null;
@@ -64,6 +68,20 @@
     let salaryMin = null;
     let salaryMax = null;
     let salaryCurrency = "PLN";
+    let salaryPeriod = "month";
+    const detectedContracts = [];
+
+    const addContractMatches = (rawText) => {
+      if (!rawText || !utils.detectContractType) return;
+      const detected = utils.detectContractType(rawText);
+      if (detected) {
+        for (const part of detected.split(/\s*\/\s*/)) {
+          if (part && !detectedContracts.includes(part)) {
+            detectedContracts.push(part);
+          }
+        }
+      }
+    };
 
     const salaryCandidates = [
       'nfj-posting-salaries',
@@ -73,31 +91,53 @@
       'div[class*="salary"]',
     ];
     for (const sel of salaryCandidates) {
-      const el = document.querySelector(sel);
-      if (el && el.textContent.trim()) {
-        const text = el.textContent.trim();
-        const parsed = utils.parseSalary ? utils.parseSalary(text) : { raw: text, min: null, max: null, currency: "PLN" };
-        salaryRaw = parsed.raw;
-        salaryMin = parsed.min;
-        salaryMax = parsed.max;
-        salaryCurrency = parsed.currency;
-        matchedSelectors.push(sel);
-        break;
+      const els = document.querySelectorAll(sel);
+      for (const el of els) {
+        if (el && el.textContent.trim()) {
+          const text = utils.cleanText(el.textContent);
+          addContractMatches(text);
+          if (!salaryRaw) {
+            const parsed = utils.parseSalary
+              ? utils.parseSalary(text)
+              : { raw: text, min: null, max: null, currency: "PLN", period: "month" };
+            salaryRaw = parsed.raw;
+            salaryMin = parsed.min;
+            salaryMax = parsed.max;
+            salaryCurrency = parsed.currency;
+            salaryPeriod = parsed.period || "month";
+            matchedSelectors.push(sel);
+          }
+        }
+      }
+      if (salaryRaw) break;
+    }
+
+    if (!salaryRaw && ldData && ldData.baseSalary) {
+      const parsedBs = utils.parseBaseSalary ? utils.parseBaseSalary(ldData.baseSalary) : null;
+      if (parsedBs && (parsedBs.min != null || parsedBs.max != null || parsedBs.raw)) {
+        salaryRaw = parsedBs.raw;
+        salaryMin = parsedBs.min;
+        salaryMax = parsedBs.max;
+        salaryCurrency = parsedBs.currency || "PLN";
+        salaryPeriod = parsedBs.period || "month";
       }
     }
 
-    // 4. Work Model & Locations
+    // 4. Work Model, Locations, Experience Level & Contract Type
     let workModel = null;
     let workModelDetails = null;
     const locations = [];
     let locationRaw = null;
+    let experienceLevelRaw = null;
+    let contractTypeRaw = null;
 
     // Check tags / badges
     const badges = document.querySelectorAll(
-      'li.posting-spec__item, [data-cy="Workplace"], div.posting-details-badges span, nfj-posting-item-tags'
+      'li.posting-spec__item, [data-cy="Workplace"], [data-cy="Seniority"], [data-cy="seniority"], [data-cy="Contract"], div.posting-details-badges span, nfj-posting-item-tags'
     );
     badges.forEach((b) => {
-      const txt = b.textContent.trim();
+      const txt = utils.cleanText(b.textContent);
+      if (!txt) return;
       const detected = utils.detectWorkModel ? utils.detectWorkModel(txt) : null;
       if (detected) {
         if (!workModel) {
@@ -105,12 +145,37 @@
         }
         const hasDetails = utils.hasWorkModelDetails
           ? utils.hasWorkModelDetails(txt)
-          : !/^(praca\s+)?(zdaln[a-ząćęłńóśźż]*|remote|hybryd[a-ząćęłńóśźż]*|hybrid|stacjonarn[a-ząćęłńóśźż]*|onsite|on-site)$/i.test(txt.trim());
+          : !/^(praca\s+)?(zdaln[a-ząćęłńóśźż]*|remote|hybryd[a-ząćęłńóśźż]*|hybrid|stacjonarn[a-ząćęłńóśźż]*|onsite|on-site)$/i.test(
+              txt.trim()
+            );
         if (hasDetails && !workModelDetails) {
           workModelDetails = txt;
         }
       }
+
+      if (!experienceLevelRaw && utils.detectExperienceLevel) {
+        const expDetected = utils.detectExperienceLevel(txt);
+        if (expDetected) {
+          experienceLevelRaw = expDetected;
+          matchedSelectors.push("nfj:seniority");
+        }
+      }
+
+      addContractMatches(txt);
     });
+
+    if (!experienceLevelRaw && title && utils.detectExperienceLevel) {
+      experienceLevelRaw = utils.detectExperienceLevel(title);
+    }
+
+    if (detectedContracts.length > 0) {
+      contractTypeRaw = detectedContracts.join(" / ");
+    } else if (ldData && ldData.employmentType && utils.detectContractType) {
+      const empStr = Array.isArray(ldData.employmentType)
+        ? ldData.employmentType.join(", ")
+        : String(ldData.employmentType);
+      contractTypeRaw = utils.detectContractType(empStr);
+    }
 
     // Locations
     const locCandidates = [
@@ -133,19 +198,38 @@
       }
     }
 
-    // 5. Must-have and Nice-to-have Requirements
+    // 5. Must-have, Nice-to-have Requirements, Tech Stack & Benefits
+    const mustHave = [];
+    const niceToHave = [];
     const requirements = [];
+    const techStack = [];
+    const benefits = [];
+
+    const pushUnique = (arr, raw, minLen = 2, maxLen = 350) => {
+      if (!raw) return;
+      const clean = utils.cleanText(raw);
+      if (clean && clean.length >= minLen && clean.length <= maxLen && !arr.includes(clean)) {
+        arr.push(clean);
+      }
+    };
 
     // Must-have section
     const mustSection = document.querySelector(
-      'section#posting-requirements [commonpostingitem="musts"], section#posting-requirements [class*="must"], [data-cy="requirements-musts"]'
+      'section#posting-requirements [commonpostingitem="musts"], section#posting-requirements [class*="must"], [data-cy="requirements-musts"], #posting-requirements [data-cy="musts"]'
     );
     if (mustSection) {
-      const items = mustSection.querySelectorAll("li, span.ng-star-inserted, div.posting-tag");
+      const items = mustSection.querySelectorAll("li, span.ng-star-inserted, div.posting-tag, a, button");
       items.forEach((it) => {
         const val = utils.cleanText(it.textContent);
-        if (val && val.length > 1 && !requirements.includes(`[Must have] ${val}`)) {
-          requirements.push(`[Must have] ${val}`);
+        if (val && val.length > 1) {
+          pushUnique(mustHave, val);
+          const prefixed = `[Must have] ${val}`;
+          if (!requirements.includes(prefixed)) {
+            requirements.push(prefixed);
+          }
+          if (val.length <= 45) {
+            pushUnique(techStack, val, 1, 45);
+          }
         }
       });
       matchedSelectors.push("must-requirements");
@@ -153,18 +237,31 @@
 
     // Nice-to-have section
     const niceSection = document.querySelector(
-      'section#posting-requirements [commonpostingitem="nices"], section#posting-requirements [class*="nice"], [data-cy="requirements-nices"]'
+      'section#posting-requirements [commonpostingitem="nices"], section#posting-requirements [class*="nice"], [data-cy="requirements-nices"], #posting-requirements [data-cy="nices"]'
     );
     if (niceSection) {
-      const items = niceSection.querySelectorAll("li, span.ng-star-inserted, div.posting-tag");
+      const items = niceSection.querySelectorAll("li, span.ng-star-inserted, div.posting-tag, a, button");
       items.forEach((it) => {
         const val = utils.cleanText(it.textContent);
-        if (val && val.length > 1 && !requirements.includes(`[Nice to have] ${val}`)) {
-          requirements.push(`[Nice to have] ${val}`);
+        if (val && val.length > 1) {
+          pushUnique(niceToHave, val);
+          const prefixed = `[Nice to have] ${val}`;
+          if (!requirements.includes(prefixed)) {
+            requirements.push(prefixed);
+          }
+          if (val.length <= 45) {
+            pushUnique(techStack, val, 1, 45);
+          }
         }
       });
       matchedSelectors.push("nice-requirements");
     }
+
+    // Explicit tech stack tags if present
+    const techTags = document.querySelectorAll(
+      '[data-cy="tech-stack"] span, [data-cy="tech-stack"] li, section#posting-requirements div.posting-tag, section#posting-requirements span[class*="tag"], nfj-posting-requirements [class*="tag"]'
+    );
+    techTags.forEach((tag) => pushUnique(techStack, tag.textContent, 1, 50));
 
     // General requirements fallback
     if (requirements.length === 0) {
@@ -174,9 +271,19 @@
       reqList.forEach((li) => {
         const val = utils.cleanText(li.textContent);
         if (val && val.length > 2) {
-          requirements.push(val);
+          pushUnique(requirements, val);
+          pushUnique(mustHave, val);
         }
       });
+    }
+
+    // Benefits section
+    const benefitItems = document.querySelectorAll(
+      '[data-cy="benefits"] li, section#posting-benefits li, [commonpostingitem="benefits"] li, nfj-posting-benefits li, section[id*="benefit"] li, [data-cy="perks"] li'
+    );
+    if (benefitItems.length > 0) {
+      matchedSelectors.push("posting-benefits");
+      benefitItems.forEach((item) => pushUnique(benefits, item.textContent, 2, 250));
     }
 
     // 6. Job Description Container
@@ -197,7 +304,6 @@
     }
 
     // Application Deadline
-    const ldData = utils.getJobPostingJsonLd ? utils.getJobPostingJsonLd(document) : null;
     const applicationDeadline = utils.extractDeadline ? utils.extractDeadline(document, ldData) : null;
     if (applicationDeadline) {
       matchedSelectors.push("deadline");
@@ -206,7 +312,7 @@
     return {
       source_url: canonicalUrl,
       source_portal: "nofluffjobs",
-      title: title || document.title.split("|")[0].trim(),
+      title: title || (document.title ? document.title.split("|")[0].trim() : "Oferta pracy"),
       company: company,
       location_raw: locationRaw,
       locations: locations.length > 0 ? Array.from(new Set(locations)) : (locationRaw ? [locationRaw] : []),
@@ -216,9 +322,16 @@
       salary_min: salaryMin,
       salary_max: salaryMax,
       salary_currency: salaryCurrency,
+      salary_period: salaryPeriod,
       description_html: descriptionHtml,
       description_text: descriptionText,
-      requirements_raw: requirements,
+      requirements_raw: Array.from(new Set(requirements)),
+      must_have_raw: Array.from(new Set(mustHave)),
+      nice_to_have_raw: Array.from(new Set(niceToHave)),
+      tech_stack_raw: Array.from(new Set(techStack)),
+      benefits_raw: Array.from(new Set(benefits)),
+      experience_level_raw: experienceLevelRaw,
+      contract_type_raw: contractTypeRaw,
       application_deadline: applicationDeadline,
       custom_metadata: {
         page_title: document.title,

@@ -27,7 +27,11 @@ import { AnalyticsDashboard } from "./components/analytics/AnalyticsDashboard";
 import { TestViewsContainer } from "./components/test-views/TestViewsContainer";
 import { ThemeToggle } from "./components/ui/ThemeToggle";
 import { api } from "./lib/api";
-import { useRealtime } from "./hooks/useRealtime";
+import {
+  useRealtime,
+  parseJobStatus,
+  type JobRealtimeHint,
+} from "./hooks/useRealtime";
 
 type ActiveTab = "list" | "kanban" | "archive" | "analytics" | "profile" | "presets" | "settings" | "test-menu";
 
@@ -54,9 +58,13 @@ export const App: React.FC = () => {
 
   // Refresh trigger counter
   const [refreshTrigger, setRefreshTrigger] = useState(0);
+  const [jobRealtimeHints, setJobRealtimeHints] = useState<
+    Record<string, JobRealtimeHint>
+  >({});
 
-  // Keep a ref to the selected job for realtime event handlers
+  // Keep a ref to the selected job and sequence counter for realtime event handlers
   const selectedJobRef = useRef<JobOfferRead | null>(null);
+  const selectedJobFetchSeqRef = useRef(0);
   useEffect(() => {
     selectedJobRef.current = selectedJob;
   }, [selectedJob]);
@@ -71,18 +79,67 @@ export const App: React.FC = () => {
         event.event === "job_updated" ||
         event.event === "job_deleted"
       ) {
+        const jobId = event.payload.job_id;
+        const parsedStatus = parseJobStatus(event.payload.status);
+
+        if (jobId) {
+          if (
+            event.event === "job_deleted" ||
+            (parsedStatus && parsedStatus !== "inbox" && parsedStatus !== "parsing")
+          ) {
+            setJobRealtimeHints((prev) => {
+              if (!(jobId in prev)) return prev;
+              const next = { ...prev };
+              delete next[jobId];
+              return next;
+            });
+          } else if (parsedStatus === "inbox" || parsedStatus === "parsing") {
+            setJobRealtimeHints((prev) => ({
+              ...prev,
+              [jobId]: {
+                status: parsedStatus,
+                message: event.payload.message ?? null,
+                timestamp: event.timestamp,
+              },
+            }));
+          }
+        }
+
         setRefreshTrigger((prev) => prev + 1);
 
         const currentJob = selectedJobRef.current;
-        if (currentJob && event.payload.job_id === currentJob.id) {
+        if (currentJob && jobId === currentJob.id) {
           if (event.event === "job_deleted") {
+            selectedJobFetchSeqRef.current += 1;
             setIsDetailsOpen(false);
             setSelectedJob(null);
           } else if (event.event === "job_updated") {
+            if (parsedStatus) {
+              setSelectedJob((prev) =>
+                prev && prev.id === currentJob.id
+                  ? {
+                      ...prev,
+                      status: parsedStatus,
+                      error_message:
+                        parsedStatus === "inbox" || parsedStatus === "parsing"
+                          ? null
+                          : prev.error_message,
+                    }
+                  : prev
+              );
+            }
+
+            const targetJobId = currentJob.id;
+            const requestId = ++selectedJobFetchSeqRef.current;
             api.jobs
-              .get(currentJob.id)
+              .get(targetJobId)
               .then((updated) => {
-                setSelectedJob(updated);
+                if (
+                  requestId === selectedJobFetchSeqRef.current &&
+                  selectedJobRef.current?.id === targetJobId
+                ) {
+                  setSelectedJob(updated);
+                }
               })
               .catch(() => {
                 // Job might have been deleted or unavailable
@@ -102,15 +159,19 @@ export const App: React.FC = () => {
   });
 
   const handleSelectJob = (job: JobOfferRead) => {
+    selectedJobFetchSeqRef.current += 1;
     setSelectedJob(job);
     setIsDetailsOpen(true);
   };
 
   const handleSelectJobById = async (jobId: string) => {
+    const requestId = ++selectedJobFetchSeqRef.current;
     try {
       const job = await api.jobs.get(jobId);
-      setSelectedJob(job);
-      setIsDetailsOpen(true);
+      if (requestId === selectedJobFetchSeqRef.current) {
+        setSelectedJob(job);
+        setIsDetailsOpen(true);
+      }
     } catch {
       alert("Nie udało się pobrać szczegółów oferty.");
     }
@@ -142,7 +203,18 @@ export const App: React.FC = () => {
   };
 
   const handleJobUpdated = (updatedJob: JobOfferRead) => {
-    setSelectedJob(updatedJob);
+    selectedJobFetchSeqRef.current += 1;
+    setSelectedJob((prev) =>
+      prev && prev.id === updatedJob.id ? updatedJob : prev
+    );
+    if (updatedJob.status !== "inbox" && updatedJob.status !== "parsing") {
+      setJobRealtimeHints((prev) => {
+        if (!(updatedJob.id in prev)) return prev;
+        const next = { ...prev };
+        delete next[updatedJob.id];
+        return next;
+      });
+    }
     setRefreshTrigger((prev) => prev + 1);
   };
 
@@ -355,6 +427,7 @@ export const App: React.FC = () => {
             onSelectJob={handleSelectJob}
             onGenerateCV={handleOpenCVGenerator}
             refreshTrigger={refreshTrigger}
+            jobRealtimeHints={jobRealtimeHints}
             onSwitchView={(v) => setActiveTab(v)}
           />
         </div>
@@ -365,6 +438,7 @@ export const App: React.FC = () => {
             onSelectJob={handleSelectJob}
             onGenerateCV={handleOpenCVGenerator}
             refreshTrigger={refreshTrigger}
+            jobRealtimeHints={jobRealtimeHints}
             onSwitchView={(v) => setActiveTab(v)}
           />
         </div>
@@ -375,6 +449,7 @@ export const App: React.FC = () => {
             onSelectJob={handleSelectJob}
             onGenerateCV={handleOpenCVGenerator}
             refreshTrigger={refreshTrigger}
+            jobRealtimeHints={jobRealtimeHints}
             onSwitchView={(v) => setActiveTab(v)}
           />
         </div>
@@ -408,6 +483,7 @@ export const App: React.FC = () => {
         onGenerateCV={handleOpenCVGenerator}
         onOpenCVVersion={handleOpenCVVersion}
         onJobUpdated={handleJobUpdated}
+        realtimeHint={selectedJob ? jobRealtimeHints[selectedJob.id] : undefined}
       />
 
       {/* CV Generator Modal */}

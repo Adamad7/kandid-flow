@@ -1,5 +1,28 @@
 import { useEffect, useRef, useState } from "react";
-import type { RealtimeEvent } from "../types";
+import type { JobStatusType, RealtimeEvent } from "../types";
+
+export interface JobRealtimeHint {
+  status?: JobStatusType | null;
+  message?: string | null;
+  timestamp: string;
+}
+
+const VALID_JOB_STATUSES: ReadonlySet<string> = new Set<JobStatusType>([
+  "inbox",
+  "parsing",
+  "failed_parsing",
+  "ready",
+  "applied",
+  "interview",
+  "rejected",
+  "offer",
+  "archived",
+]);
+
+export function parseJobStatus(status?: string | null): JobStatusType | null {
+  if (!status || !VALID_JOB_STATUSES.has(status)) return null;
+  return status as JobStatusType;
+}
 
 export type RealtimeStatus = "connecting" | "connected" | "disconnected";
 

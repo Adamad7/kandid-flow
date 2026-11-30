@@ -151,12 +151,12 @@ Runtime application configuration (Single source of truth for runtime AI models 
   * `content.js` + `extractors/*.js`: Executed in page context solely to inspect DOM, canonicalize `source_url` (stripping tracking query parameters), and return `ExtractedJobPayload` via message passing (`chrome.runtime.onMessage`).
   * `popup.js` / `background.js`: Performs all HTTP requests (`GET /api/v1/inbox/check?title=...&company=...&application_deadline=...` for duplicate detection across multi-portal postings and `POST /api/v1/inbox` for submission) to avoid CORS and page-level CSP blocks.
 * **Extraction (Strategy Pattern):**
-  * `extractors/justjoin.js`: skill tags, salary ranges, location list, description container.
-  * `extractors/pracuj.js`: targeted sections via `section[data-test="section-..."]`, office cities, stripping corporate perks and footer.
-  * `extractors/nofluffjobs.js`: must-have and nice-to-have requirements, locations, header metadata.
-  * `extractors/linkedin.js`: main description container excluding sidebar widgets.
-  * `extractors/theprotocol.js`: hybrid extraction (Next.js SSR state `__NEXT_DATA__` offer payload with semantic `data-test` selector fallbacks), multi-contract salary parsing, office/remote tags.
-  * `extractors/fallback.js`: DOM sanitizer stripping `nav`, `footer`, `script`, `style`, cookie consent elements, and grabbing `<main>` or `<article>`.
+  * `extractors/justjoin.js`: separated `tech_stack_raw` from requirements, PL/EN section heading classification (`must_have_raw`, `nice_to_have_raw`, `benefits_raw`), salary ranges, location list, experience level & contract type extraction.
+  * `extractors/pracuj.js`: targeted sections (`section-requirements-expected`/`optional`, `section-technologies`, `section-benefits`) + Next.js `__NEXT_DATA__` extraction for `tech_stack_raw`, `must_have_raw`, `nice_to_have_raw`, `benefits_raw`, `experience_level_raw`, `contract_type_raw`, `salary_period`, and office cities.
+  * `extractors/nofluffjobs.js`: separated `must_have_raw`, `nice_to_have_raw`, `tech_stack_raw`, `benefits_raw`, `experience_level_raw`, `contract_type_raw`, `salary_period`, locations, and header metadata.
+  * `extractors/linkedin.js`: main description container excluding sidebar widgets, `/jobs/search/?currentJobId=...` canonicalization, `job-insight` seniority/contract/salary period extraction, and parenthetical work model parsing.
+  * `extractors/theprotocol.js`: hybrid extraction (Next.js SSR state `__NEXT_DATA__` offer payload with semantic `data-test` selector fallbacks), separated `must_have_raw`/`nice_to_have_raw`/`benefits_raw`, `experience_level_raw`/`contract_type_raw`, multi-contract salary parsing, and office/remote tags.
+  * `extractors/fallback.js`: DOM sanitizer stripping `nav`, `footer`, `script`, `style`, cookie consent elements, grabbing `<main>` or `<article>`, and extracting structured fields from JSON-LD `JobPosting` (`baseSalary`, `employmentType`, `jobLocationType`, `experienceRequirements`).
 * **Popup UI:**
   * Main View: active tab title, canonical URL, duplicate warning badge (if matching role title, company name, and application deadline already exist in DB across portals), optional note input, "Zapisz ofertę" action button, operation status.
   * Settings View: backend `server_url` and `api_token` persisted via `chrome.storage.local`.
@@ -164,11 +164,15 @@ Runtime application configuration (Single source of truth for runtime AI models 
 ### 4.2. Backend (`backend/`)
 * **Framework:** FastAPI (Python 3.12+) with Pydantic v2 and SQLAlchemy 2.0 / SQLModel.
 * **Secrets Management:** `GEMINI_API_KEY`, `OPENAI_API_KEY`, and `EXTENSION_API_TOKEN` are loaded exclusively via Pydantic `BaseSettings` from `.env` (never stored in PostgreSQL).
-* **Resilient Ingestion & DB Queue Worker (`services/job_parser.py`):**
-  * Asynchronous background loop polling `job_offers` with `status = 'inbox'` using `SELECT ... FOR UPDATE SKIP LOCKED`, transitioning state to `parsing` -> `ready` (or `failed_parsing` with `error_message` on failure).
-  * Provides manual retry endpoint (`POST /api/v1/jobs/{id}/reparse`).
+* **Deterministic Pre-Parser & Hybrid Normalization (`services/heuristic_job_parser.py` & `services/job_parser.py`):**
+  * **Stage 1 (Deterministic):** Detects language (`pl`/`en`), seniority (`experience_level`), contract type (`B2B`/`UoP`/`UZ`/`UoD`), splits `must_have`/`nice_to_have`/`benefits` from structured portal fields or PL/EN headings, extracts canonical `tech_stack`, detects transitional/hidden hybrid schedules, and strips GDPR/boilerplate noise (`prepare_description_for_llm`).
+  * **Stage 2 (Hybrid / Micro-AI vs Full-AI):** Well-structured portal offers run a lightweight **Micro-AI** call (`JobParsingMicroLLMOutput`) to generate a concise 2-sentence `role_summary` (and resolve ambiguous work models/seniority only when needed). Unstructured offers (`linkedin`, `generic`, or sparse descriptions) use an optimized **Full-AI** call (`JobParsingLLMOutput`) merged with deterministic heuristics.
+* **Resilient Ingestion & Strict FIFO Sequential DB Queue Worker (`services/job_parser.py`):**
+  * Event-driven (`asyncio.Event` wakeup on ingest) + polling loop fetching `job_offers` with `status = 'inbox'` ordered by `created_at ASC` using `SELECT ... FOR UPDATE SKIP LOCKED`, serialized via a strict `asyncio.Lock` so **only one offer is parsed / sent to LLM at a time** in FIFO order.
+  * Recovers orphaned `parsing` jobs back to `inbox` on worker startup and respects `auto_parse_mode == 'manual'`.
+  * Manual retry endpoint (`POST /api/v1/jobs/{id}/reparse`) shares the singleton worker FIFO lock and queues behind active jobs (`inbox` -> `parsing` -> `ready` or `failed_parsing` via SSE).
 * **LLM Engine (`services/llm_client.py`):**
-  * Enforces **Structured Outputs** (JSON Schema derived from Pydantic models) with static typing guarantees.
+  * Enforces **Structured Outputs** (JSON Schema derived from Pydantic models via Ollama `format` and LiteLLM `response_format`, with automatic fallback to `json`/`json_object`), optimized `num_ctx` / `max_tokens` for `job_parsing`, and a shared `httpx.AsyncClient` connection pool.
   * Resilience chain implementation: attempts local Ollama first -> on network/timeout/validation error, automatically falls back to cloud API (Gemini/OpenAI).
   * Supports full CV generation as well as block-level inline AI refinement (`POST /api/v1/cv/{id}/refine-block`).
 * **Typst Compiler (`services/typst_compiler.py`):**
