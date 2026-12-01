@@ -21,6 +21,8 @@ import {
   Layers,
   RefreshCw,
   ChevronDown,
+  RotateCcw,
+  ScrollText,
 } from "lucide-react";
 import { api } from "../../lib/api";
 import type {
@@ -39,6 +41,7 @@ import type {
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
 import { Select } from "../ui/Select";
+import { Textarea } from "../ui/Textarea";
 
 interface TaskMetadata {
   key: AITaskType;
@@ -134,6 +137,7 @@ const createDefaultTaskConfig = (): TaskModelConfig => ({
   local_test_message: null,
   cloud_test_passed: false,
   cloud_test_message: null,
+  system_prompt: null,
 });
 
 const createDefaultTasksConfig = (): AITasksConfig => ({
@@ -500,8 +504,28 @@ export const SettingsView: React.FC = () => {
       setIsSaving(true);
       setSaveSuccess(false);
 
+      // Normalize cv_generation.system_prompt: empty/whitespace or identical to built-in default -> null
+      const defaultPromptTrimmed = (
+        settings?.default_cv_generation_system_prompt ?? ""
+      ).trim();
+      const rawCvPrompt = tasksConfig.cv_generation.system_prompt;
+      const trimmedCvPrompt = rawCvPrompt ? rawCvPrompt.trim() : "";
+      const normalizedCvPrompt =
+        !trimmedCvPrompt ||
+        (defaultPromptTrimmed && trimmedCvPrompt === defaultPromptTrimmed)
+          ? null
+          : trimmedCvPrompt;
+
+      const normalizedTasksConfig: AITasksConfig = {
+        ...tasksConfig,
+        cv_generation: {
+          ...tasksConfig.cv_generation,
+          system_prompt: normalizedCvPrompt,
+        },
+      };
+
       // Main job_parsing task drives backward-compatible legacy settings
-      const mainTask = tasksConfig.job_parsing;
+      const mainTask = normalizedTasksConfig.job_parsing;
       const legacyAutoParseMode =
         mainTask.routing_mode === "fallback"
           ? "auto_ollama_fallback_api"
@@ -511,7 +535,7 @@ export const SettingsView: React.FC = () => {
 
       const updatePayload: AppSettingsUpdate = {
         ollama_base_url: ollamaBaseUrl.trim(),
-        tasks_config: tasksConfig,
+        tasks_config: normalizedTasksConfig,
         auto_parse_mode: legacyAutoParseMode,
         ollama_model: mainTask.local_model.model.trim(),
         api_provider: mainTask.cloud_model.provider,
@@ -520,6 +544,13 @@ export const SettingsView: React.FC = () => {
 
       const updated = await api.settings.update(updatePayload);
       setSettings(updated);
+      setTasksConfig((prev) => ({
+        ...prev,
+        cv_generation: {
+          ...prev.cv_generation,
+          system_prompt: updated.tasks_config?.cv_generation?.system_prompt ?? normalizedCvPrompt,
+        },
+      }));
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 3000);
     } catch (err: unknown) {
@@ -545,6 +576,13 @@ export const SettingsView: React.FC = () => {
   const activeTaskMeta = AI_TASKS.find((t) => t.key === activeTaskKey)!;
   const isFallbackAllowed =
     activeTask.local_test_passed && activeTask.cloud_test_passed;
+
+  const defaultCvPrompt = settings?.default_cv_generation_system_prompt ?? "";
+  const currentCvPromptValue =
+    tasksConfig.cv_generation.system_prompt ?? defaultCvPrompt;
+  const isCvPromptModified = defaultCvPrompt
+    ? currentCvPromptValue.trim() !== defaultCvPrompt.trim()
+    : currentCvPromptValue.trim().length > 0;
 
   return (
     <div className="max-w-5xl mx-auto space-y-6 pb-16">
@@ -1681,6 +1719,83 @@ export const SettingsView: React.FC = () => {
                 )}
               </div>
             </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Dedicated CV Generation System Prompt Editor Card */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-none space-y-4 dark:border-transparent dark:bg-neutral-900">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-neutral-800 pb-3.5">
+          <div className="flex items-start sm:items-center gap-2.5">
+            <div className="p-2 rounded-xl bg-indigo-50 dark:bg-neutral-800 text-indigo-600 dark:text-indigo-400 shrink-0">
+              <ScrollText className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="font-semibold text-sm text-slate-900 dark:text-neutral-100">
+                  Prompt systemowy — Generowanie CV pod ofertę
+                </h3>
+                {isCvPromptModified ? (
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-neutral-950 dark:border-transparent dark:text-indigo-300">
+                    Zmodyfikowany
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200 dark:bg-neutral-950 dark:border-transparent dark:text-neutral-300">
+                    Domyślny
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-slate-500 dark:text-neutral-400 mt-0.5">
+                Główny zestaw reguł i persony dla modelu AI podczas tworzenia dedykowanego CV
+              </p>
+            </div>
+          </div>
+
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            disabled={!isCvPromptModified}
+            onClick={() =>
+              updateTaskConfig("cv_generation", (task) => ({
+                ...task,
+                system_prompt: null,
+              }))
+            }
+            className="text-xs shrink-0 self-start sm:self-auto"
+          >
+            <RotateCcw className="h-3.5 w-3.5 mr-1.5" />
+            Przywróć domyślny prompt
+          </Button>
+        </div>
+
+        <div className="space-y-2">
+          <Textarea
+            id="cv-generation-system-prompt"
+            rows={12}
+            maxLength={12000}
+            value={currentCvPromptValue}
+            onChange={(e) => {
+              const nextVal = e.target.value;
+              updateTaskConfig("cv_generation", (task) => ({
+                ...task,
+                system_prompt: nextVal,
+              }));
+            }}
+            placeholder="Wpisz własny prompt systemowy dla generowania CV..."
+            className="font-mono text-xs leading-relaxed"
+          />
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+            <p className="text-[11px] text-slate-500 dark:text-neutral-400 flex items-start gap-1.5 leading-relaxed">
+              <Info className="h-3.5 w-3.5 text-indigo-500 dark:text-indigo-400 shrink-0 mt-0.5" />
+              <span>
+                Struktura wyjściowa JSON oraz zabezpieczenia przed halucynacjami (anti-hallucination guardrails) są automatycznie utrzymywane przez backend.
+              </span>
+            </p>
+            <span className="font-mono text-[11px] font-medium text-slate-500 dark:text-neutral-400 shrink-0 self-end sm:self-auto">
+              {currentCvPromptValue.length.toLocaleString("pl-PL")} / 12 000 znaków
+            </span>
           </div>
         </div>
       </div>

@@ -24,6 +24,7 @@ from app.schemas.settings import (
     OllamaTestRequest,
     SettingsConnectionTestResponse,
 )
+from app.services.cv_prompts import DEFAULT_CV_GENERATION_SYSTEM_PROMPT
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +34,18 @@ router = APIRouter(prefix="/settings", tags=["Settings"])
 def _is_valid_api_key(key: str | None) -> bool:
     """Validate whether an API key is non-empty, > 10 chars, and not a placeholder."""
     return bool(key and not key.startswith("your_") and len(key.strip()) > 10)
+
+
+def _normalize_tasks_config(tasks_cfg: AITasksConfig) -> AITasksConfig:
+    """Normalize task prompts (treat empty or identical-to-default cv_generation prompt as None)."""
+    cv_prompt = tasks_cfg.cv_generation.system_prompt
+    if cv_prompt is not None:
+        stripped = cv_prompt.strip()
+        if not stripped or stripped == DEFAULT_CV_GENERATION_SYSTEM_PROMPT.strip():
+            tasks_cfg.cv_generation.system_prompt = None
+        else:
+            tasks_cfg.cv_generation.system_prompt = stripped
+    return tasks_cfg
 
 
 def _build_app_settings_read(app_setting: AppSettings) -> AppSettingsRead:
@@ -53,6 +66,7 @@ def _build_app_settings_read(app_setting: AppSettings) -> AppSettingsRead:
         updated_at=app_setting.updated_at,
         has_gemini_api_key=_is_valid_api_key(settings.GEMINI_API_KEY),
         has_openai_api_key=_is_valid_api_key(settings.OPENAI_API_KEY),
+        default_cv_generation_system_prompt=DEFAULT_CV_GENERATION_SYSTEM_PROMPT,
     )
 
 
@@ -131,7 +145,7 @@ async def update_settings(
 
     if not app_setting:
         tasks_dump = (
-            update_data.tasks_config.model_dump()
+            _normalize_tasks_config(update_data.tasks_config).model_dump()
             if update_data.tasks_config is not None
             else AITasksConfig().model_dump()
         )
@@ -148,7 +162,9 @@ async def update_settings(
     else:
         update_dict = update_data.model_dump(exclude_unset=True)
         if "tasks_config" in update_dict and update_data.tasks_config is not None:
-            app_setting.tasks_config = update_data.tasks_config.model_dump()
+            app_setting.tasks_config = _normalize_tasks_config(
+                update_data.tasks_config
+            ).model_dump()
             update_dict.pop("tasks_config", None)
         for field, value in update_dict.items():
             setattr(app_setting, field, value)

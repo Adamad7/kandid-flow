@@ -224,6 +224,17 @@ class CVSectionConfig(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
 
+class CVTailoredLLMOutput(BaseModel):
+    """Structured LLM output for tailored CV synthesis."""
+
+    job_title: str | None = Field(default=None, description="Tailored target job title or null")
+    sections: list[CandidateSectionBlock] = Field(
+        default_factory=list, description="Tailored AI-enabled sections"
+    )
+
+    model_config = ConfigDict(extra="ignore")
+
+
 class CVGenerateRequest(BaseModel):
     """Request payload to initiate AI synthesis of a tailored CV version."""
 
@@ -241,7 +252,9 @@ class CVGenerateRequest(BaseModel):
     )
     language: str = Field(default="pl", description="Target language for resume output: pl or en")
     custom_instructions: str | None = Field(
-        default=None, description="Additional tailoring directives (e.g. 'Focus on Kubernetes')"
+        default=None,
+        max_length=2000,
+        description="Additional tailoring directives (e.g. 'Focus on Kubernetes')",
     )
     llm_provider: Literal["default", "local", "api", "ollama", "gemini", "openai"] = Field(
         default="default", description="Wybrany dostawca LLM do syntezy CV: default, local, api"
@@ -252,9 +265,21 @@ class CVGenerateRequest(BaseModel):
     api_key: str | None = Field(
         default=None, description="Opcjonalny niestandardowy klucz API do jednorazowego użycia"
     )
-    enable_thinking: bool = Field(
-        default=True, description="Włącz tryb namysłu (reasoning / thinking)"
+    enable_thinking: bool | None = Field(
+        default=None,
+        description="Włącz tryb namysłu (reasoning / thinking); None używa ustawień zadania",
     )
+
+    @field_validator("custom_instructions", mode="before")
+    @classmethod
+    def normalize_custom_instructions(cls, v: Any) -> str | None:
+        if v is None:
+            return None
+        if not isinstance(v, str):
+            stripped = str(v).strip()
+            return stripped if stripped else None
+        stripped = v.strip()
+        return stripped if stripped else None
 
     @field_validator("sections", mode="before")
     @classmethod

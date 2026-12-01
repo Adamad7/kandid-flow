@@ -65,6 +65,7 @@ from app.schemas.cv import (
     CVRefineBlockRequest,
     CVRefineBlockResponse,
     CVStyling,
+    CVTailoredLLMOutput,
     CVVersionBase,
     CVVersionCreate,
     CVVersionRead,
@@ -172,6 +173,7 @@ __all__ = [
     # CV
     "CVElementStyle",
     "CVStyling",
+    "CVTailoredLLMOutput",
     "CVLayoutSchema",
     "CVPreviewRequest",
     "CVPreviewResponse",

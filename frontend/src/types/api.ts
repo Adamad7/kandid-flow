@@ -522,7 +522,7 @@ export interface CVGenerateRequest {
   llm_provider?: LLMProviderType;
   llm_model?: string | null;
   api_key?: string | null;
-  enable_thinking?: boolean;
+  enable_thinking?: boolean | null;
 }
 
 export interface CVVersionBase {
@@ -625,6 +625,7 @@ export interface TaskModelConfig {
   local_test_message?: string | null;
   cloud_test_passed: boolean;
   cloud_test_message?: string | null;
+  system_prompt?: string | null;
 }
 
 export interface AITasksConfig {
@@ -657,6 +658,7 @@ export interface AppSettingsRead extends AppSettingsBase {
   updated_at: string; // ISO 8601
   has_gemini_api_key: boolean;
   has_openai_api_key: boolean;
+  default_cv_generation_system_prompt: string;
 }
 
 export interface OllamaTestRequest {

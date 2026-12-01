@@ -3,7 +3,9 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.services.cv_prompts import DEFAULT_CV_GENERATION_SYSTEM_PROMPT
 
 AutoParseModeType = Literal[
     "auto_ollama_fallback_api", "auto_ollama_only", "auto_api_only", "manual"
@@ -87,6 +89,22 @@ class TaskModelConfig(BaseModel):
     cloud_test_message: str | None = Field(
         default=None, description="Feedback message from last cloud test"
     )
+    system_prompt: str | None = Field(
+        default=None,
+        max_length=12000,
+        description="Optional custom system prompt override for this AI task (None uses default)",
+    )
+
+    @field_validator("system_prompt", mode="before")
+    @classmethod
+    def normalize_system_prompt(cls, v: object) -> str | None:
+        if v is None:
+            return None
+        if not isinstance(v, str):
+            stripped = str(v).strip()
+            return stripped if stripped else None
+        stripped = v.strip()
+        return stripped if stripped else None
 
 
 class AITasksConfig(BaseModel):
@@ -183,6 +201,10 @@ class AppSettingsRead(AppSettingsBase):
     )
     has_openai_api_key: bool = Field(
         default=False, description="Whether a valid OPENAI_API_KEY is configured in .env"
+    )
+    default_cv_generation_system_prompt: str = Field(
+        default=DEFAULT_CV_GENERATION_SYSTEM_PROMPT,
+        description="Built-in default system prompt for CV generation",
     )
 
     model_config = ConfigDict(from_attributes=True)

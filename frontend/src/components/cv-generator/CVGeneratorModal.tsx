@@ -17,17 +17,20 @@ import {
   BookOpen,
   Trophy,
   Heart,
+  Info,
 } from "lucide-react";
-import { api } from "../../lib/api";
+import { api, ApiError } from "../../lib/api";
 import type {
   BaseCVPresetRead,
   CandidateProfileRead,
+  CandidateSectionBlock,
   CVGenerateRequest,
   CVSectionConfig,
   CVVersionRead,
   JobOfferRead,
   JobOfferSummaryRead,
   LLMProviderType,
+  ProjectsSectionBlock,
   SectionGenerationMode,
 } from "../../types";
 import { Button } from "../ui/Button";
@@ -119,18 +122,29 @@ const STANDARD_SECTIONS: SectionDefinition[] = [
   },
 ];
 
+function isCandidateSectionBlock(val: unknown): val is CandidateSectionBlock {
+  return (
+    typeof val === "object" &&
+    val !== null &&
+    "id" in val &&
+    typeof val.id === "string" &&
+    "type" in val &&
+    typeof val.type === "string"
+  );
+}
+
 /**
  * Check if a specific section has data in the given baseline sections array.
  */
 function isSectionEmptyInBaseline(
   secId: string,
-  baselineSections: any[] | undefined
+  baselineSections: CandidateSectionBlock[] | undefined
 ): boolean {
   if (!baselineSections || !Array.isArray(baselineSections)) {
     return true;
   }
   const block = baselineSections.find(
-    (s: any) => (s?.id && s.id === secId) || (s?.type && s.type === secId)
+    (s) => s.id === secId || s.type === secId
   );
 
   if (!block) {
@@ -140,31 +154,35 @@ function isSectionEmptyInBaseline(
   const type = block.type || block.id;
 
   if (type === "summary" || type === "clause") {
-    const text = block.content || block.text || "";
-    return typeof text === "string" ? text.trim().length === 0 : true;
+    const text = "content" in block && typeof block.content === "string" ? block.content : "";
+    return text.trim().length === 0;
   }
 
   if (type === "skills") {
-    if (!block.items || !Array.isArray(block.items) || block.items.length === 0) {
+    if (!("items" in block) || !Array.isArray(block.items) || block.items.length === 0) {
       return true;
     }
-    return !block.items.some((cat: any) => {
+    return !block.items.some((cat) => {
       if (typeof cat === "string") return cat.trim().length > 0;
-      if (cat && Array.isArray(cat.skills)) return cat.skills.length > 0;
+      if (cat && typeof cat === "object" && "skills" in cat && Array.isArray(cat.skills)) {
+        return cat.skills.length > 0;
+      }
       return false;
     });
   }
 
   if (type === "interests" || type === "custom") {
     const hasItems =
+      "items" in block &&
       Array.isArray(block.items) &&
-      block.items.some((i: any) => typeof i === "string" && i.trim().length > 0);
-    const hasContent = typeof block.content === "string" && block.content.trim().length > 0;
+      block.items.some((i) => typeof i === "string" && i.trim().length > 0);
+    const hasContent =
+      "content" in block && typeof block.content === "string" && block.content.trim().length > 0;
     return !hasItems && !hasContent;
   }
 
   // List sections: experience, projects, education, certificates, languages, trainings, achievements
-  if (Array.isArray(block.items)) {
+  if ("items" in block && Array.isArray(block.items)) {
     return block.items.length === 0;
   }
 
@@ -175,15 +193,20 @@ function getBaselineSectionsForPreset(
   presetId: string,
   presetsList: BaseCVPresetRead[],
   profile: CandidateProfileRead | null
-): any[] {
+): CandidateSectionBlock[] {
   if (presetId.trim()) {
     const preset = presetsList.find((p) => p.id === presetId);
     if (preset && preset.layout_schema) {
-      if (typeof preset.layout_schema === "object" && "sections" in preset.layout_schema) {
-        return (preset.layout_schema as any).sections || [];
+      if (
+        typeof preset.layout_schema === "object" &&
+        "sections" in preset.layout_schema &&
+        Array.isArray(preset.layout_schema.sections)
+      ) {
+        return preset.layout_schema.sections;
       }
-      if (Array.isArray(preset.layout_schema)) {
-        return preset.layout_schema;
+      const rawSchema: unknown = preset.layout_schema;
+      if (Array.isArray(rawSchema)) {
+        return rawSchema.filter(isCandidateSectionBlock);
       }
     }
     return [];
@@ -204,13 +227,16 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
 
   // Form State
   const [selectedPresetId, setSelectedPresetId] = useState<string>("");
+  const selectedPresetIdRef = useRef(selectedPresetId);
+  selectedPresetIdRef.current = selectedPresetId;
   const [llmEngine, setLlmEngine] = useState<"default" | "local" | "api">("default");
   const [useDefaultApiKey, setUseDefaultApiKey] = useState(true);
   const [customApiKey, setCustomApiKey] = useState("");
   const [customModel, setCustomModel] = useState("");
   const [language, setLanguage] = useState<"pl" | "en">("pl");
   const [customInstructions, setCustomInstructions] = useState("");
-  const [enableThinking, setEnableThinking] = useState(true);
+  const [enableThinking, setEnableThinking] = useState(false);
+  const [hasCustomSystemPrompt, setHasCustomSystemPrompt] = useState(false);
 
   // Map of sectionId -> mode ('off' | 'raw' | 'ai')
   const [sectionModes, setSectionModes] = useState<Record<string, SectionGenerationMode>>({
@@ -232,104 +258,170 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
     return getBaselineSectionsForPreset(selectedPresetId, presets, candidateProfile);
   }, [selectedPresetId, presets, candidateProfile]);
 
+  const firstProjectName = useMemo(() => {
+    const projectsBlock = activeBaselineSections.find(
+      (block): block is ProjectsSectionBlock =>
+        (block.type === "projects" || block.id === "projects") &&
+        "items" in block &&
+        Array.isArray(block.items)
+    );
+    if (!projectsBlock || projectsBlock.items.length === 0) {
+      return null;
+    }
+    const firstItem = projectsBlock.items[0];
+    if (
+      firstItem &&
+      typeof firstItem === "object" &&
+      "name" in firstItem &&
+      typeof firstItem.name === "string" &&
+      firstItem.name.trim().length > 0
+    ) {
+      return firstItem.name.trim();
+    }
+    return null;
+  }, [activeBaselineSections]);
+
+  const hasActiveSection = useMemo(
+    () => availableSections.some((sec) => (sectionModes[sec.id] || "ai") !== "off"),
+    [availableSections, sectionModes]
+  );
+
   // Generation state
   const [isGenerating, setIsGenerating] = useState(false);
   const [generationStage, setGenerationStage] = useState(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const stageIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const jobId = job?.id;
+  const jobLanguage = job?.language;
 
   useEffect(() => {
-    if (isOpen) {
-      loadInitialData();
-      if (job) {
-        setLanguage((job.language as "pl" | "en") || "pl");
-      }
-      setIsGenerating(false);
-      setErrorMessage(null);
+    if (!isOpen && stageIntervalRef.current !== null) {
+      clearInterval(stageIntervalRef.current);
+      stageIntervalRef.current = null;
     }
-  }, [isOpen, job]);
-
-  const loadInitialData = async () => {
-    try {
-      const [presetsData, profileData] = await Promise.all([
-        api.presets.list().catch(() => [] as BaseCVPresetRead[]),
-        api.candidate.get().catch(() => null as CandidateProfileRead | null),
-      ]);
-
-      setPresets(presetsData);
-      setCandidateProfile(profileData);
-
-      // Assemble sections: standard + custom from candidate profile
-      const sectionsList: SectionDefinition[] = [...STANDARD_SECTIONS];
-      const initialModes: Record<string, SectionGenerationMode> = {
-        summary: "ai",
-        skills: "ai",
-        experience: "ai",
-        projects: "ai",
-        education: "raw",
-        certificates: "raw",
-        languages: "raw",
-        trainings: "raw",
-        achievements: "ai",
-        interests: "raw",
-        clause: "ai",
-      };
-
-      if (profileData) {
-        // Find custom sections
-        if (profileData.sections) {
-          profileData.sections.forEach((sec) => {
-            if (sec.type === "custom") {
-              const existing = sectionsList.find((s) => s.id === sec.id);
-              if (!existing) {
-                sectionsList.push({
-                  id: sec.id,
-                  title: sec.title || "Własna sekcja",
-                  description: "Niestandardowa sekcja z Twojej bazy wiedzy",
-                  icon: FileCode,
-                });
-                initialModes[sec.id] = "raw";
-              }
-            }
-          });
-        }
-
-        // Apply saved default_sections from profile
-        if (profileData.default_sections && Array.isArray(profileData.default_sections)) {
-          profileData.default_sections.forEach((item) => {
-            if (typeof item === "string") {
-              initialModes[item] = "ai";
-            } else if (item && typeof item === "object" && item.id) {
-              initialModes[item.id] = item.mode || "ai";
-            }
-          });
-        }
+    return () => {
+      if (stageIntervalRef.current !== null) {
+        clearInterval(stageIntervalRef.current);
+        stageIntervalRef.current = null;
       }
+    };
+  }, [isOpen]);
 
-      defaultModesRef.current = initialModes;
+  useEffect(() => {
+    if (!isOpen) return;
 
-      // Determine initial baseline sections
-      const initialBaseline = getBaselineSectionsForPreset(
-        selectedPresetId,
-        presetsData,
-        profileData
-      );
+    let isCancelled = false;
+    setCustomInstructions("");
+    setErrorMessage(null);
+    setIsGenerating(false);
+    setLanguage(jobLanguage === "en" ? "en" : "pl");
 
-      const computedModes: Record<string, SectionGenerationMode> = {};
-      sectionsList.forEach((sec) => {
-        const empty = isSectionEmptyInBaseline(sec.id, initialBaseline);
-        if (empty) {
-          computedModes[sec.id] = "off";
+    const loadInitialData = async () => {
+      try {
+        const [presetsData, profileData, settingsData] = await Promise.all([
+          api.presets.list().catch(() => [] as BaseCVPresetRead[]),
+          api.candidate.get().catch(() => null as CandidateProfileRead | null),
+          api.settings.get().catch(() => null),
+        ]);
+
+        if (isCancelled) return;
+
+        setPresets(presetsData);
+        setCandidateProfile(profileData);
+
+        if (settingsData?.tasks_config?.cv_generation) {
+          const cvGenConfig = settingsData.tasks_config.cv_generation;
+          const initialThinking =
+            cvGenConfig.routing_mode === "cloud"
+              ? cvGenConfig.cloud_model.enable_thinking
+              : cvGenConfig.local_model.enable_thinking;
+          setEnableThinking(Boolean(initialThinking));
+          setHasCustomSystemPrompt(Boolean(cvGenConfig.system_prompt?.trim()));
         } else {
-          computedModes[sec.id] = initialModes[sec.id] || "ai";
+          setEnableThinking(false);
+          setHasCustomSystemPrompt(false);
         }
-      });
 
-      setAvailableSections(sectionsList);
-      setSectionModes(computedModes);
-    } catch {
-      // Fallback
-    }
-  };
+        // Assemble sections: standard + custom from candidate profile
+        const sectionsList: SectionDefinition[] = [...STANDARD_SECTIONS];
+        const initialModes: Record<string, SectionGenerationMode> = {
+          summary: "ai",
+          skills: "ai",
+          experience: "ai",
+          projects: "ai",
+          education: "raw",
+          certificates: "raw",
+          languages: "raw",
+          trainings: "raw",
+          achievements: "ai",
+          interests: "raw",
+          clause: "ai",
+        };
+
+        if (profileData) {
+          // Find custom sections
+          if (profileData.sections) {
+            profileData.sections.forEach((sec) => {
+              if (sec.type === "custom") {
+                const existing = sectionsList.find((s) => s.id === sec.id);
+                if (!existing) {
+                  sectionsList.push({
+                    id: sec.id,
+                    title: sec.title || "Własna sekcja",
+                    description: "Niestandardowa sekcja z Twojej bazy wiedzy",
+                    icon: FileCode,
+                  });
+                  initialModes[sec.id] = "raw";
+                }
+              }
+            });
+          }
+
+          // Apply saved default_sections from profile
+          if (profileData.default_sections && Array.isArray(profileData.default_sections)) {
+            profileData.default_sections.forEach((item) => {
+              if (typeof item === "string") {
+                initialModes[item] = "ai";
+              } else if (item && typeof item === "object" && item.id) {
+                initialModes[item.id] = item.mode || "ai";
+              }
+            });
+          }
+        }
+
+        defaultModesRef.current = initialModes;
+
+        // Determine initial baseline sections
+        const initialBaseline = getBaselineSectionsForPreset(
+          selectedPresetIdRef.current,
+          presetsData,
+          profileData
+        );
+
+        const computedModes: Record<string, SectionGenerationMode> = {};
+        sectionsList.forEach((sec) => {
+          const empty = isSectionEmptyInBaseline(sec.id, initialBaseline);
+          if (empty) {
+            computedModes[sec.id] = "off";
+          } else {
+            computedModes[sec.id] = initialModes[sec.id] || "ai";
+          }
+        });
+
+        setAvailableSections(sectionsList);
+        setSectionModes(computedModes);
+      } catch {
+        // Fallback
+      }
+    };
+
+    loadInitialData();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [isOpen, jobId, jobLanguage]);
 
   const handlePresetChange = (newPresetId: string) => {
     setSelectedPresetId(newPresetId);
@@ -362,6 +454,20 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
     }));
   };
 
+  const handleAppendSuggestion = (suggestion: string) => {
+    setCustomInstructions((prev) => {
+      const trimmedPrev = prev.trim();
+      if (!trimmedPrev) {
+        return suggestion.slice(0, 2000);
+      }
+      if (trimmedPrev.toLowerCase().includes(suggestion.toLowerCase())) {
+        return prev;
+      }
+      const separator = /[.!?]$/.test(trimmedPrev) ? " " : ". ";
+      return `${trimmedPrev}${separator}${suggestion}`.slice(0, 2000);
+    });
+  };
+
   const stages = [
     "Analiza profilu i wymagań oferty pracy...",
     "Ekstrakcja kluczowych słów i kompetencji...",
@@ -370,7 +476,12 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
   ];
 
   const handleGenerate = async () => {
-    if (!job) return;
+    if (!job || !hasActiveSection) return;
+
+    if (stageIntervalRef.current !== null) {
+      clearInterval(stageIntervalRef.current);
+      stageIntervalRef.current = null;
+    }
 
     try {
       setIsGenerating(true);
@@ -378,7 +489,7 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
       setGenerationStage(0);
 
       // Simulate step progression for pleasant 2D animation
-      const stageInterval = setInterval(() => {
+      stageIntervalRef.current = setInterval(() => {
         setGenerationStage((prev) => (prev < 3 ? prev + 1 : prev));
       }, 1400);
 
@@ -414,15 +525,25 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
       };
 
       const newVersion = await api.cv.generate(requestPayload);
-      clearInterval(stageInterval);
 
       // Trigger success callback to open Split-View CV Editor
       onSuccess(newVersion, job);
-    } catch {
+    } catch (err: unknown) {
       setIsGenerating(false);
-      setErrorMessage(
-        "Wystąpił błąd podczas generowania CV. Upewnij się, że usługa LLM jest dostępna."
-      );
+      if (err instanceof ApiError && err.detail) {
+        setErrorMessage(err.detail);
+      } else if (err instanceof Error && err.message) {
+        setErrorMessage(err.message);
+      } else {
+        setErrorMessage(
+          "Wystąpił błąd podczas generowania CV. Upewnij się, że usługa LLM jest dostępna."
+        );
+      }
+    } finally {
+      if (stageIntervalRef.current !== null) {
+        clearInterval(stageIntervalRef.current);
+        stageIntervalRef.current = null;
+      }
     }
   };
 
@@ -480,9 +601,20 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
       ) : (
         /* Configuration Form View */
         <div className="space-y-6">
+          {(job.status === "inbox" ||
+            job.status === "parsing" ||
+            job.status === "failed_parsing") && (
+            <div className="rounded-xl bg-amber-50/90 border border-amber-200 p-3 text-xs text-amber-900 dark:bg-neutral-950 dark:border-transparent dark:text-amber-300 flex items-start gap-2.5">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
+              <span>
+                Oferta pracy nie została jeszcze w pełni przeanalizowana przez AI — generowanie CV oprze się bezpośrednio na surowym tekście ogłoszenia.
+              </span>
+            </div>
+          )}
+
           {errorMessage && (
-            <div className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-xs text-rose-700 dark:bg-rose-950/50 dark:border-rose-900 dark:text-rose-300 flex items-center gap-2">
-              <AlertCircle className="h-4 w-4 shrink-0" />
+            <div className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-xs text-rose-700 dark:bg-neutral-950 dark:border-transparent dark:text-rose-300 flex items-center gap-2">
+              <AlertCircle className="h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
               <span>{errorMessage}</span>
             </div>
           )}
@@ -508,9 +640,24 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
 
           {/* 2. AI Engine Selection */}
           <div className="space-y-3">
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-neutral-300">
-              2. Silnik sztucznej inteligencji:
-            </label>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-neutral-300">
+                2. Silnik AI:
+              </label>
+              <span
+                className={`inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-0.5 rounded-full border ${
+                  hasCustomSystemPrompt
+                    ? "bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-neutral-950 dark:border-transparent dark:text-indigo-300"
+                    : "bg-slate-100 text-slate-600 border-slate-200 dark:bg-neutral-950 dark:border-transparent dark:text-neutral-400"
+                }`}
+              >
+                <Info className="h-3 w-3 shrink-0" />
+                {hasCustomSystemPrompt
+                  ? "Własny prompt systemowy aktywny (Ustawienia)"
+                  : "Domyślny prompt systemowy (Ustawienia)"}
+              </span>
+            </div>
+
             <Select
               value={llmEngine}
               onChange={(e) => setLlmEngine(e.target.value as "default" | "local" | "api")}
@@ -522,7 +669,7 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
 
             {/* API Options */}
             {llmEngine === "api" && (
-              <div className="p-4 rounded-2xl bg-slate-50/60 dark:bg-neutral-950 border border-slate-200/80 dark:border-neutral-800 space-y-3">
+              <div className="p-4 rounded-2xl bg-slate-50/60 dark:bg-neutral-950 border border-slate-200/80 dark:border-transparent space-y-3">
                 <label className="flex items-center gap-2.5 cursor-pointer text-xs font-medium text-slate-700 dark:text-neutral-300">
                   <input
                     type="checkbox"
@@ -569,20 +716,20 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
             )}
 
             {/* Thinking / Reasoning Mode Switch */}
-            <div className="flex items-center justify-between p-3.5 rounded-2xl border border-slate-200/80 dark:border-neutral-800 bg-slate-50/60 dark:bg-neutral-950">
+            <div className="flex items-center justify-between p-3.5 rounded-2xl border border-slate-200/80 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950">
               <span className="text-xs font-semibold text-slate-700 dark:text-neutral-300">
                 Tryb pracy modelu:
               </span>
 
               {/* 2-Option Switch: Tryb namysłu (LEFT), Natychmiastowa odpowiedź (RIGHT) */}
-              <div className="inline-flex rounded-xl border border-slate-200 dark:border-neutral-700 p-0.5 bg-slate-100 dark:bg-neutral-900 text-xs font-medium">
+              <div className="inline-flex rounded-xl border border-slate-200 dark:border-transparent p-0.5 bg-slate-100 dark:bg-neutral-900 text-xs font-medium">
                 <button
                   type="button"
                   onClick={() => setEnableThinking(true)}
-                  className={`px-3 py-1.5 rounded-lg transition-colors duration-150 flex items-center gap-1.5 select-none whitespace-nowrap font-semibold ${
+                  className={`px-3 py-1.5 rounded-lg transition-colors duration-150 flex items-center gap-1.5 select-none whitespace-nowrap font-semibold cursor-pointer ${
                     enableThinking
-                      ? "bg-indigo-600 text-white shadow-none"
-                      : "text-slate-500 hover:text-slate-800 dark:text-neutral-400 dark:hover:text-white"
+                      ? "bg-indigo-600 text-white shadow-none dark:bg-indigo-600 dark:text-white"
+                      : "bg-transparent text-slate-500 hover:text-slate-800 dark:bg-transparent dark:text-neutral-400 dark:hover:text-white"
                   }`}
                 >
                   <Brain className="h-3.5 w-3.5 shrink-0" />
@@ -591,10 +738,10 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setEnableThinking(false)}
-                  className={`px-3 py-1.5 rounded-lg transition-colors duration-150 flex items-center gap-1.5 select-none whitespace-nowrap font-semibold ${
+                  className={`px-3 py-1.5 rounded-lg transition-colors duration-150 flex items-center gap-1.5 select-none whitespace-nowrap font-semibold cursor-pointer ${
                     !enableThinking
-                      ? "bg-amber-500 text-white shadow-none"
-                      : "text-slate-500 hover:text-slate-800 dark:text-neutral-400 dark:hover:text-white"
+                      ? "bg-amber-500 text-white shadow-none dark:bg-amber-500 dark:text-white"
+                      : "bg-transparent text-slate-500 hover:text-slate-800 dark:bg-transparent dark:text-neutral-400 dark:hover:text-white"
                   }`}
                 >
                   <Zap className="h-3.5 w-3.5 shrink-0" />
@@ -618,11 +765,58 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
             </Select>
           </div>
 
-          {/* 4. Sections to Generate (Full Width Stack with 3-Position Toggles) */}
+          {/* 4. Short Per-CV Instructions (Prominent Placement Above Sections List) */}
+          <div className="space-y-2.5 p-4 rounded-2xl border border-indigo-200/70 bg-indigo-50/30 dark:border-transparent dark:bg-neutral-950">
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="cv-custom-instructions"
+                className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-neutral-300"
+              >
+                4. Krótka instrukcja do generowanego CV (Opcjonalna):
+              </label>
+              <span className="font-mono text-[11px] font-medium text-slate-500 dark:text-neutral-400 shrink-0">
+                {customInstructions.length} / 2000
+              </span>
+            </div>
+
+            <Textarea
+              id="cv-custom-instructions"
+              value={customInstructions}
+              onChange={(e) => setCustomInstructions(e.target.value)}
+              placeholder="np. „Skup się na moim projekcie X” albo „Podkreśl moje nastawienie na naukę i szybkie przyswajanie technologii”..."
+              maxLength={2000}
+              rows={3}
+            />
+
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+              <span className="text-[11px] font-medium text-slate-500 dark:text-neutral-400 mr-1">
+                Szybkie podpowiedzi:
+              </span>
+              {[
+                ...(firstProjectName
+                  ? [`Skup się na moim projekcie ${firstProjectName}`]
+                  : []),
+                "Podkreśl moje nastawienie na naukę",
+                "Zwięzła forma (1 strona)",
+                "Akcent na umiejętności techniczne",
+              ].map((chip) => (
+                <button
+                  key={chip}
+                  type="button"
+                  onClick={() => handleAppendSuggestion(chip)}
+                  className="px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors cursor-pointer border border-slate-200/80 bg-white text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-200 dark:border-transparent dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-indigo-950/70 dark:hover:text-indigo-300"
+                >
+                  + {chip}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* 5. Sections to Generate (Full Width Stack with 3-Position Toggles) */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-neutral-300">
-                4. Sekcje do wygenerowania:
+                5. Sekcje do wygenerowania:
               </label>
               <span className="text-[11px] text-slate-400 dark:text-neutral-500">
                 Domyślne ustawienia pobrane z Bazy Wiedzy
@@ -646,10 +840,10 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
                     key={sec.id}
                     className={`w-full flex flex-col sm:flex-row sm:items-center justify-between p-3.5 rounded-2xl border transition-colors duration-150 gap-3 ${
                       isOff
-                        ? "bg-slate-50/60 dark:bg-neutral-950/40 border-slate-200/60 dark:border-neutral-800/60 opacity-70"
+                        ? "bg-slate-50/60 dark:bg-neutral-950/40 border-slate-200/60 dark:border-transparent opacity-70"
                         : isAi
-                        ? "bg-indigo-50/30 dark:bg-neutral-900 border-2 border-indigo-200/90 dark:border-indigo-900/60 shadow-none"
-                        : "bg-white dark:bg-neutral-900 border border-slate-200/80 dark:border-neutral-800 shadow-none"
+                        ? "bg-indigo-50/30 dark:bg-neutral-900 border-2 border-indigo-200/90 dark:border-indigo-500/40 shadow-none"
+                        : "bg-white dark:bg-neutral-900 border border-slate-200/80 dark:border-transparent shadow-none"
                     }`}
                   >
                     {/* Section Info */}
@@ -657,7 +851,7 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
                       <div
                         className={`p-2 rounded-xl shrink-0 ${
                           isOff
-                            ? "bg-slate-200 dark:bg-neutral-800 text-slate-400"
+                            ? "bg-slate-200 dark:bg-neutral-800 text-slate-400 dark:text-neutral-500"
                             : isAi
                             ? "bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400"
                             : "bg-slate-100 dark:bg-neutral-800 text-slate-600 dark:text-neutral-300"
@@ -677,7 +871,7 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
                             {sec.title}
                           </span>
                           {isEmpty && (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 dark:text-amber-400 bg-amber-100/80 dark:bg-amber-950/60 px-2 py-0.5 rounded-md border border-amber-300 dark:border-amber-800/60">
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 dark:text-amber-400 bg-amber-100/80 dark:bg-neutral-950 px-2 py-0.5 rounded-md border border-amber-300 dark:border-transparent">
                               <AlertTriangle className="h-3 w-3 shrink-0" />
                               {emptyMessage}
                             </span>
@@ -690,14 +884,14 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
                     </div>
 
                     {/* 3-Position Toggle Switch */}
-                    <div className="inline-flex shrink-0 self-end sm:self-auto rounded-xl border border-slate-200 dark:border-neutral-700 p-0.5 bg-slate-100 dark:bg-neutral-950 text-xs font-medium">
+                    <div className="inline-flex shrink-0 self-end sm:self-auto rounded-xl border border-slate-200 dark:border-transparent p-0.5 bg-slate-100 dark:bg-neutral-950 text-xs font-medium">
                       <button
                         type="button"
                         onClick={() => handleSetSectionMode(sec.id, "off")}
-                        className={`px-2.5 py-1 rounded-lg transition-colors duration-150 select-none whitespace-nowrap font-semibold ${
+                        className={`px-2.5 py-1 rounded-lg transition-colors duration-150 select-none whitespace-nowrap font-semibold cursor-pointer ${
                           isOff
                             ? "bg-white dark:bg-neutral-800 text-slate-800 dark:text-neutral-100 shadow-none"
-                            : "text-slate-500 hover:text-slate-800 dark:text-neutral-400 dark:hover:text-white"
+                            : "bg-transparent text-slate-500 hover:text-slate-800 dark:bg-transparent dark:text-neutral-400 dark:hover:text-white"
                         }`}
                       >
                         Nie umieszczaj
@@ -709,10 +903,10 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
                         onClick={() => !isEmpty && handleSetSectionMode(sec.id, "raw")}
                         className={`px-2.5 py-1 rounded-lg transition-colors duration-150 select-none whitespace-nowrap font-semibold ${
                           isEmpty
-                            ? "opacity-35 cursor-not-allowed text-slate-400 dark:text-neutral-600"
+                            ? "bg-transparent opacity-35 cursor-not-allowed text-slate-400 dark:bg-transparent dark:text-neutral-600"
                             : isRaw
-                            ? "bg-slate-700 dark:bg-neutral-700 text-white shadow-none"
-                            : "text-slate-500 hover:text-slate-800 dark:text-neutral-400 dark:hover:text-white"
+                            ? "bg-slate-700 dark:bg-neutral-700 text-white shadow-none cursor-pointer"
+                            : "bg-transparent text-slate-500 hover:text-slate-800 dark:bg-transparent dark:text-neutral-400 dark:hover:text-white cursor-pointer"
                         }`}
                       >
                         Z bazy wiedzy
@@ -724,10 +918,10 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
                         onClick={() => !isEmpty && handleSetSectionMode(sec.id, "ai")}
                         className={`px-2.5 py-1 rounded-lg transition-colors duration-150 flex items-center gap-1 select-none whitespace-nowrap font-bold ${
                           isEmpty
-                            ? "opacity-35 cursor-not-allowed text-slate-400 dark:text-neutral-600"
+                            ? "bg-transparent opacity-35 cursor-not-allowed text-slate-400 dark:bg-transparent dark:text-neutral-600"
                             : isAi
-                            ? "bg-indigo-600 text-white shadow-none"
-                            : "text-slate-500 hover:text-slate-800 dark:text-neutral-400 dark:hover:text-white"
+                            ? "bg-indigo-600 dark:bg-indigo-600 text-white shadow-none cursor-pointer"
+                            : "bg-transparent text-slate-500 hover:text-slate-800 dark:bg-transparent dark:text-neutral-400 dark:hover:text-white cursor-pointer"
                         }`}
                       >
                         <Sparkles className="h-3 w-3 shrink-0" />
@@ -740,14 +934,14 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
             </div>
           </div>
 
-          {/* 5. Custom Instructions */}
-          <Textarea
-            label="5. Dodatkowe wytyczne dla AI (Opcjonalne)"
-            value={customInstructions}
-            onChange={(e) => setCustomInstructions(e.target.value)}
-            placeholder="np. Połóż szczególny nacisk na znajomość Kubernetes, architektury event-driven i optymalizacji zapytań SQL..."
-            rows={2}
-          />
+          {!hasActiveSection && (
+            <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 dark:bg-neutral-950 dark:border-transparent dark:text-amber-300 flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+              <span>
+                Wybierz co najmniej jedną sekcję (tryb „Z bazy wiedzy” lub „Generuj AI”), aby wygenerować CV.
+              </span>
+            </div>
+          )}
 
           {/* Dialog Actions */}
           <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-neutral-800">
@@ -757,6 +951,7 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
             <Button
               variant="success"
               onClick={handleGenerate}
+              disabled={!hasActiveSection}
               className="px-6 font-bold rounded-xl shadow-none"
             >
               <Sparkles className="h-4 w-4 mr-2" />
