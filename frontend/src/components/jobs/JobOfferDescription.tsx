@@ -6,13 +6,11 @@ import {
   ExternalLink,
   Code,
   Eye,
-  Building,
   Loader2,
 } from "lucide-react";
 import type { JobOfferRead, JobOfferSummaryRead } from "../../types";
-import { PORTAL_LABELS } from "../../lib/constants";
 import { normalizeJobOfferUrl } from "../../lib/formatters";
-import { Button } from "../ui/Button";
+import { cn } from "../../lib/utils";
 
 interface JobOfferDescriptionProps {
   job: JobOfferSummaryRead | JobOfferRead;
@@ -86,7 +84,7 @@ const linkifyText = (text: string): React.ReactNode => {
           href={part}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-blue-600 dark:text-blue-400 underline decoration-blue-300 dark:decoration-blue-700 hover:text-blue-800 dark:hover:text-blue-200 inline-flex items-center gap-0.5"
+          className="text-indigo-600 dark:text-indigo-400 underline decoration-indigo-300 dark:decoration-indigo-700 hover:text-indigo-800 dark:hover:text-indigo-200 inline-flex items-center gap-0.5"
         >
           {part}
           <ExternalLink className="h-3 w-3 inline shrink-0" />
@@ -148,7 +146,7 @@ function domNodeToReact(node: Node, key: string | number): React.ReactNode {
         return (
           <h2
             key={key}
-            className="text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-100 mt-6 mb-3 pb-1.5 border-b border-slate-200 dark:border-slate-800 flex items-center gap-2"
+            className="text-lg sm:text-xl font-bold text-slate-900 dark:text-neutral-100 mt-6 mb-3 pb-1.5 border-b border-slate-200 dark:border-neutral-800 flex items-center gap-2"
           >
             {children}
           </h2>
@@ -157,7 +155,7 @@ function domNodeToReact(node: Node, key: string | number): React.ReactNode {
         return (
           <h3
             key={key}
-            className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 mt-5 mb-2.5 pb-1 border-b border-slate-100 dark:border-slate-800/60"
+            className="text-base sm:text-lg font-bold text-slate-900 dark:text-neutral-100 mt-5 mb-2.5 pb-1 border-b border-slate-100 dark:border-neutral-800/60"
           >
             {children}
           </h3>
@@ -166,9 +164,9 @@ function domNodeToReact(node: Node, key: string | number): React.ReactNode {
         return (
           <h4
             key={key}
-            className="text-sm sm:text-base font-semibold text-slate-900 dark:text-slate-100 mt-4 mb-2 flex items-center gap-2"
+            className="text-sm sm:text-base font-semibold text-slate-900 dark:text-neutral-100 mt-4 mb-2 flex items-center gap-2"
           >
-            <span className="h-1.5 w-1.5 rounded-full bg-blue-500 shrink-0" />
+            <span className="h-1.5 w-1.5 rounded-full bg-indigo-500 shrink-0" />
             {children}
           </h4>
         );
@@ -178,7 +176,7 @@ function domNodeToReact(node: Node, key: string | number): React.ReactNode {
         return (
           <h5
             key={key}
-            className="text-xs sm:text-sm font-semibold uppercase tracking-wider text-slate-800 dark:text-slate-200 mt-3.5 mb-1.5"
+            className="text-xs sm:text-sm font-semibold uppercase tracking-wider text-slate-800 dark:text-neutral-200 mt-3.5 mb-1.5"
           >
             {children}
           </h5>
@@ -187,7 +185,7 @@ function domNodeToReact(node: Node, key: string | number): React.ReactNode {
         return (
           <p
             key={key}
-            className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed mb-3.5 last:mb-0"
+            className="text-sm text-slate-700 dark:text-neutral-300 leading-relaxed mb-3.5 last:mb-0"
           >
             {children}
           </p>
@@ -202,7 +200,7 @@ function domNodeToReact(node: Node, key: string | number): React.ReactNode {
         return (
           <ol
             key={key}
-            className="list-decimal space-y-1.5 my-3 pl-5 text-sm text-slate-700 dark:text-slate-300"
+            className="list-decimal space-y-1.5 my-3 pl-5 text-sm text-slate-700 dark:text-neutral-300"
           >
             {children}
           </ol>
@@ -211,9 +209,9 @@ function domNodeToReact(node: Node, key: string | number): React.ReactNode {
         return (
           <li
             key={key}
-            className="flex items-start gap-2.5 text-sm text-slate-700 dark:text-slate-300 leading-relaxed"
+            className="flex items-start gap-2.5 text-sm text-slate-700 dark:text-neutral-300 leading-relaxed"
           >
-            <span className="mt-2 h-1.5 w-1.5 rounded-full bg-blue-500 dark:bg-blue-400 shrink-0" />
+            <span className="mt-2 h-1.5 w-1.5 rounded-full bg-indigo-500 dark:bg-indigo-400 shrink-0" />
             <div className="flex-1 min-w-0">{children}</div>
           </li>
         );
@@ -222,7 +220,7 @@ function domNodeToReact(node: Node, key: string | number): React.ReactNode {
         return (
           <strong
             key={key}
-            className="font-semibold text-slate-900 dark:text-slate-100"
+            className="font-semibold text-slate-900 dark:text-neutral-100"
           >
             {children}
           </strong>
@@ -230,7 +228,7 @@ function domNodeToReact(node: Node, key: string | number): React.ReactNode {
       case "em":
       case "i":
         return (
-          <em key={key} className="italic text-slate-800 dark:text-slate-200">
+          <em key={key} className="italic text-slate-800 dark:text-neutral-200">
             {children}
           </em>
         );
@@ -246,7 +244,7 @@ function domNodeToReact(node: Node, key: string | number): React.ReactNode {
             href={rawHref}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-blue-600 dark:text-blue-400 underline decoration-blue-300 hover:text-blue-800 dark:hover:text-blue-300 transition-colors inline-flex items-center gap-0.5"
+            className="text-indigo-600 dark:text-indigo-400 underline decoration-indigo-300 dark:decoration-indigo-700 hover:text-indigo-800 dark:hover:text-indigo-300 transition-colors inline-flex items-center gap-0.5"
           >
             {children}
             <ExternalLink className="h-3 w-3 inline shrink-0" />
@@ -257,7 +255,7 @@ function domNodeToReact(node: Node, key: string | number): React.ReactNode {
         return (
           <blockquote
             key={key}
-            className="border-l-3 border-blue-500/80 bg-blue-50/50 dark:bg-blue-950/20 pl-4 py-2 my-3 rounded-r text-sm text-slate-700 dark:text-slate-300 italic"
+            className="border-l-2 border-indigo-500/80 bg-indigo-50/50 dark:bg-indigo-950/20 pl-4 py-2 my-3 rounded-r text-sm text-slate-700 dark:text-neutral-300 italic"
           >
             {children}
           </blockquote>
@@ -266,7 +264,7 @@ function domNodeToReact(node: Node, key: string | number): React.ReactNode {
         return (
           <code
             key={key}
-            className="font-mono text-xs bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700"
+            className="font-mono text-xs bg-slate-100 dark:bg-neutral-800 px-1.5 py-0.5 rounded text-slate-800 dark:text-neutral-200 border border-slate-200 dark:border-neutral-700"
           >
             {children}
           </code>
@@ -275,7 +273,7 @@ function domNodeToReact(node: Node, key: string | number): React.ReactNode {
         return (
           <pre
             key={key}
-            className="font-mono text-xs bg-slate-100 dark:bg-slate-900 p-3 rounded-lg overflow-x-auto my-3 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-800"
+            className="font-mono text-xs bg-slate-100 dark:bg-neutral-900 p-3 rounded-lg overflow-x-auto my-3 text-slate-800 dark:text-neutral-200 border border-slate-200 dark:border-neutral-800"
           >
             {children}
           </pre>
@@ -284,7 +282,7 @@ function domNodeToReact(node: Node, key: string | number): React.ReactNode {
         return (
           <hr
             key={key}
-            className="my-5 border-slate-200 dark:border-slate-800"
+            className="my-5 border-slate-200 dark:border-neutral-800"
           />
         );
       case "br":
@@ -478,12 +476,6 @@ export const JobOfferDescription: React.FC<JobOfferDescriptionProps> = ({
     }
   };
 
-  // Word count calculation
-  const wordCount = useMemo(() => {
-    if (!descriptionText) return 0;
-    return descriptionText.split(/\s+/).filter(Boolean).length;
-  }, [descriptionText]);
-
   const hasContent = Boolean(descriptionHtml || descriptionText);
 
   if (!rawPayload) {
@@ -529,83 +521,70 @@ export const JobOfferDescription: React.FC<JobOfferDescriptionProps> = ({
   }
 
   return (
-    <div className="space-y-4">
-      {/* Top Action Bar / Info Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-neutral-900 border border-slate-200/80 dark:border-neutral-800 px-4 py-2.5 rounded-2xl shadow-none">
-        <div className="flex items-center gap-2">
-          <span className="rounded-full text-[10px] py-0.5 px-2.5 font-bold uppercase tracking-wider bg-slate-100 dark:bg-neutral-800 text-slate-600 dark:text-neutral-300 border border-slate-200/60 dark:border-neutral-700/60">
-            {PORTAL_LABELS[job.source_portal] || job.source_portal}
-          </span>
-          {wordCount > 0 && (
-            <span className="text-xs text-slate-500 dark:text-neutral-400 font-mono">
-              {wordCount.toLocaleString("pl-PL")} słów
-            </span>
-          )}
-          {job.company_name && (
-            <span className="hidden sm:inline-flex items-center gap-1 text-xs text-slate-700 dark:text-neutral-300 font-semibold">
-              <Building className="h-3.5 w-3.5 text-indigo-500" />
-              {job.company_name}
-            </span>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2">
-          {/* Formatted vs Raw View Switcher */}
-          <div className="inline-flex rounded-xl border border-slate-200 dark:border-neutral-700 p-0.5 bg-slate-100 dark:bg-neutral-950">
-            <button
-              type="button"
-              onClick={() => setViewMode("formatted")}
-              className={`flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-lg transition-all ${
-                viewMode === "formatted"
-                  ? "bg-white text-slate-900 shadow-none dark:bg-neutral-850 dark:text-white"
-                  : "text-slate-600 hover:text-slate-900 dark:text-neutral-400 dark:hover:text-white"
-              }`}
-              title="Widok z czytelnym formatowaniem tekstu"
-            >
-              <Eye className="h-3.5 w-3.5" />
-              Sformatowany
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode("raw")}
-              className={`flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-lg transition-all ${
-                viewMode === "raw"
-                  ? "bg-white text-slate-900 shadow-none dark:bg-neutral-850 dark:text-white"
-                  : "text-slate-600 hover:text-slate-900 dark:text-neutral-400 dark:hover:text-white"
-              }`}
-              title="Widok surowego tekstu"
-            >
-              <Code className="h-3.5 w-3.5" />
-              Czysty tekst
-            </button>
-          </div>
-
-          {/* Copy Button */}
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={handleCopy}
-            className="text-xs h-7.5 px-2.5 rounded-xl border-slate-200 dark:border-neutral-700"
-            title="Kopiuj całą treść ogłoszenia do schowka"
-          >
-            {copied ? (
-              <>
-                <Check className="h-3.5 w-3.5 mr-1 text-emerald-500" />
-                Skopiowano!
-              </>
-            ) : (
-              <>
-                <Copy className="h-3.5 w-3.5 mr-1 text-slate-500" />
-                Kopiuj
-              </>
+    <div className="flex flex-col flex-1 min-h-0 gap-4">
+      {/* Top Action Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+        {/* Formatted vs Raw View Switcher */}
+        <div className="inline-flex items-center rounded-xl bg-slate-100 border border-slate-200/80 p-1 dark:bg-neutral-950 dark:border-transparent">
+          <button
+            type="button"
+            onClick={() => setViewMode("formatted")}
+            className={cn(
+              "inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-lg transition-colors cursor-pointer outline-none focus:outline-none",
+              viewMode === "formatted"
+                ? "bg-white text-slate-900 shadow-sm dark:bg-neutral-800 dark:text-white dark:shadow-none"
+                : "text-slate-600 hover:text-slate-900 dark:text-neutral-400 dark:hover:text-neutral-200"
             )}
-          </Button>
+            title="Widok z czytelnym formatowaniem tekstu"
+          >
+            <Eye className="h-3.5 w-3.5" />
+            Sformatowany
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode("raw")}
+            className={cn(
+              "inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-lg transition-colors cursor-pointer outline-none focus:outline-none",
+              viewMode === "raw"
+                ? "bg-white text-slate-900 shadow-sm dark:bg-neutral-800 dark:text-white dark:shadow-none"
+                : "text-slate-600 hover:text-slate-900 dark:text-neutral-400 dark:hover:text-neutral-200"
+            )}
+            title="Widok surowego tekstu"
+          >
+            <Code className="h-3.5 w-3.5" />
+            Czysty tekst
+          </button>
         </div>
+
+        {/* Copy Button */}
+        <button
+          type="button"
+          onClick={handleCopy}
+          className={cn(
+            "inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium border transition-colors cursor-pointer outline-none focus:outline-none focus:ring-2 focus:ring-indigo-500/40",
+            copied
+              ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-transparent"
+              : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50 hover:text-slate-900 hover:border-slate-300 dark:bg-neutral-800/70 dark:text-neutral-200 dark:border-transparent dark:hover:bg-neutral-800 dark:hover:text-white"
+          )}
+          title="Kopiuj całą treść ogłoszenia do schowka"
+        >
+          {copied ? (
+            <>
+              <Check className="h-3.5 w-3.5 shrink-0" />
+              <span>Skopiowano!</span>
+            </>
+          ) : (
+            <>
+              <Copy className="h-3.5 w-3.5 opacity-75 shrink-0" />
+              <span>Kopiuj</span>
+            </>
+          )}
+        </button>
       </div>
 
       {/* Main Content View */}
       {viewMode === "formatted" ? (
-        <div className="rounded-2xl border border-slate-200/80 dark:border-transparent bg-white dark:bg-neutral-900 p-6 sm:p-8 shadow-none">
+        <div className="flex-1 min-h-0 overflow-y-auto rounded-xl border border-slate-200/80 bg-slate-50 dark:border-transparent dark:bg-neutral-950 p-5 sm:p-6 shadow-none">
           {parsedHtmlContent ? (
             // Render rich sanitized HTML structure
             <div className="space-y-1 text-slate-800 dark:text-neutral-200">
@@ -677,10 +656,8 @@ export const JobOfferDescription: React.FC<JobOfferDescriptionProps> = ({
         </div>
       ) : (
         // Raw Text View
-        <div className="relative">
-          <div className="rounded-2xl border border-slate-200/80 dark:border-transparent bg-neutral-950 p-5 text-xs text-neutral-200 font-mono whitespace-pre-wrap leading-relaxed max-h-[650px] overflow-y-auto">
-            {descriptionText || descriptionHtml || "Brak treści"}
-          </div>
+        <div className="flex-1 min-h-0 overflow-y-auto rounded-xl border border-slate-200/80 bg-slate-50 text-slate-800 dark:border-transparent dark:bg-neutral-950 dark:text-neutral-200 p-4 sm:p-5 text-xs font-mono whitespace-pre-wrap leading-relaxed">
+          {descriptionText || descriptionHtml || "Brak treści"}
         </div>
       )}
     </div>

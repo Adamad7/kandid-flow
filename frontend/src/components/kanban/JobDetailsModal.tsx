@@ -6,7 +6,6 @@ import {
   Sparkles,
   Clock,
   CheckCircle,
-  Check,
   FileText,
   AlertCircle,
   Calendar,
@@ -16,7 +15,6 @@ import {
   Cpu,
   X,
   Paperclip,
-  Tag as TagIcon,
   Plus,
   MessageSquare,
   Send,
@@ -27,6 +25,8 @@ import {
   HelpCircle,
   XCircle,
   RefreshCw,
+  ChevronDown,
+  Gift,
 } from "lucide-react";
 import { api } from "../../lib/api";
 import { RatingStars } from "../ui/RatingStars";
@@ -37,12 +37,7 @@ import type {
   JobStatusType,
 } from "../../types";
 import type { JobRealtimeHint } from "../../hooks/useRealtime";
-import {
-  PORTAL_LABELS,
-  WORK_MODEL_LABELS,
-  STATUS_COLORS,
-  STATUS_LABELS,
-} from "../../lib/constants";
+import { PORTAL_LABELS, WORK_MODEL_LABELS } from "../../lib/constants";
 import {
   formatDeadline,
   formatSalary,
@@ -59,6 +54,66 @@ import { JobOfferDescription } from "../jobs/JobOfferDescription";
 import { JobAttachmentsTab } from "../jobs/JobAttachmentsTab";
 import { StatusTransitionModal } from "../modals/StatusTransitionModal";
 import { FollowUpModal } from "../modals/FollowUpModal";
+
+const STATUS_SELECT_STYLES: Record<
+  JobStatusType,
+  { select: string; dot: string; chevron: string }
+> = {
+  inbox: {
+    select:
+      "bg-slate-100 text-slate-700 border border-slate-300/90 hover:bg-slate-200/70 dark:bg-neutral-900 dark:text-neutral-200 dark:border-neutral-700 dark:hover:bg-neutral-800",
+    dot: "bg-slate-400 dark:bg-neutral-400",
+    chevron: "text-slate-500 dark:text-neutral-400",
+  },
+  parsing: {
+    select:
+      "bg-indigo-50 text-indigo-700 border border-indigo-300 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-700/70",
+    dot: "bg-indigo-500",
+    chevron: "text-indigo-500 dark:text-indigo-300",
+  },
+  failed_parsing: {
+    select:
+      "bg-rose-50 text-rose-700 border border-rose-300 hover:bg-rose-100/70 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-700/70 dark:hover:bg-rose-950/80",
+    dot: "bg-rose-500",
+    chevron: "text-rose-500 dark:text-rose-300",
+  },
+  ready: {
+    select:
+      "bg-indigo-50 text-indigo-700 border border-indigo-300 hover:bg-indigo-100/70 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-700/70 dark:hover:bg-indigo-950/80",
+    dot: "bg-indigo-500",
+    chevron: "text-indigo-500 dark:text-indigo-300",
+  },
+  applied: {
+    select:
+      "bg-sky-50 text-sky-700 border border-sky-300 hover:bg-sky-100/70 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-700/70 dark:hover:bg-sky-950/80",
+    dot: "bg-sky-500",
+    chevron: "text-sky-600 dark:text-sky-300",
+  },
+  interview: {
+    select:
+      "bg-purple-50 text-purple-700 border border-purple-300 hover:bg-purple-100/70 dark:bg-purple-950/50 dark:text-purple-300 dark:border-purple-700/70 dark:hover:bg-purple-950/80",
+    dot: "bg-purple-500",
+    chevron: "text-purple-600 dark:text-purple-300",
+  },
+  offer: {
+    select:
+      "bg-emerald-50 text-emerald-700 border border-emerald-300 hover:bg-emerald-100/70 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-700/70 dark:hover:bg-emerald-950/80",
+    dot: "bg-emerald-500",
+    chevron: "text-emerald-600 dark:text-emerald-300",
+  },
+  rejected: {
+    select:
+      "bg-rose-50 text-rose-700 border border-rose-300 hover:bg-rose-100/70 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-700/70 dark:hover:bg-rose-950/80",
+    dot: "bg-rose-500",
+    chevron: "text-rose-500 dark:text-rose-300",
+  },
+  archived: {
+    select:
+      "bg-stone-100 text-stone-700 border border-stone-300 hover:bg-stone-200/70 dark:bg-neutral-900 dark:text-neutral-300 dark:border-neutral-700 dark:hover:bg-neutral-800",
+    dot: "bg-stone-400 dark:bg-neutral-500",
+    chevron: "text-stone-500 dark:text-neutral-400",
+  },
+};
 
 function isDeadlineExpiredWithoutApplication(
   job: JobOfferSummaryRead | JobOfferRead
@@ -271,51 +326,29 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
     }
   };
 
+  const statusStyle =
+    STATUS_SELECT_STYLES[job.status] || STATUS_SELECT_STYLES.inbox;
+
   return (
     <Modal
       isOpen={isOpen}
       onClose={onClose}
       maxWidth="4xl"
       className="p-0 overflow-hidden w-full max-w-4xl h-[85vh] max-h-[85vh] flex flex-col"
-      contentClassName="p-0 flex flex-col flex-1 overflow-hidden h-full"
+      contentClassName="p-0 flex flex-col flex-1 min-h-0 overflow-hidden h-full"
     >
       {/* Header Container */}
-      <div className="bg-slate-50/90 border-b border-slate-200/80 px-6 py-4.5 shrink-0 dark:bg-neutral-900/90 dark:border-transparent">
-        {/* Top Utility Bar: Source pills, work model, contract type, external link, and close button */}
-        <div className="flex items-center justify-between gap-4 pb-3 border-b border-slate-200/60 dark:border-neutral-800/60">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full text-[10px] py-0.5 px-2.5 font-bold uppercase tracking-wider bg-slate-100 dark:bg-neutral-800 text-slate-600 dark:text-neutral-300 border border-slate-200/60 dark:border-neutral-700/60">
-              {PORTAL_LABELS[job.source_portal] || job.source_portal}
-            </span>
-            {job.work_model && (
-              <span className="rounded-full text-[10px] py-0.5 px-2.5 font-semibold border-2 border-slate-200 dark:border-neutral-700 bg-slate-50 dark:bg-neutral-800/60 text-slate-600 dark:text-neutral-300">
-                {WORK_MODEL_LABELS[job.work_model] || job.work_model}
-                {job.work_model_details ? ` (${job.work_model_details})` : ""}
-              </span>
-            )}
-            {job.contract_type && (
-              <span className="rounded-full text-[10px] py-0.5 px-2.5 font-semibold border-2 border-slate-200 dark:border-neutral-700 bg-slate-50 dark:bg-neutral-800/60 text-slate-600 dark:text-neutral-300">
-                {job.contract_type}
-              </span>
-            )}
-            {job.source_url && (
-              <a
-                href={normalizeJobOfferUrl(job.source_url)}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-full py-0.5 px-2.5 text-xs font-medium text-indigo-600 bg-indigo-50/80 hover:bg-indigo-100 dark:text-indigo-300 dark:bg-indigo-950/40 dark:hover:bg-indigo-950/70 border border-indigo-200/60 dark:border-indigo-800/50 transition-colors"
-                title="Otwórz oryginalną ofertę pracy w nowej karcie"
-              >
-                <span>Otwórz ogłoszenie źródłowe</span>
-                <ExternalLink className="h-3 w-3 shrink-0" />
-              </a>
-            )}
-          </div>
+      <div className="bg-slate-50/90 border-b border-slate-200/80 px-6 pt-5 pb-4 shrink-0 dark:bg-neutral-900 dark:border-neutral-800/70">
+        {/* Row 1: Title + Close */}
+        <div className="flex items-start justify-between gap-4">
+          <h2 className="min-w-0 text-xl sm:text-2xl font-bold text-slate-900 dark:text-white leading-snug tracking-tight">
+            {job.role_title || "Nieokreślone stanowisko"}
+          </h2>
 
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-200 transition-colors outline-none focus:outline-none focus:ring-2 focus:ring-indigo-500/40 shrink-0 cursor-pointer"
+            className="h-8 w-8 flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-200 transition-colors outline-none focus:outline-none focus:ring-2 focus:ring-indigo-500/40 shrink-0 cursor-pointer"
             aria-label="Zamknij"
             title="Zamknij (Esc)"
           >
@@ -323,32 +356,39 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
           </button>
         </div>
 
-        {/* Hero & Metadata Block */}
-        <div className="mt-3.5 space-y-2.5">
-          {/* Job Title */}
-          <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white leading-tight tracking-tight">
-            {job.role_title || "Nieokreślone stanowisko"}
-          </h2>
+        {/* Row 2: Company & Location */}
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-slate-600 dark:text-neutral-300">
+          <span className="flex items-center gap-1.5 font-semibold text-slate-800 dark:text-neutral-100">
+            <Building className="h-4 w-4 text-indigo-500 shrink-0" />
+            <span>{job.company_name || "Nieznana firma"}</span>
+          </span>
 
-          {/* Metadata Ribbon */}
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-slate-600 dark:text-neutral-300">
-            {/* Company Name */}
-            <span className="flex items-center gap-1.5 font-semibold text-slate-800 dark:text-neutral-200">
-              <Building className="h-4 w-4 text-indigo-500 shrink-0" />
-              <span>{job.company_name || "Nieznana firma"}</span>
+          {job.locations && job.locations.length > 0 && (
+            <span className="flex items-center gap-1.5">
+              <MapPin className="h-4 w-4 text-indigo-500 shrink-0" />
+              <span>{job.locations.join(", ")}</span>
             </span>
+          )}
+        </div>
 
-            {/* Location */}
-            {job.locations && job.locations.length > 0 && (
-              <span className="flex items-center gap-1.5">
-                <MapPin className="h-4 w-4 text-indigo-500 shrink-0" />
-                <span>{job.locations.join(", ")}</span>
+        {/* Row 3: Work Model, Contract Type & Salary */}
+        {(job.work_model || job.contract_type || salaryText) && (
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            {job.work_model && (
+              <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-slate-200/60 text-slate-700 dark:bg-neutral-800 dark:text-neutral-300">
+                {WORK_MODEL_LABELS[job.work_model] || job.work_model}
+                {job.work_model_details ? ` (${job.work_model_details})` : ""}
               </span>
             )}
 
-            {/* Salary Badge */}
+            {job.contract_type && (
+              <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-slate-200/60 text-slate-700 dark:bg-neutral-800 dark:text-neutral-300">
+                {job.contract_type}
+              </span>
+            )}
+
             {salaryText && (
-              <span className="inline-flex items-center gap-1.5 font-bold text-xs text-emerald-700 bg-emerald-50 dark:text-emerald-300 dark:bg-emerald-950/50 px-3 py-1 rounded-full border border-emerald-200/60 dark:border-emerald-800/60 shrink-0">
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/70 dark:text-emerald-300 dark:bg-emerald-950/40 dark:border-emerald-800/50 px-2.5 py-0.5 rounded-full shrink-0">
                 <span>{salaryText}</span>
                 {job.salary_period && job.salary_period !== "month" && (
                   <span
@@ -360,125 +400,94 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
                 )}
               </span>
             )}
+          </div>
+        )}
 
-            {/* Application Deadline Badge (Moved to Metadata Ribbon) */}
-            {deadlineInfo && (
-              <Badge
-                variant={
-                  deadlineInfo.isExpired
-                    ? "danger"
-                    : deadlineInfo.isUrgent
-                    ? "warning"
-                    : "secondary"
-                }
-                className="text-xs rounded-full border-2 shrink-0 py-1"
-              >
-                <Clock className="h-3.5 w-3.5 mr-1 shrink-0" />
-                <span>{deadlineInfo.detailText}</span>
-              </Badge>
-            )}
+        {/* Row 4: Compact Rating & Tags */}
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-medium text-slate-500 dark:text-neutral-400">
+              Ranga:
+            </span>
+            <RatingStars
+              rating={job.rating || 1}
+              interactive
+              size="sm"
+              onChange={handleRatingChange}
+              showLabel
+            />
           </div>
 
-          {/* Rating and Tags Row */}
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pt-1">
-            {/* Rating Stars */}
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-slate-500 dark:text-neutral-400">
-                Ranga oferty:
-              </span>
-              <RatingStars
-                rating={job.rating || 1}
-                interactive
-                size="sm"
-                onChange={handleRatingChange}
-                showLabel
-              />
-            </div>
-
-            {/* User Tags */}
-            <div className="flex flex-wrap items-center gap-1.5">
-              {(job.tags || []).map((tag) => (
-                <span
-                  key={tag}
-                  className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] text-slate-600 font-mono dark:bg-neutral-800 dark:text-neutral-300 border border-slate-200/60 dark:border-neutral-700/60"
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(job.tags || []).map((tag) => (
+              <span
+                key={tag}
+                className="inline-flex items-center gap-1 rounded-md bg-slate-200/60 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-neutral-800 dark:text-neutral-300"
+              >
+                <span>#{tag}</span>
+                <button
+                  type="button"
+                  onClick={() => handleRemoveTag(tag)}
+                  className="text-slate-400 hover:text-rose-600 dark:text-neutral-500 dark:hover:text-rose-400 transition-colors outline-none focus:outline-none cursor-pointer"
+                  title="Usuń tag"
+                  aria-label={`Usuń tag ${tag}`}
                 >
-                  <TagIcon className="h-3 w-3 text-indigo-500 shrink-0" />
-                  <span>{tag}</span>
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveTag(tag)}
-                    className="ml-0.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors outline-none focus:outline-none"
-                    title="Usuń tag"
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
-                </span>
-              ))}
+                  <X className="h-3 w-3" />
+                </button>
+              </span>
+            ))}
 
-              <div className="inline-flex items-center gap-1">
-                <input
-                  type="text"
-                  value={newTagInput}
-                  onChange={(e) => setNewTagInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      handleAddTag();
-                    }
-                  }}
-                  placeholder="+ Dodaj tag..."
+            <div className="inline-flex items-center gap-1">
+              <input
+                type="text"
+                value={newTagInput}
+                onChange={(e) => setNewTagInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    handleAddTag();
+                  }
+                }}
+                placeholder="+ Dodaj tag..."
+                disabled={isAddingTag}
+                className="h-7 w-28 focus:w-36 text-xs rounded-lg border border-slate-200 bg-white px-2.5 text-slate-800 dark:border-transparent dark:bg-neutral-950 dark:focus:bg-neutral-950 dark:text-neutral-200 outline-none focus:outline-none focus:border-indigo-500 dark:focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/30 dark:focus:ring-indigo-500/40 transition-all shadow-none"
+              />
+              {newTagInput.trim() && (
+                <button
+                  type="button"
+                  onClick={handleAddTag}
                   disabled={isAddingTag}
-                  className="h-6.5 w-24 text-xs rounded-full border border-slate-200 bg-white px-2.5 text-slate-800 dark:border-transparent dark:bg-neutral-950 dark:focus:bg-neutral-950 dark:text-neutral-200 focus:w-36 outline-none focus:outline-none focus:border-indigo-500 dark:focus:border-indigo-500/50 focus:ring-1 focus:ring-indigo-500/30 transition-all shadow-none"
-                />
-                {newTagInput.trim() && (
-                  <button
-                    type="button"
-                    onClick={handleAddTag}
-                    disabled={isAddingTag}
-                    className="p-1 rounded-full text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-neutral-800 transition-colors outline-none focus:outline-none"
-                    title="Dodaj tag"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </div>
+                  className="p-1 rounded-lg text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-neutral-800 transition-colors outline-none focus:outline-none cursor-pointer"
+                  title="Dodaj tag"
+                  aria-label="Dodaj tag"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
           </div>
         </div>
 
         {/* Archive Banner */}
         {job.status === "archived" && (
-          <div className="mt-3.5 rounded-2xl bg-stone-100/90 border border-stone-200/80 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-stone-800 dark:bg-neutral-800/60 dark:border-transparent dark:text-neutral-300 shadow-none">
-            <div className="flex items-start gap-2.5">
-              <Archive className="h-4 w-4 text-stone-600 dark:text-stone-400 mt-0.5 shrink-0" />
-              <div>
-                <p className="font-semibold text-stone-900 dark:text-neutral-100">
-                  Oferta znajduje się w archiwum
-                </p>
-                <p className="mt-0.5 text-stone-600 dark:text-neutral-400 leading-relaxed">
-                  {isExpiredWithoutApp
-                    ? "Termin zgłoszeń minął bez zarejestrowanej aplikacji. Aby przywrócić tę ofertę do aktywnego lejka, wybierz status 'Zaaplikowano' lub zaproszenie na rozmowę."
-                    : "Oferta jest zarchiwizowana. Możesz przywrócić ją do gotowych lub wybrać kolejny etap rekrutacji."}
-                </p>
-              </div>
+          <div className="mt-3 rounded-xl bg-stone-100/90 border border-stone-200/80 px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-stone-800 dark:bg-neutral-800/60 dark:border-transparent dark:text-neutral-300 shadow-none">
+            <Archive className="h-4 w-4 text-stone-600 dark:text-stone-400 mt-0.5 shrink-0" />
+            <div>
+              <p className="font-semibold text-stone-900 dark:text-neutral-100">
+                Oferta znajduje się w archiwum
+              </p>
+              <p className="mt-0.5 text-stone-600 dark:text-neutral-400 leading-relaxed">
+                {isExpiredWithoutApp
+                  ? "Termin zgłoszeń minął bez zarejestrowanej aplikacji. Aby przywrócić tę ofertę do aktywnego lejka, wybierz status 'Zaaplikowano' lub zaproszenie na rozmowę."
+                  : "Oferta jest zarchiwizowana. Możesz przywrócić ją do gotowych lub wybrać kolejny etap rekrutacji."}
+              </p>
             </div>
-            {!isExpiredWithoutApp && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => handleStatusChange("ready")}
-                className="text-xs rounded-xl bg-white dark:bg-neutral-900 border-stone-300 dark:border-neutral-700 text-stone-800 dark:text-neutral-200 hover:bg-slate-100 dark:hover:bg-neutral-800 shrink-0 gap-1.5 shadow-none"
-              >
-                <ArchiveRestore className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                Przywróć do gotowych
-              </Button>
-            )}
           </div>
         )}
 
         {/* Queued Parsing Banner */}
         {isQueued && (
-          <div className="mt-3.5 rounded-2xl bg-amber-50/80 border border-amber-200 p-3.5 flex items-center gap-2.5 text-xs text-amber-800 dark:bg-amber-950/40 dark:border-transparent dark:text-amber-300 shadow-none">
+          <div className="mt-3 rounded-xl bg-amber-50/80 border border-amber-200 px-3.5 py-2.5 flex items-center gap-2.5 text-xs text-amber-800 dark:bg-amber-950/40 dark:border-transparent dark:text-amber-300 shadow-none">
             <Clock className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
             <div>
               <p className="font-semibold text-amber-950 dark:text-amber-200">
@@ -493,7 +502,7 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
 
         {/* Active Parsing Banner */}
         {isParsing && (
-          <div className="mt-3.5 rounded-2xl bg-indigo-50/80 border border-indigo-200 p-3.5 flex items-center gap-2.5 text-xs text-indigo-800 dark:bg-indigo-950/40 dark:border-transparent dark:text-indigo-300 shadow-none">
+          <div className="mt-3 rounded-xl bg-indigo-50/80 border border-indigo-200 px-3.5 py-2.5 flex items-center gap-2.5 text-xs text-indigo-800 dark:bg-indigo-950/40 dark:border-transparent dark:text-indigo-300 shadow-none">
             <RefreshCw className="h-4 w-4 text-indigo-600 dark:text-indigo-400 animate-spin shrink-0" />
             <div>
               <p className="font-semibold text-indigo-950 dark:text-indigo-200">
@@ -508,7 +517,7 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
 
         {/* Failed Parsing Banner */}
         {job.status === "failed_parsing" && !isParsing && (
-          <div className="mt-3.5 rounded-2xl bg-rose-50/80 border border-rose-200 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-rose-800 dark:bg-rose-950/40 dark:border-transparent dark:text-rose-300 shadow-none">
+          <div className="mt-3 rounded-xl bg-rose-50/80 border border-rose-200 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-rose-800 dark:bg-rose-950/40 dark:border-transparent dark:text-rose-300 shadow-none">
             <div className="flex items-start gap-2.5">
               <AlertCircle className="h-4 w-4 text-rose-600 dark:text-rose-400 mt-0.5 shrink-0" />
               <div>
@@ -524,7 +533,7 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
                 variant="outline"
                 onClick={() => handleReparse("ai")}
                 isLoading={isReparsing}
-                className="text-xs rounded-xl bg-white border-indigo-200 text-indigo-700 hover:bg-indigo-50 dark:bg-neutral-900 dark:border-indigo-900/60 dark:text-indigo-400 dark:hover:bg-neutral-800 shadow-none"
+                className="text-xs rounded-lg bg-white border-indigo-200 text-indigo-700 hover:bg-indigo-50 dark:bg-neutral-900 dark:border-indigo-900/60 dark:text-indigo-400 dark:hover:bg-neutral-800 shadow-none"
               >
                 <Sparkles className="h-3 w-3 mr-1 text-indigo-600 dark:text-indigo-400" />
                 Parsuj przez AI
@@ -534,7 +543,7 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
                 variant="outline"
                 onClick={() => handleReparse("traditional")}
                 isLoading={isReparsing}
-                className="text-xs rounded-xl bg-white border-slate-200 text-slate-700 hover:bg-slate-50 dark:bg-neutral-900 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800 shadow-none"
+                className="text-xs rounded-lg bg-white border-slate-200 text-slate-700 hover:bg-slate-50 dark:bg-neutral-900 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800 shadow-none"
               >
                 <Cpu className="h-3 w-3 mr-1 text-slate-600 dark:text-neutral-400" />
                 Auto-parsuj tradycyjne
@@ -543,97 +552,195 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
           </div>
         )}
 
-        {/* Workflow Action Bar */}
-        <div className="mt-3.5 rounded-2xl bg-slate-100/90 dark:bg-neutral-800/60 p-3 border border-slate-200/80 dark:border-transparent flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-none">
-          {/* Left: Status Badge, Applied Date & Manual Select */}
-          <div className="flex flex-wrap items-center gap-2.5">
-            {/* Current Status Badge */}
+        {/* Unified Workflow Action Bar */}
+        <div className="mt-3.5 rounded-xl bg-slate-100/90 border border-slate-200/80 px-3 py-2.5 dark:bg-neutral-800/50 dark:border-transparent flex flex-wrap items-center justify-between gap-2.5 shadow-none">
+          {/* Left: Unified Interactive Status Control & Application Details Chip */}
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
             {isQueued ? (
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full border-2 shadow-none bg-amber-50 text-amber-700 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-700">
+              <span className="inline-flex items-center gap-1.5 h-8 text-xs font-semibold px-3 rounded-lg border bg-amber-50 text-amber-700 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-700/70">
                 <Clock className="h-3.5 w-3.5 shrink-0" />
                 Oczekuje w kolejce
               </span>
             ) : isParsing ? (
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full border-2 shadow-none bg-indigo-50 text-indigo-700 border-indigo-400 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-600">
+              <span className="inline-flex items-center gap-1.5 h-8 text-xs font-semibold px-3 rounded-lg border bg-indigo-50 text-indigo-700 border-indigo-300 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-700/70">
                 <RefreshCw className="h-3.5 w-3.5 animate-spin shrink-0" />
                 Parsowanie AI...
               </span>
             ) : (
-              <span
-                className={cn(
-                  "inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full border-2 shadow-none",
-                  STATUS_COLORS[job.status]?.bg || "bg-slate-100 dark:bg-neutral-800",
-                  STATUS_COLORS[job.status]?.text || "text-slate-700 dark:text-neutral-200",
-                  STATUS_COLORS[job.status]?.border || "border-slate-300 dark:border-neutral-700"
-                )}
-              >
+              <div className="relative inline-flex items-center">
                 <span
                   className={cn(
-                    "h-1.5 w-1.5 rounded-full shrink-0",
-                    STATUS_COLORS[job.status]?.dot || "bg-slate-400"
+                    "pointer-events-none absolute left-2.5 h-2 w-2 rounded-full",
+                    statusStyle.dot
                   )}
                 />
-                {STATUS_LABELS[job.status] || job.status}
-              </span>
+                <select
+                  aria-label="Status oferty"
+                  value={job.status}
+                  onChange={(e) =>
+                    handleStatusChange(e.target.value as JobStatusType)
+                  }
+                  className={cn(
+                    "appearance-none h-8 pl-6 pr-7 rounded-lg text-xs font-semibold cursor-pointer outline-none focus:outline-none focus:ring-2 focus:ring-indigo-500/40 transition-colors",
+                    statusStyle.select
+                  )}
+                >
+                  {job.status === "archived" && isExpiredWithoutApp ? (
+                    <>
+                      <option
+                        value="archived"
+                        className="bg-white text-slate-900 dark:bg-neutral-900 dark:text-neutral-100"
+                      >
+                        Zarchiwizowane
+                      </option>
+                      <option
+                        value="applied"
+                        className="bg-white text-slate-900 dark:bg-neutral-900 dark:text-neutral-100"
+                      >
+                        Zaaplikowano
+                      </option>
+                      <option
+                        value="interview"
+                        className="bg-white text-slate-900 dark:bg-neutral-900 dark:text-neutral-100"
+                      >
+                        Rozmowy
+                      </option>
+                      <option
+                        value="offer"
+                        className="bg-white text-slate-900 dark:bg-neutral-900 dark:text-neutral-100"
+                      >
+                        Oferta pracy
+                      </option>
+                      <option
+                        value="rejected"
+                        className="bg-white text-slate-900 dark:bg-neutral-900 dark:text-neutral-100"
+                      >
+                        Odrzucone
+                      </option>
+                    </>
+                  ) : (
+                    <>
+                      {job.status === "failed_parsing" && (
+                        <option
+                          value="failed_parsing"
+                          disabled
+                          className="bg-white text-slate-900 dark:bg-neutral-900 dark:text-neutral-100"
+                        >
+                          Błąd parsowania
+                        </option>
+                      )}
+                      <option
+                        value="inbox"
+                        className="bg-white text-slate-900 dark:bg-neutral-900 dark:text-neutral-100"
+                      >
+                        Do przetworzenia
+                      </option>
+                      <option
+                        value="ready"
+                        className="bg-white text-slate-900 dark:bg-neutral-900 dark:text-neutral-100"
+                      >
+                        Gotowe do aplikacji
+                      </option>
+                      <option
+                        value="applied"
+                        className="bg-white text-slate-900 dark:bg-neutral-900 dark:text-neutral-100"
+                      >
+                        Zaaplikowano
+                      </option>
+                      <option
+                        value="interview"
+                        className="bg-white text-slate-900 dark:bg-neutral-900 dark:text-neutral-100"
+                      >
+                        Rozmowy
+                      </option>
+                      <option
+                        value="offer"
+                        className="bg-white text-slate-900 dark:bg-neutral-900 dark:text-neutral-100"
+                      >
+                        Oferta pracy
+                      </option>
+                      <option
+                        value="rejected"
+                        className="bg-white text-slate-900 dark:bg-neutral-900 dark:text-neutral-100"
+                      >
+                        Odrzucone
+                      </option>
+                      <option
+                        value="archived"
+                        className="bg-white text-slate-900 dark:bg-neutral-900 dark:text-neutral-100"
+                      >
+                        Zarchiwizowane
+                      </option>
+                    </>
+                  )}
+                </select>
+                <ChevronDown
+                  className={cn(
+                    "pointer-events-none absolute right-2 h-3.5 w-3.5",
+                    statusStyle.chevron
+                  )}
+                />
+              </div>
             )}
 
-            {/* Applied Date Pill (Clickable to edit application details) */}
-            {job.applied_at && (
+            {deadlineInfo &&
+              !job.applied_at &&
+              !["applied", "interview", "offer"].includes(job.status) && (
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border text-xs font-medium",
+                    job.status === "archived" || job.status === "rejected"
+                      ? "bg-white/80 text-slate-500 border-slate-200/80 dark:bg-neutral-900/70 dark:text-neutral-400 dark:border-neutral-700/60"
+                      : deadlineInfo.isExpired
+                      ? "bg-rose-50 text-rose-700 border-rose-200/90 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/60"
+                      : deadlineInfo.isUrgent
+                      ? "bg-amber-50 text-amber-700 border-amber-200/90 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60"
+                      : "bg-white text-slate-600 border-slate-200/90 dark:bg-neutral-900 dark:text-neutral-300 dark:border-neutral-700/80"
+                  )}
+                >
+                  <Clock className="h-3.5 w-3.5 shrink-0" />
+                  <span>{deadlineInfo.detailText}</span>
+                </span>
+              )}
+
+            {(job.applied_at || job.status === "applied") && (
               <button
                 type="button"
                 onClick={() => setIsStatusModalOpen(true)}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700 bg-amber-50 dark:text-amber-300 dark:bg-amber-950/50 px-2.5 py-1 rounded-full border border-amber-200/60 dark:border-amber-800/60 hover:bg-amber-100 dark:hover:bg-amber-900/40 transition-colors cursor-pointer outline-none focus:outline-none"
-                title="Kliknij, aby edytować szczegóły aplikacji"
+                className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium text-slate-700 bg-white border border-slate-200/90 hover:bg-slate-50 dark:text-neutral-200 dark:bg-neutral-900 dark:border-neutral-700/80 dark:hover:bg-neutral-800 transition-colors cursor-pointer outline-none focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                title="Kliknij, aby edytować datę wysłania, notatki lub dokumenty powiązane z aplikacją"
               >
-                <Send className="h-3 w-3 shrink-0" />
-                <span>Zaaplikowano: {new Date(job.applied_at).toLocaleDateString("pl-PL")}</span>
+                <Send className="h-3 w-3 text-sky-600 dark:text-sky-400 shrink-0" />
+                <span>
+                  {job.applied_at
+                    ? `Wysłano ${new Date(job.applied_at).toLocaleDateString("pl-PL")}`
+                    : "Szczegóły aplikacji"}
+                </span>
+                <Edit2 className="h-3 w-3 text-slate-400 dark:text-neutral-500 shrink-0" />
               </button>
             )}
 
-            {/* Manual Status Switcher */}
-            <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-neutral-400">
-              <span className="text-slate-300 dark:text-neutral-700 hidden sm:inline">•</span>
-              <label htmlFor="manual-status-select" className="text-xs text-slate-500 dark:text-neutral-400 whitespace-nowrap">
-                Zmień status ręcznie:
-              </label>
-              {job.status === "archived" && isExpiredWithoutApp ? (
-                <select
-                  id="manual-status-select"
-                  value={job.status}
-                  onChange={(e) =>
-                    handleStatusChange(e.target.value as JobStatusType)
-                  }
-                  className="text-xs rounded-xl border border-slate-200 bg-white px-2 py-1 text-slate-700 dark:border-transparent dark:bg-neutral-950 dark:focus:bg-neutral-950 dark:text-neutral-200 cursor-pointer outline-none focus:outline-none focus:border-indigo-500 dark:focus:border-indigo-500/50 focus:ring-1 focus:ring-indigo-500/30 transition-colors shadow-none"
-                >
-                  <option value="archived">Zarchiwizowane</option>
-                  <option value="applied">Zaaplikowano</option>
-                  <option value="interview">Rozmowy</option>
-                  <option value="offer">Oferta</option>
-                  <option value="rejected">Odrzucone</option>
-                </select>
-              ) : (
-                <select
-                  id="manual-status-select"
-                  value={job.status}
-                  onChange={(e) =>
-                    handleStatusChange(e.target.value as JobStatusType)
-                  }
-                  className="text-xs rounded-xl border border-slate-200 bg-white px-2 py-1 text-slate-700 dark:border-transparent dark:bg-neutral-950 dark:focus:bg-neutral-950 dark:text-neutral-200 cursor-pointer outline-none focus:outline-none focus:border-indigo-500 dark:focus:border-indigo-500/50 focus:ring-1 focus:ring-indigo-500/30 transition-colors shadow-none"
-                >
-                  <option value="inbox">Do przetworzenia</option>
-                  <option value="ready">Gotowe do aplikacji</option>
-                  <option value="applied">Zaaplikowano</option>
-                  <option value="interview">Rozmowy</option>
-                  <option value="offer">Oferta</option>
-                  <option value="rejected">Odrzucone</option>
-                  <option value="archived">Zarchiwizowane</option>
-                </select>
-              )}
-            </div>
+            {job.source_url ? (
+              <a
+                href={normalizeJobOfferUrl(job.source_url)}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium text-indigo-600 bg-indigo-50/80 hover:bg-indigo-100 border border-indigo-200/60 dark:text-indigo-300 dark:bg-indigo-950/40 dark:hover:bg-indigo-950/70 dark:border-indigo-800/50 transition-colors"
+                title="Otwórz oryginalną ofertę pracy w nowej karcie"
+              >
+                <span>{PORTAL_LABELS[job.source_portal] || job.source_portal}</span>
+                <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+              </a>
+            ) : (
+              <span className="inline-flex items-center h-8 px-2.5 rounded-lg text-xs font-medium text-slate-600 bg-white border border-slate-200/80 dark:text-neutral-300 dark:bg-neutral-900 dark:border-neutral-700/80">
+                {PORTAL_LABELS[job.source_portal] || job.source_portal}
+              </span>
+            )}
           </div>
 
-          {/* Right: Stage Transition & Auxiliary Actions */}
-          <div className="flex flex-wrap items-center sm:justify-end gap-2 shrink-0">
+          {/* Right: Stage Transition & Terminal Icon Actions */}
+          <div className="flex flex-wrap items-center gap-2">
+
             {job.status === "archived" && (
               <>
                 {isExpiredWithoutApp ? (
@@ -642,18 +749,18 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
                       size="sm"
                       variant="primary"
                       onClick={() => setIsStatusModalOpen(true)}
-                      className="text-xs font-bold rounded-xl shadow-none"
+                      className="text-xs font-semibold rounded-lg shadow-none"
                     >
-                      <Send className="h-3.5 w-3.5 mr-1.5" />
-                      Aplikowałem na tę ofertę
+                      <Send className="h-3.5 w-3.5 mr-1" />
+                      Aplikowałem
                     </Button>
                     <Button
                       size="sm"
                       variant="primary"
                       onClick={() => handleStatusChange("interview")}
-                      className="text-xs font-semibold rounded-xl bg-purple-600 hover:bg-purple-500 text-white shadow-none"
+                      className="text-xs font-semibold rounded-lg bg-purple-600 hover:bg-purple-500 text-white dark:bg-purple-600 dark:hover:bg-purple-500 shadow-none"
                     >
-                      <Users className="h-3.5 w-3.5 mr-1.5" />
+                      <Users className="h-3.5 w-3.5 mr-1" />
                       Zaproszenie na rozmowę
                     </Button>
                   </>
@@ -662,9 +769,9 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
                     size="sm"
                     variant="success"
                     onClick={() => handleStatusChange("ready")}
-                    className="text-xs rounded-xl font-bold shadow-none"
+                    className="text-xs rounded-lg font-semibold shadow-none"
                   >
-                    <ArchiveRestore className="h-3.5 w-3.5 mr-1.5" />
+                    <ArchiveRestore className="h-3.5 w-3.5 mr-1" />
                     Przywróć do gotowych
                   </Button>
                 )}
@@ -672,39 +779,40 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
             )}
 
             {(job.status === "inbox" || job.status === "failed_parsing") &&
-            !isQueued &&
-            !isParsing && (
-              <>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => handleStatusChange("ready")}
-                  className="text-xs rounded-xl border-slate-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-slate-700 dark:text-neutral-200 hover:bg-slate-50 dark:hover:bg-neutral-800 shadow-none"
-                >
-                  <CheckCircle className="h-3.5 w-3.5 mr-1 text-indigo-600 dark:text-indigo-400" />
-                  Do aplikacji
-                </Button>
-                <Button
-                  size="sm"
-                  variant="primary"
-                  onClick={() => setIsStatusModalOpen(true)}
-                  className="text-xs font-bold rounded-xl shadow-none"
-                >
-                  <Send className="h-3.5 w-3.5 mr-1.5" />
-                  Zaaplikowano
-                </Button>
-              </>
-            )}
+              !isQueued &&
+              !isParsing && (
+                <>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => handleStatusChange("ready")}
+                    className="text-xs rounded-lg border border-slate-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-slate-700 dark:text-neutral-200 hover:bg-slate-50 hover:text-slate-900 dark:hover:bg-neutral-800 dark:hover:text-white shadow-none"
+                  >
+                    <CheckCircle className="h-3.5 w-3.5 mr-1 text-indigo-600 dark:text-indigo-400" />
+                    Do aplikacji
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    onClick={() => setIsStatusModalOpen(true)}
+                    className="text-xs font-semibold rounded-lg shadow-none"
+                  >
+                    <Send className="h-3.5 w-3.5 mr-1" />
+                    Zaaplikowano
+                  </Button>
+                </>
+              )}
 
             {job.status === "ready" && (
               <Button
                 size="sm"
                 variant="primary"
                 onClick={() => setIsStatusModalOpen(true)}
-                className="text-xs font-bold rounded-xl shadow-none"
+                className="text-xs font-semibold rounded-lg shadow-none"
+                title="Zarejestruj wysłanie aplikacji"
               >
-                <Send className="h-3.5 w-3.5 mr-1.5" />
-                Aplikowałem na tę ofertę
+                <Send className="h-3.5 w-3.5 mr-1" />
+                Aplikowałem
               </Button>
             )}
 
@@ -713,29 +821,19 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
                 <Button
                   size="sm"
                   variant="outline"
-                  onClick={() => setIsStatusModalOpen(true)}
-                  className="text-xs rounded-xl border-slate-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-slate-700 hover:bg-slate-50 dark:text-neutral-300 dark:hover:bg-neutral-800 shadow-none"
-                  title="Edytuj datę wysłania, notatki lub dokumenty powiązane z aplikacją"
-                >
-                  <Edit2 className="h-3.5 w-3.5 mr-1 text-slate-500 dark:text-neutral-400" />
-                  Szczegóły aplikacji
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
                   onClick={() => setIsFollowUpModalOpen(true)}
-                  className="text-xs rounded-xl border-indigo-200 dark:border-indigo-900/60 bg-white dark:bg-neutral-900 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-neutral-800 shadow-none"
+                  className="text-xs rounded-lg border border-indigo-200 dark:border-indigo-900/60 bg-white dark:bg-neutral-900 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 hover:text-indigo-800 dark:hover:bg-neutral-800 dark:hover:text-indigo-200 shadow-none"
                 >
-                  <MessageSquare className="h-3.5 w-3.5 mr-1.5 text-indigo-600 dark:text-indigo-400" />
-                  Generuj follow-up
+                  <MessageSquare className="h-3.5 w-3.5 mr-1 text-indigo-600 dark:text-indigo-400" />
+                  Follow-up
                 </Button>
                 <Button
                   size="sm"
                   variant="primary"
                   onClick={() => handleStatusChange("interview")}
-                  className="text-xs font-semibold rounded-xl bg-purple-600 hover:bg-purple-500 text-white shadow-none"
+                  className="text-xs font-semibold rounded-lg bg-purple-600 hover:bg-purple-500 text-white dark:bg-purple-600 dark:hover:bg-purple-500 shadow-none"
                 >
-                  <Users className="h-3.5 w-3.5 mr-1.5" />
+                  <Users className="h-3.5 w-3.5 mr-1" />
                   Zaproszenie na rozmowę
                 </Button>
               </>
@@ -746,9 +844,9 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
                 size="sm"
                 variant="success"
                 onClick={() => handleStatusChange("offer")}
-                className="text-xs rounded-xl font-bold shadow-none"
+                className="text-xs rounded-lg font-semibold shadow-none"
               >
-                <Award className="h-3.5 w-3.5 mr-1.5" />
+                <Award className="h-3.5 w-3.5 mr-1" />
                 Otrzymano ofertę
               </Button>
             )}
@@ -758,137 +856,153 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
                 size="sm"
                 variant="success"
                 onClick={() => handleStatusChange("ready")}
-                className="text-xs rounded-xl font-bold shadow-none"
+                className="text-xs rounded-lg font-semibold shadow-none"
               >
-                <ArchiveRestore className="h-3.5 w-3.5 mr-1.5" />
+                <ArchiveRestore className="h-3.5 w-3.5 mr-1" />
                 Przywróć do gotowych
               </Button>
             )}
 
             {job.status !== "rejected" && job.status !== "archived" && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => handleStatusChange("rejected")}
-                className="text-xs rounded-xl text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-900/60 bg-white dark:bg-neutral-900 hover:bg-rose-50 dark:hover:bg-neutral-800 shadow-none"
-                title="Odrzuć ofertę i przenieś do archiwum"
-              >
-                <XCircle className="h-3.5 w-3.5 mr-1 text-rose-500 dark:text-rose-400" />
-                Odrzuć ofertę
-              </Button>
-            )}
-
-            {job.status !== "archived" && job.status !== "rejected" && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => handleStatusChange("archived")}
-                className="text-xs rounded-xl text-stone-600 dark:text-neutral-400 border-slate-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 hover:bg-slate-100 dark:hover:bg-neutral-800 shadow-none"
-                title="Przenieś ofertę do archiwum"
-              >
-                <Archive className="h-3.5 w-3.5 mr-1 text-stone-500 dark:text-neutral-400" />
-                Zarchiwizuj ofertę
-              </Button>
+              <>
+                <span
+                  className="h-5 w-px bg-slate-200 dark:bg-neutral-700/70 mx-0.5 hidden sm:block"
+                  aria-hidden="true"
+                />
+                <button
+                  type="button"
+                  onClick={() => handleStatusChange("rejected")}
+                  className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-rose-600 hover:border-rose-200 hover:bg-rose-50 dark:border-neutral-700/80 dark:bg-neutral-900 dark:text-neutral-400 dark:hover:text-rose-400 dark:hover:border-rose-800/60 dark:hover:bg-rose-950/40 transition-colors cursor-pointer outline-none focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                  aria-label="Odrzuć ofertę"
+                  title="Odrzuć ofertę"
+                >
+                  <XCircle className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleStatusChange("archived")}
+                  className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-stone-700 hover:border-stone-300 hover:bg-stone-100 dark:border-neutral-700/80 dark:bg-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-200 dark:hover:border-neutral-600 dark:hover:bg-neutral-800 transition-colors cursor-pointer outline-none focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                  aria-label="Zarchiwizuj ofertę"
+                  title="Zarchiwizuj ofertę"
+                >
+                  <Archive className="h-4 w-4" />
+                </button>
+              </>
             )}
           </div>
         </div>
       </div>
 
       {/* Navigation Tabs */}
-      <div className="border-b border-slate-200/80 bg-white/95 px-6 py-2.5 shrink-0 dark:border-neutral-800 dark:bg-neutral-900/95">
-        <nav className="flex space-x-2 text-xs font-semibold overflow-x-auto">
+      <div className="border-b border-slate-200/80 bg-white px-6 shrink-0 dark:border-neutral-800/80 dark:bg-neutral-900">
+        <nav className="flex items-center gap-1 text-xs font-semibold overflow-x-auto -mb-px">
           <button
             type="button"
             onClick={() => setActiveTab("structured")}
-            className={`rounded-xl px-3.5 py-1.5 transition-colors ${
+            className={cn(
+              "inline-flex items-center gap-1.5 px-3 py-2.5 border-b-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer outline-none focus:outline-none",
               activeTab === "structured"
-                ? "bg-indigo-600 text-white shadow-none"
-                : "text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-neutral-800"
-            }`}
+                ? "border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400"
+                : "border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300 dark:text-neutral-400 dark:hover:text-neutral-200 dark:hover:border-neutral-700"
+            )}
           >
             Wymagania i AI
           </button>
           <button
             type="button"
             onClick={() => setActiveTab("timeline")}
-            className={`rounded-xl px-3.5 py-1.5 transition-colors flex items-center gap-1.5 ${
+            className={cn(
+              "inline-flex items-center gap-1.5 px-3 py-2.5 border-b-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer outline-none focus:outline-none",
               activeTab === "timeline"
-                ? "bg-indigo-600 text-white shadow-none"
-                : "text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-neutral-800"
-            }`}
+                ? "border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400"
+                : "border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300 dark:text-neutral-400 dark:hover:text-neutral-200 dark:hover:border-neutral-700"
+            )}
           >
-            <Calendar className="h-4 w-4" />
+            <Calendar className="h-3.5 w-3.5" />
             Oś czasu rekrutacji
           </button>
           <button
             type="button"
             onClick={() => setActiveTab("attachments")}
-            className={`rounded-xl px-3.5 py-1.5 transition-colors flex items-center gap-1.5 ${
+            className={cn(
+              "inline-flex items-center gap-1.5 px-3 py-2.5 border-b-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer outline-none focus:outline-none",
               activeTab === "attachments"
-                ? "bg-indigo-600 text-white shadow-none"
-                : "text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-neutral-800"
-            }`}
+                ? "border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400"
+                : "border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300 dark:text-neutral-400 dark:hover:text-neutral-200 dark:hover:border-neutral-700"
+            )}
           >
-            <Paperclip className="h-4 w-4" />
+            <Paperclip className="h-3.5 w-3.5" />
             Załączniki
           </button>
           <button
             type="button"
             onClick={() => setActiveTab("versions")}
-            className={`rounded-xl px-3.5 py-1.5 transition-colors flex items-center gap-1.5 ${
+            className={cn(
+              "inline-flex items-center gap-1.5 px-3 py-2.5 border-b-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer outline-none focus:outline-none",
               activeTab === "versions"
-                ? "bg-indigo-600 text-white shadow-none"
-                : "text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-neutral-800"
-            }`}
+                ? "border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400"
+                : "border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300 dark:text-neutral-400 dark:hover:text-neutral-200 dark:hover:border-neutral-700"
+            )}
           >
-            <Layers className="h-4 w-4" />
+            <Layers className="h-3.5 w-3.5" />
             Wersje CV ({cvVersions.length})
           </button>
           <button
             type="button"
             onClick={() => setActiveTab("notes")}
-            className={`rounded-xl px-3.5 py-1.5 transition-colors flex items-center gap-1.5 ${
+            className={cn(
+              "inline-flex items-center gap-1.5 px-3 py-2.5 border-b-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer outline-none focus:outline-none",
               activeTab === "notes"
-                ? "bg-indigo-600 text-white shadow-none"
-                : "text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-neutral-800"
-            }`}
+                ? "border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400"
+                : "border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300 dark:text-neutral-400 dark:hover:text-neutral-200 dark:hover:border-neutral-700"
+            )}
           >
-            <Edit3 className="h-4 w-4" />
+            <Edit3 className="h-3.5 w-3.5" />
             Moje notatki
           </button>
           <button
             type="button"
             onClick={() => setActiveTab("raw")}
-            className={`rounded-xl px-3.5 py-1.5 transition-colors flex items-center gap-1.5 ${
+            className={cn(
+              "inline-flex items-center gap-1.5 px-3 py-2.5 border-b-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer outline-none focus:outline-none",
               activeTab === "raw"
-                ? "bg-indigo-600 text-white shadow-none"
-                : "text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-neutral-800"
-            }`}
+                ? "border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400"
+                : "border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300 dark:text-neutral-400 dark:hover:text-neutral-200 dark:hover:border-neutral-700"
+            )}
           >
-            <FileText className="h-4 w-4" />
+            <FileText className="h-3.5 w-3.5" />
             Treść ogłoszenia
           </button>
         </nav>
       </div>
 
       {/* Tab Contents */}
-      <div className="p-6 overflow-y-auto flex-1 dark:bg-neutral-900">
+      <div
+        className={cn(
+          "p-6 flex-1 min-h-0 dark:bg-neutral-900",
+          activeTab === "raw"
+            ? "flex flex-col overflow-hidden"
+            : "overflow-y-auto"
+        )}
+      >
         {activeTab === "structured" && (
-          <div className="space-y-6">
+          <div className="space-y-4">
             {structured ? (
               <>
+                {/* Panel 1: Role Summary */}
                 {structured.role_summary && (
-                  <div className="border-l-2 border-indigo-500 pl-4 py-1 my-2">
-                    <p className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 mb-1">
-                      Podsumowanie roli
-                    </p>
-                    <p className="text-sm text-slate-700 dark:text-neutral-300 leading-relaxed font-normal">
+                  <div className="rounded-xl border border-indigo-200/70 bg-indigo-50/50 dark:border-transparent dark:bg-indigo-950/25 p-4">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                      <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                      <span>Podsumowanie roli</span>
+                    </div>
+                    <p className="mt-1.5 text-sm text-slate-700 dark:text-neutral-200 leading-relaxed font-normal">
                       {structured.role_summary}
                     </p>
                   </div>
                 )}
 
-                {/* Tech Stack */}
+                {/* Panel 2: Tech Stack */}
                 {(() => {
                   const rawPayload =
                     "raw_payload" in job ? job.raw_payload : undefined;
@@ -897,15 +1011,20 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
                     : rawPayload?.tech_stack_raw || [];
                   if (!techStackList.length) return null;
                   return (
-                    <div>
-                      <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-neutral-400 mb-2.5">
-                        Stos technologiczny
-                      </h4>
+                    <div className="rounded-xl border border-slate-200/80 bg-slate-50 dark:border-transparent dark:bg-neutral-950 p-4">
+                      <div className="flex items-center gap-2 mb-3">
+                        <span className="h-6 w-6 rounded-lg bg-slate-200/70 text-slate-600 dark:bg-neutral-800 dark:text-neutral-300 flex items-center justify-center shrink-0">
+                          <Cpu className="h-3.5 w-3.5" />
+                        </span>
+                        <h4 className="text-sm font-semibold text-slate-900 dark:text-white">
+                          Stos technologiczny
+                        </h4>
+                      </div>
                       <div className="flex flex-wrap gap-1.5">
                         {techStackList.map((tech, idx) => (
                           <span
                             key={idx}
-                            className="rounded-full bg-slate-100 px-3 py-1 text-xs font-mono font-medium text-slate-700 border border-slate-200/60 dark:bg-neutral-800 dark:text-neutral-300 dark:border-neutral-700/60"
+                            className="rounded-lg px-2.5 py-1 text-xs font-medium bg-white text-slate-700 border border-slate-200/80 dark:bg-neutral-800/90 dark:border-transparent dark:text-neutral-200"
                           >
                             {tech}
                           </span>
@@ -915,63 +1034,91 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
                   );
                 })()}
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {/* Panel 3: Requirements & Benefits */}
+                <div className="rounded-xl border border-slate-200/80 bg-slate-50 dark:border-transparent dark:bg-neutral-950 p-5 sm:p-6 space-y-6">
                   {/* Must Have */}
                   <div>
-                    <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-neutral-400 mb-3 flex items-center gap-1.5">
-                      <CheckCircle className="h-4 w-4 text-emerald-500" />
-                      Wymagania konieczne (Must-have)
-                    </h4>
+                    <div className="flex items-center gap-2 mb-3">
+                      <span className="h-6 w-6 rounded-lg bg-emerald-500/10 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                        <CheckCircle className="h-3.5 w-3.5" />
+                      </span>
+                      <h4 className="text-sm font-semibold text-slate-900 dark:text-white">
+                        Wymagania konieczne
+                      </h4>
+                    </div>
                     {structured.must_have && structured.must_have.length > 0 ? (
-                      <ul className="space-y-2 text-xs text-slate-700 dark:text-neutral-300">
+                      <ul className="space-y-2.5 pl-1 text-sm text-slate-700 dark:text-neutral-200">
                         {structured.must_have.map((item, idx) => (
                           <li key={idx} className="flex items-start gap-2.5">
-                            <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
+                            <span
+                              className="mt-2 h-2 w-2 rounded-full bg-emerald-500 dark:bg-emerald-400 shrink-0"
+                              aria-hidden="true"
+                            />
                             <span className="leading-relaxed">{item}</span>
                           </li>
                         ))}
                       </ul>
                     ) : (
-                      <p className="text-xs text-slate-400 dark:text-neutral-500 italic">Brak wyspecyfikowanych wymagań must-have.</p>
+                      <p className="text-xs text-slate-400 dark:text-neutral-500 italic">
+                        Brak wyspecyfikowanych wymagań must-have.
+                      </p>
                     )}
                   </div>
 
                   {/* Nice to Have */}
-                  <div>
-                    <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-neutral-400 mb-3">
-                      Mile widziane (Nice-to-have)
-                    </h4>
+                  <div className="pt-5 border-t border-slate-200/70 dark:border-neutral-800/80">
+                    <div className="flex items-center gap-2 mb-3">
+                      <span className="h-6 w-6 rounded-lg bg-indigo-500/10 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                        <Plus className="h-3.5 w-3.5" />
+                      </span>
+                      <h4 className="text-sm font-semibold text-slate-900 dark:text-white">
+                        Mile widziane
+                      </h4>
+                    </div>
                     {structured.nice_to_have && structured.nice_to_have.length > 0 ? (
-                      <ul className="space-y-2 text-xs text-slate-700 dark:text-neutral-300">
+                      <ul className="space-y-2.5 pl-1 text-sm text-slate-700 dark:text-neutral-200">
                         {structured.nice_to_have.map((item, idx) => (
                           <li key={idx} className="flex items-start gap-2.5">
-                            <span className="h-1.5 w-1.5 rounded-full bg-indigo-500 shrink-0 mt-1.5" />
+                            <span
+                              className="mt-2 h-2 w-2 rounded-full bg-indigo-500 dark:bg-indigo-400 shrink-0"
+                              aria-hidden="true"
+                            />
                             <span className="leading-relaxed">{item}</span>
                           </li>
                         ))}
                       </ul>
                     ) : (
-                      <p className="text-xs text-slate-400 dark:text-neutral-500 italic">Brak wymagań nice-to-have.</p>
+                      <p className="text-xs text-slate-400 dark:text-neutral-500 italic">
+                        Brak wymagań nice-to-have.
+                      </p>
                     )}
                   </div>
-                </div>
 
-                {/* Benefits */}
-                {structured.benefits && structured.benefits.length > 0 && (
-                  <div>
-                    <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-neutral-400 mb-3">
-                      Benefity i warunki
-                    </h4>
-                    <ul className="space-y-2 text-xs text-slate-700 dark:text-neutral-300">
-                      {structured.benefits.map((b, idx) => (
-                        <li key={idx} className="flex items-start gap-2.5">
-                          <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                          <span className="leading-relaxed">{b}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
+                  {/* Benefits */}
+                  {structured.benefits && structured.benefits.length > 0 && (
+                    <div className="pt-5 border-t border-slate-200/70 dark:border-neutral-800/80">
+                      <div className="flex items-center gap-2 mb-3">
+                        <span className="h-6 w-6 rounded-lg bg-amber-500/10 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400 flex items-center justify-center shrink-0">
+                          <Gift className="h-3.5 w-3.5" />
+                        </span>
+                        <h4 className="text-sm font-semibold text-slate-900 dark:text-white">
+                          Benefity i warunki
+                        </h4>
+                      </div>
+                      <ul className="space-y-2.5 pl-1 text-sm text-slate-700 dark:text-neutral-200">
+                        {structured.benefits.map((b, idx) => (
+                          <li key={idx} className="flex items-start gap-2.5">
+                            <span
+                              className="mt-2 h-2 w-2 rounded-full bg-amber-500 dark:bg-amber-400 shrink-0"
+                              aria-hidden="true"
+                            />
+                            <span className="leading-relaxed">{b}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
               </>
             ) : (
               <div className="py-8 text-center">
@@ -1140,11 +1287,9 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
       </div>
 
       {/* Footer */}
-      <div className="border-t border-slate-200/80 bg-slate-50/80 px-6 py-4 flex items-center justify-between shrink-0 dark:border-neutral-800 dark:bg-neutral-900/90">
+      <div className="border-t border-slate-200/80 bg-slate-50/80 px-6 py-4 flex items-center justify-between gap-3 shrink-0 dark:border-neutral-800/80 dark:bg-neutral-900">
         <div className="flex items-center gap-2">
-          {(job.status === "inbox" || job.status === "failed_parsing") &&
-            !isQueued &&
-            !isParsing && (
+          {job.status === "inbox" && !isQueued && !isParsing && (
             <>
               <Button
                 size="sm"
@@ -1167,18 +1312,6 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
                 Auto-parsuj tradycyjne
               </Button>
             </>
-          )}
-
-          {job.status === "applied" && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setIsFollowUpModalOpen(true)}
-              className="text-xs rounded-xl bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-50 dark:bg-neutral-950 dark:border-indigo-900/60 dark:text-indigo-400 dark:hover:bg-neutral-850"
-            >
-              <MessageSquare className="h-3.5 w-3.5 mr-1.5 text-indigo-600 dark:text-indigo-400" />
-              Generuj follow-up
-            </Button>
           )}
         </div>
 
