@@ -177,6 +177,9 @@ Runtime application configuration (Single source of truth for runtime AI models 
   * Enforces **Structured Outputs** (JSON Schema derived from Pydantic models via Ollama `format` and LiteLLM `response_format`, with automatic fallback to `json`/`json_object`), optimized `num_ctx` / `max_tokens` for `job_parsing`, and a shared `httpx.AsyncClient` connection pool.
   * Resilience chain implementation: attempts local Ollama first -> on network/timeout/validation error, automatically falls back to cloud API (Gemini/OpenAI).
   * Supports full CV generation as well as block-level inline AI refinement (`POST /api/v1/cv/{id}/refine-block`).
+* **Candidate Knowledge Base Parser (`services/candidate_parser.py` & `api/v1/candidate.py`):**
+  * Hybrid deterministic + LLM extraction (`POST /api/v1/candidate/ai-fill` for raw text and `POST /api/v1/candidate/ai-fill-file` for `.txt` / `.md` uploads up to 1 MB, UTF-8 / UTF-8 BOM validated).
+  * Uses **Structured Outputs** (`CandidateFullLLMOutput` and per-section LLM schemas), Markdown heading segmentation (`#` / `##` / `###`), regex contact extraction, cross-section guardrails, and fail-safe retry protection (aborts `replace` before DB mutation on LLM failure).
 * **Typst Compiler (`services/typst_compiler.py`):**
   * Powered by the official Rust-backed `typst` Python package.
   * Template `backend/app/templates/cv_base.typ`: clean single-column, ATS-optimized layout iterating over arbitrary section blocks defined in `CVLayoutSchema`.
@@ -200,7 +203,7 @@ Runtime application configuration (Single source of truth for runtime AI models 
      * Draggable Resizer: interactive splitter bar allowing smooth horizontal resizing of the left and right panes on desktop (25% to 75% range).
      * Right pane: live, debounced (400ms) multi-page vector SVG preview (`string[]` rendered vertically page-by-page) with interactive zoom toolbar and non-passive `Ctrl + mouse wheel` zooming.
      * Mobile view: automatic tab switching (*Edycja* vs *Podgląd*) for ergonomic mobile editing.
-  6. **Candidate Knowledge Base:** Modular block management (education, certificates, projects, experience) supporting flexible date expressions (`YYYY`, `YYYY-MM`, `YYYY-MM-DD`, `present`).
+  6. **Candidate Knowledge Base:** Modular block management (education, certificates, projects, experience, languages, trainings, achievements, interests, custom blocks) with per-section saving, flexible date expressions (`YYYY`, `YYYY-MM`, `YYYY-MM-DD`, `present`), and an AI auto-fill modal supporting both pasted text and `.txt` / `.md` file uploads (Drag & Drop or file picker) initialized from `tasks_config.knowledge_base_parsing`.
   7. **Base CV Presets / Archetypes Manager:** Management workspace (`/api/v1/presets`) for creating, editing, live-previewing (via Typst SVG), and deleting role archetype presets.
   8. **Archived Offers (Archiwum):** Dedicated workspace presenting archived and rejected job offers (`status IN ('archived', 'rejected')`), featuring a status filter (*Wszystkie statusy w archiwum*, *Odrzucone*, *Zarchiwizowane*), distinctive rose badge for rejected postings, status restoration workflow, auto-archiving inspection, and batch restoration/deletion.
 
@@ -211,7 +214,7 @@ Runtime application configuration (Single source of truth for runtime AI models 
 1. **Saving Job Posting:** User clicks extension icon -> extension canonicalizes URL and checks if offer exists -> user clicks "Zapisz ofertę" -> `POST /api/v1/inbox` -> backend saves `inbox` record -> DB worker picks up record (`parsing`), normalizes offer via Ollama/API fallback -> job state transitions to `ready` (or `failed_parsing` on error).
 2. **Scheduling Recruitment Stage:** User opens job details -> clicks "Dodaj etap rekrutacji" -> sets title, date, meeting URL, and notes -> entry is persisted in `recruitment_events` and surfaced on the dashboard.
 3. **Generating & Refining CV:** User clicks "Generuj CV" -> selects baseline source (Candidate Knowledge Base or Archetype Preset) -> selects tailoring mode (`targeted_summary_keywords` or `full`) -> backend synthesizes tailored content via LLM and **immediately commits `cv_versions` (v1)** -> Split-View editor opens -> user edits fields or triggers inline AI block refinement -> multi-page SVG preview updates in real time -> PDF downloaded on demand.
-4. **Updating Profile & Presets:** User modifies blocks in "Moja baza wiedzy" or "Szablony bazowe (Presety)" -> changes persist directly to PostgreSQL with strict Pydantic schema validation.
+4. **Updating Profile & Presets:** User modifies blocks in "Moja baza wiedzy" (manually per section or via AI import from pasted text / `.txt` or `.md` file via `POST /api/v1/candidate/ai-fill` / `ai-fill-file`) or "Szablony bazowe (Presety)" -> changes persist directly to PostgreSQL with strict Pydantic schema validation.
 
 ---
 

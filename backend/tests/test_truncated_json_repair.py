@@ -10,9 +10,10 @@ from app.services.llm_client import _extract_json_data, repair_truncated_json
 
 
 def test_candidate_ai_fill_request_context_window_defaults():
-    """Verify default context_window and validation constraints in CandidateAIFillRequest."""
+    """Verify default context_window/enable_thinking and validation constraints."""
     req = CandidateAIFillRequest(text="Valid candidate text exceeding 5 characters")
-    assert req.context_window == 32768
+    assert req.context_window is None
+    assert req.enable_thinking is None
 
     custom_req = CandidateAIFillRequest(
         text="Valid candidate text exceeding 5 characters",

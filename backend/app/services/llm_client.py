@@ -402,7 +402,7 @@ class LLMClient:
         fallback_data: dict[str, Any] | list[dict[str, Any]] | None = None,
         provider: str | None = None,
         model: str | None = None,
-        enable_thinking: bool = False,
+        enable_thinking: bool | None = None,
         timeout: float | None = None,
         api_key: str | None = None,
         context_window: int | None = None,
@@ -487,16 +487,12 @@ class LLMClient:
                 ):
                     raise RuntimeError(local_error_detail)
             else:
-                is_reasoning_model = any(
-                    m in ollama_target_model.lower()
-                    for m in ("deepseek-r1", "r1", "qwq", "reasoning")
+                eff_local_enable_thinking = (
+                    bool(runtime_cfg.get("local_enable_thinking", False))
+                    if enable_thinking is None
+                    else bool(enable_thinking)
                 )
-                eff_local_enable_thinking = bool(
-                    enable_thinking or runtime_cfg.get("local_enable_thinking", False)
-                )
-                ollama_think = bool(
-                    eff_local_enable_thinking and (is_reasoning_model or eff_local_enable_thinking)
-                )
+                ollama_think = eff_local_enable_thinking
                 ollama_timeout = (
                     timeout if timeout is not None else (300.0 if ollama_think else 120.0)
                 )
@@ -607,8 +603,10 @@ class LLMClient:
             openai_key and not openai_key.startswith("your_") and len(openai_key.strip()) > 10
         )
 
-        eff_cloud_enable_thinking = bool(
-            enable_thinking or runtime_cfg.get("cloud_enable_thinking", False)
+        eff_cloud_enable_thinking = (
+            bool(runtime_cfg.get("cloud_enable_thinking", False))
+            if enable_thinking is None
+            else bool(enable_thinking)
         )
         cloud_timeout = (
             timeout if timeout is not None else (120.0 if eff_cloud_enable_thinking else 30.0)

@@ -1,7 +1,7 @@
 """Pydantic schemas for Candidate Knowledge Base and Profile."""
 
 from datetime import datetime
-from typing import Any, Literal
+from typing import Literal, cast
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -35,7 +35,10 @@ class ExperienceItem(BaseModel):
     position: str = Field(..., description="Job role or title")
     company: str = Field(..., description="Employer company name")
     location: str = Field(default="", description="Location or Remote")
-    start_date: str = Field(..., description="Flexible start date: YYYY, YYYY-MM, or YYYY-MM-DD")
+    start_date: str = Field(
+        default="",
+        description="Flexible start date: YYYY, YYYY-MM, or YYYY-MM-DD",
+    )
     end_date: str = Field(
         default="present",
         description="Flexible end date: YYYY, YYYY-MM, YYYY-MM-DD, or 'present'",
@@ -300,6 +303,20 @@ CandidateSectionBlock = (
 
 SectionGenerationMode = Literal["off", "raw", "ai"]
 
+DEFAULT_SECTION_CONFIGS: list[dict[str, str]] = [
+    {"id": "summary", "mode": "ai"},
+    {"id": "skills", "mode": "ai"},
+    {"id": "experience", "mode": "ai"},
+    {"id": "projects", "mode": "ai"},
+    {"id": "education", "mode": "raw"},
+    {"id": "certificates", "mode": "raw"},
+    {"id": "languages", "mode": "raw"},
+    {"id": "trainings", "mode": "raw"},
+    {"id": "achievements", "mode": "ai"},
+    {"id": "interests", "mode": "raw"},
+    {"id": "clause", "mode": "ai"},
+]
+
 
 class SectionDefaultConfig(BaseModel):
     """Configuration specifying default inclusion and generation mode for a CV section."""
@@ -314,6 +331,133 @@ class SectionDefaultConfig(BaseModel):
     )
 
     model_config = ConfigDict(extra="ignore")
+
+
+class SummarySectionLLMOutput(BaseModel):
+    """Structured LLM output for summary section extraction."""
+
+    content: str = Field(default="", description="Professional summary narrative")
+
+    model_config = ConfigDict(extra="ignore")
+
+
+class SkillsSectionLLMOutput(BaseModel):
+    """Structured LLM output for skills section extraction."""
+
+    items: list[SkillCategoryItem] = Field(
+        default_factory=list, description="Categorized candidate skills"
+    )
+
+    model_config = ConfigDict(extra="ignore")
+
+
+class ExperienceSectionLLMOutput(BaseModel):
+    """Structured LLM output for experience section extraction."""
+
+    items: list[ExperienceItem] = Field(
+        default_factory=list, description="Work experience and internship entries"
+    )
+
+    model_config = ConfigDict(extra="ignore")
+
+
+class ProjectsSectionLLMOutput(BaseModel):
+    """Structured LLM output for projects section extraction."""
+
+    items: list[ProjectItem] = Field(
+        default_factory=list, description="Technical and portfolio project entries"
+    )
+
+    model_config = ConfigDict(extra="ignore")
+
+
+class EducationSectionLLMOutput(BaseModel):
+    """Structured LLM output for education section extraction."""
+
+    items: list[EducationItem] = Field(
+        default_factory=list, description="Education and degree entries"
+    )
+
+    model_config = ConfigDict(extra="ignore")
+
+
+class CertificatesSectionLLMOutput(BaseModel):
+    """Structured LLM output for certificates section extraction."""
+
+    items: list[CertificateItem] = Field(
+        default_factory=list, description="Professional certification entries"
+    )
+
+    model_config = ConfigDict(extra="ignore")
+
+
+class LanguagesSectionLLMOutput(BaseModel):
+    """Structured LLM output for languages section extraction."""
+
+    items: list[LanguageItem] = Field(
+        default_factory=list, description="Language proficiency entries"
+    )
+
+    model_config = ConfigDict(extra="ignore")
+
+
+class TrainingsSectionLLMOutput(BaseModel):
+    """Structured LLM output for trainings section extraction."""
+
+    items: list[TrainingItem] = Field(
+        default_factory=list, description="Completed trainings and courses"
+    )
+
+    model_config = ConfigDict(extra="ignore")
+
+
+class AchievementsSectionLLMOutput(BaseModel):
+    """Structured LLM output for achievements section extraction."""
+
+    items: list[AchievementItem] = Field(
+        default_factory=list, description="Awards, hackathons, and honors"
+    )
+
+    model_config = ConfigDict(extra="ignore")
+
+
+class InterestsSectionLLMOutput(BaseModel):
+    """Structured LLM output for interests section extraction."""
+
+    items: list[str] = Field(default_factory=list, description="Interest tags")
+    content: str = Field(default="", description="Optional interests narrative")
+
+    model_config = ConfigDict(extra="ignore")
+
+
+class CandidateFullLLMOutput(BaseModel):
+    """Structured LLM output for full-document candidate knowledge base extraction."""
+
+    full_name: str | None = Field(default=None, description="Candidate full name or null")
+    contact_info: CandidateContactInfo = Field(
+        default_factory=CandidateContactInfo,
+        description="Extracted contact details",
+    )
+    sections: list[CandidateSectionBlock] = Field(
+        default_factory=list,
+        description="Extracted standard candidate knowledge base sections",
+    )
+
+    model_config = ConfigDict(extra="ignore")
+
+
+def _normalize_default_section_items(v: object) -> list[object]:
+    if not isinstance(v, list):
+        return []
+    parsed: list[object] = []
+    for item in v:
+        if isinstance(item, str):
+            parsed.append({"id": item, "mode": "ai"})
+        elif isinstance(item, dict):
+            parsed.append(item)
+        elif hasattr(item, "model_dump"):
+            parsed.append(item.model_dump())
+    return parsed
 
 
 class CandidateProfileBase(BaseModel):
@@ -332,35 +476,24 @@ class CandidateProfileBase(BaseModel):
     )
     default_sections: list[SectionDefaultConfig] = Field(
         default_factory=lambda: [
-            SectionDefaultConfig(id="summary", mode="ai"),
-            SectionDefaultConfig(id="skills", mode="ai"),
-            SectionDefaultConfig(id="experience", mode="ai"),
-            SectionDefaultConfig(id="projects", mode="ai"),
-            SectionDefaultConfig(id="education", mode="raw"),
-            SectionDefaultConfig(id="certificates", mode="raw"),
-            SectionDefaultConfig(id="languages", mode="raw"),
-            SectionDefaultConfig(id="trainings", mode="raw"),
-            SectionDefaultConfig(id="achievements", mode="ai"),
-            SectionDefaultConfig(id="interests", mode="raw"),
-            SectionDefaultConfig(id="clause", mode="ai"),
+            SectionDefaultConfig(id=cfg["id"], mode=cast(SectionGenerationMode, cfg["mode"]))
+            for cfg in DEFAULT_SECTION_CONFIGS
         ],
         description="List of section configurations specifying default generation mode",
     )
 
+    @field_validator("full_name")
+    @classmethod
+    def validate_full_name(cls, v: str) -> str:
+        cleaned = v.strip()
+        if not cleaned:
+            raise ValueError("Imię i nazwisko nie może być puste")
+        return cleaned
+
     @field_validator("default_sections", mode="before")
     @classmethod
-    def parse_default_sections(cls, v: Any) -> list[dict[str, Any]]:
-        if not isinstance(v, list):
-            return []
-        parsed: list[dict[str, Any]] = []
-        for item in v:
-            if isinstance(item, str):
-                parsed.append({"id": item, "mode": "ai"})
-            elif isinstance(item, dict):
-                parsed.append(item)
-            elif hasattr(item, "model_dump"):
-                parsed.append(item.model_dump())
-        return parsed
+    def parse_default_sections(cls, v: object) -> list[object]:
+        return _normalize_default_section_items(v)
 
 
 class CandidateProfileCreate(CandidateProfileBase):
@@ -377,22 +510,22 @@ class CandidateProfileUpdate(BaseModel):
     sections: list[CandidateSectionBlock] | None = None
     default_sections: list[SectionDefaultConfig] | None = None
 
-    @field_validator("default_sections", mode="before")
+    @field_validator("full_name")
     @classmethod
-    def parse_default_sections(cls, v: Any) -> list[dict[str, Any]] | None:
+    def validate_full_name(cls, v: str | None) -> str | None:
         if v is None:
             return None
-        if not isinstance(v, list):
-            return []
-        parsed: list[dict[str, Any]] = []
-        for item in v:
-            if isinstance(item, str):
-                parsed.append({"id": item, "mode": "ai"})
-            elif isinstance(item, dict):
-                parsed.append(item)
-            elif hasattr(item, "model_dump"):
-                parsed.append(item.model_dump())
-        return parsed
+        cleaned = v.strip()
+        if not cleaned:
+            raise ValueError("Imię i nazwisko nie może być puste")
+        return cleaned
+
+    @field_validator("default_sections", mode="before")
+    @classmethod
+    def parse_default_sections(cls, v: object) -> list[object] | None:
+        if v is None:
+            return None
+        return _normalize_default_section_items(v)
 
 
 class CandidateProfileRead(CandidateProfileBase):
@@ -407,19 +540,24 @@ class CandidateProfileRead(CandidateProfileBase):
 class CandidateAIFillRequest(BaseModel):
     """Request payload for auto-filling candidate knowledge base via AI."""
 
-    text: str = Field(..., min_length=5, description="Full text to extract candidate data from")
+    text: str = Field(
+        ...,
+        min_length=5,
+        max_length=200_000,
+        description="Full text to extract candidate data from",
+    )
     llm_provider: Literal["default", "local", "api", "ollama", "gemini", "openai"] = Field(
         default="default",
         description="Wybrany dostawca LLM: default, local, api, ollama, gemini, openai",
     )
     llm_model: str | None = Field(default=None, description="Opcjonalny model LLM")
     api_key: str | None = Field(default=None, description="Opcjonalny klucz API")
-    enable_thinking: bool = Field(
-        default=True,
+    enable_thinking: bool | None = Field(
+        default=None,
         description="Włącz tryb namysłu (reasoning / thinking)",
     )
-    context_window: int = Field(
-        default=32768,
+    context_window: int | None = Field(
+        default=None,
         ge=2048,
         le=262144,
         description="Rozmiar okna kontekstowego (num_ctx dla Ollama / limit kontekstu)",

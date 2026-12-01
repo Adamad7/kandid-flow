@@ -321,10 +321,12 @@ export interface CandidateAIFillRequest {
   llm_provider?: LLMProviderType;
   llm_model?: string | null;
   api_key?: string | null;
-  enable_thinking?: boolean;
-  context_window?: number;
+  enable_thinking?: boolean | null;
+  context_window?: number | null;
   mode?: "merge" | "replace";
 }
+
+export type CandidateAIFillFileOptions = Omit<CandidateAIFillRequest, "text">;
 
 // ============================================================================
 // Job Offer Schemas

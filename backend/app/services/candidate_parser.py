@@ -7,33 +7,46 @@ import re
 import uuid
 from typing import Any
 
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
 from app.models.candidate import CandidateProfile
 from app.schemas.candidate import (
+    DEFAULT_SECTION_CONFIGS,
     AchievementItem,
     AchievementsSectionBlock,
+    AchievementsSectionLLMOutput,
     CandidateAIFillRequest,
     CandidateContactInfo,
+    CandidateFullLLMOutput,
     CertificateItem,
     CertificatesSectionBlock,
+    CertificatesSectionLLMOutput,
     ClauseSectionBlock,
     EducationItem,
     EducationSectionBlock,
+    EducationSectionLLMOutput,
     ExperienceItem,
     ExperienceSectionBlock,
+    ExperienceSectionLLMOutput,
     InterestsSectionBlock,
+    InterestsSectionLLMOutput,
     LanguageItem,
     LanguagesSectionBlock,
+    LanguagesSectionLLMOutput,
     ProjectItem,
     ProjectsSectionBlock,
+    ProjectsSectionLLMOutput,
     SkillCategoryItem,
     SkillsSectionBlock,
+    SkillsSectionLLMOutput,
     SummarySectionBlock,
+    SummarySectionLLMOutput,
     TrainingItem,
     TrainingsSectionBlock,
+    TrainingsSectionLLMOutput,
 )
 from app.services.llm_client import llm_client
 
@@ -49,19 +62,7 @@ DEFAULT_CANDIDATE_DATA: dict[str, Any] = {
         "linkedin": "linkedin.com/in/jankowalski",
         "portfolio": "https://jankowalski.dev",
     },
-    "default_sections": [
-        "summary",
-        "skills",
-        "experience",
-        "projects",
-        "education",
-        "certificates",
-        "languages",
-        "trainings",
-        "achievements",
-        "interests",
-        "clause",
-    ],
+    "default_sections": copy.deepcopy(DEFAULT_SECTION_CONFIGS),
     "sections": [
         {
             "id": "summary",
@@ -596,7 +597,7 @@ def _extract_raw_sections(parsed_data: dict[str, Any]) -> list[dict[str, Any]]:
 def _sanitize_parsed_sections(raw_sections: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Sanitize and validate raw sections from LLM output into compliant schema dicts.
 
-    Guarantees all 7 standard sections are present in the returned list.
+    Guarantees all 11 standard sections are present in the returned list.
     """
     sanitized: list[dict[str, Any]] = []
     seen_ids: set[str] = set()
@@ -631,11 +632,18 @@ def _sanitize_parsed_sections(raw_sections: list[dict[str, Any]]) -> list[dict[s
                         ).strip()
                         raw_skills = it.get("skills") or it.get("items") or []
                         if isinstance(raw_skills, str):
-                            skills_list = [s.strip() for s in raw_skills.split(",") if s.strip()]
+                            raw_list = [s.strip() for s in raw_skills.split(",") if s.strip()]
                         elif isinstance(raw_skills, list):
-                            skills_list = [str(s).strip() for s in raw_skills if str(s).strip()]
+                            raw_list = [str(s).strip() for s in raw_skills if str(s).strip()]
                         else:
-                            skills_list = []
+                            raw_list = []
+                        skills_list: list[str] = []
+                        seen_skills_lower: set[str] = set()
+                        for skill in raw_list:
+                            skill_low = skill.lower()
+                            if skill_low not in seen_skills_lower:
+                                skills_list.append(skill)
+                                seen_skills_lower.add(skill_low)
                         if skills_list:
                             items.append(SkillCategoryItem(category=cat_name, skills=skills_list))
                     elif isinstance(it, str) and it.strip():
@@ -658,16 +666,15 @@ def _sanitize_parsed_sections(raw_sections: list[dict[str, Any]]) -> list[dict[s
                 for it in raw_items:
                     if isinstance(it, dict):
                         pos = str(
-                            it.get("position") or it.get("role") or it.get("title") or "Specjalista"
+                            it.get("position") or it.get("role") or it.get("title") or ""
                         ).strip()
                         comp = str(
-                            it.get("company")
-                            or it.get("employer")
-                            or it.get("organization")
-                            or "Firma"
+                            it.get("company") or it.get("employer") or it.get("organization") or ""
                         ).strip()
+                        if not pos and not comp:
+                            continue
                         s_date = str(
-                            it.get("start_date") or it.get("startDate") or it.get("from") or "2020"
+                            it.get("start_date") or it.get("startDate") or it.get("from") or ""
                         ).strip()
                         e_date = str(
                             it.get("end_date") or it.get("endDate") or it.get("to") or "present"
@@ -710,7 +717,9 @@ def _sanitize_parsed_sections(raw_sections: list[dict[str, Any]]) -> list[dict[s
             if isinstance(raw_items, list):
                 for it in raw_items:
                     if isinstance(it, dict):
-                        name = str(it.get("name") or it.get("title") or "Projekt").strip()
+                        name = str(it.get("name") or it.get("title") or "").strip()
+                        if not name:
+                            continue
                         role = str(it.get("role") or "").strip()
                         url = str(it.get("url") or it.get("link") or "").strip()
                         s_date = str(
@@ -754,14 +763,11 @@ def _sanitize_parsed_sections(raw_sections: list[dict[str, Any]]) -> list[dict[s
                 for it in raw_items:
                     if isinstance(it, dict):
                         inst = str(
-                            it.get("institution")
-                            or it.get("school")
-                            or it.get("university")
-                            or "Uczelnia"
+                            it.get("institution") or it.get("school") or it.get("university") or ""
                         ).strip()
-                        deg = str(
-                            it.get("degree") or it.get("title") or "Wykształcenie wyższe"
-                        ).strip()
+                        deg = str(it.get("degree") or it.get("title") or "").strip()
+                        if not inst and not deg:
+                            continue
                         fos = str(
                             it.get("field_of_study") or it.get("major") or it.get("field") or ""
                         ).strip()
@@ -795,7 +801,9 @@ def _sanitize_parsed_sections(raw_sections: list[dict[str, Any]]) -> list[dict[s
             if isinstance(raw_items, list):
                 for it in raw_items:
                     if isinstance(it, dict):
-                        name = str(it.get("name") or it.get("title") or "Certyfikat").strip()
+                        name = str(it.get("name") or it.get("title") or "").strip()
+                        if not name:
+                            continue
                         issuer = str(it.get("issuer") or it.get("organization") or "").strip()
                         issue_date = str(it.get("issue_date") or it.get("date") or "").strip()
                         cert_items.append(
@@ -902,16 +910,23 @@ def _sanitize_parsed_sections(raw_sections: list[dict[str, Any]]) -> list[dict[s
         elif sec_type in ("interests", "hobbies"):
             raw_items = sec.get("items") or sec.get("interests") or sec.get("hobbies") or []
             items_list: list[str] = []
+            seen_int_lower: set[str] = set()
+            candidates: list[str] = []
             if isinstance(raw_items, str):
-                items_list = [i.strip() for i in raw_items.split(",") if i.strip()]
+                candidates = [i.strip() for i in raw_items.split(",") if i.strip()]
             elif isinstance(raw_items, list):
                 for it in raw_items:
                     if isinstance(it, str) and it.strip():
-                        items_list.append(it.strip())
+                        candidates.append(it.strip())
                     elif isinstance(it, dict):
                         val = str(it.get("name") or it.get("title") or "").strip()
                         if val:
-                            items_list.append(val)
+                            candidates.append(val)
+            for cand in candidates:
+                c_low = cand.lower()
+                if c_low not in seen_int_lower:
+                    items_list.append(cand)
+                    seen_int_lower.add(c_low)
             content_val = sec.get("content") or sec.get("description") or sec.get("text") or ""
             block = InterestsSectionBlock(
                 id="interests",
@@ -934,7 +949,7 @@ def _sanitize_parsed_sections(raw_sections: list[dict[str, Any]]) -> list[dict[s
             sanitized.append(block.model_dump(mode="json"))
             seen_ids.add("clause")
 
-    # Guarantee all 7 standard sections are present
+    # Guarantee all 11 standard sections are present
     for sec_id in STANDARD_SECTION_ORDER:
         if sec_id not in seen_ids:
             sanitized.append(copy.deepcopy(DEFAULT_SECTION_SKELETONS[sec_id]))
@@ -945,11 +960,28 @@ def _sanitize_parsed_sections(raw_sections: list[dict[str, Any]]) -> list[dict[s
     return sanitized
 
 
+_NAME_WORD_RE = r"[A-ZĄĆĘŁŃÓŚŹŻ][a-ząćęłńóśźż]+(?:-[A-ZĄĆĘŁŃÓŚŹŻ][a-ząćęłńóśźż]+)?"
+_FULL_NAME_RE = rf"{_NAME_WORD_RE}(?:[ \t]+{_NAME_WORD_RE})+"
+_NON_PORTFOLIO_DOMAINS = {
+    "github.com",
+    "linkedin.com",
+    "play.google.com",
+    "apps.apple.com",
+    "credly.com",
+    "coursera.org",
+    "udemy.com",
+    "youtube.com",
+    "youtu.be",
+    "medium.com",
+}
+
+
 def _extract_contact_info_regex(text: str) -> dict[str, str | None]:
     """Extract contact information and full name deterministically using regex.
 
-    Guarantees reliable extraction of email, phone, GitHub, LinkedIn, portfolio,
-    location, and name without LLM token cost or hallucination.
+    Extracts unlabeled handles/URLs/names from header and contact segments first,
+    while falling back to the full document for explicitly labeled fields
+    (including Markdown bold labels such as '**Email:**' or '- **Telefon:**').
     """
     result: dict[str, str | None] = {
         "full_name": None,
@@ -964,18 +996,27 @@ def _extract_contact_info_regex(text: str) -> dict[str, str | None]:
     if not text or not isinstance(text, str):
         return result
 
-    # 1. Full name extraction
-    name_pattern = (
-        r"(?:imię\s+i\s+nazwisko|imie\s+i\s+nazwisko|full\s+name|name):\s*"
-        r"([A-ZĄĆĘŁŃÓŚŹŻ][a-ząćęłńóśźż]+(?:[ \t]+[A-ZĄĆĘŁŃÓŚŹŻ][a-ząćęłńóśźż]+)+)"
+    segments = _segment_raw_text(text)
+    scope_parts = [
+        segments[k] for k in ("header", "contact") if k in segments and segments[k].strip()
+    ]
+    contact_scope = "\n".join(scope_parts) if scope_parts else text
+
+    # 1. Full name extraction (case-insensitive label, case-sensitive proper-case name)
+    name_label_pattern = (
+        r"(?i:(?:imi[ęe]\s+i\s+nazwisko|full\s+name|name))[*_`]*[ \t]*:[*_` \t]*("
+        + _FULL_NAME_RE
+        + r")"
     )
-    m_name_label = re.search(name_pattern, text, re.IGNORECASE)
+    m_name_label = re.search(name_label_pattern, contact_scope) or re.search(
+        name_label_pattern, text
+    )
     if m_name_label:
         result["full_name"] = m_name_label.group(1).strip()
     else:
         m_h1 = re.search(
-            r"^#\s+([A-ZĄĆĘŁŃÓŚŹŻ][a-ząćęłńóśźż]+(?:[ \t]+[A-ZĄĆĘŁŃÓŚŹŻ][a-ząćęłńóśźż]+)+)",
-            text,
+            rf"^#\s+[*_`]*({_FULL_NAME_RE})[*_`]*",
+            contact_scope,
             re.MULTILINE,
         )
         if m_h1:
@@ -997,11 +1038,11 @@ def _extract_contact_info_regex(text: str) -> dict[str, str | None]:
             ):
                 result["full_name"] = candidate_h1
 
-    # 1b. Fallback to LinkedIn or Email name extraction if full_name is still None
+    # 1b. Fallback to LinkedIn or Email name extraction within header/contact scope
     if not result["full_name"]:
         m_li = re.search(
             r"linkedin\.com/in/([a-zA-ZĄĆĘŁŃÓŚŹŻąćęłńóśźż]+)-([a-zA-ZĄĆĘŁŃÓŚŹŻąćęłńóśźż]+)(?:-[a-zA-Z0-9]+)?",
-            text,
+            contact_scope,
             re.IGNORECASE,
         )
         if m_li:
@@ -1011,33 +1052,47 @@ def _extract_contact_info_regex(text: str) -> dict[str, str | None]:
         else:
             m_em = re.search(
                 r"\b([a-zA-ZĄĆĘŁŃÓŚŹŻąćęłńóśźż]+)\.([a-zA-ZĄĆĘŁŃÓŚŹŻąćęłńóśźż]+)[0-9]*@[a-zA-Z0-9-]+\.",
-                text,
+                contact_scope,
             )
             if m_em:
                 fn = m_em.group(1).capitalize()
                 ln = m_em.group(2).capitalize()
                 result["full_name"] = f"{fn} {ln}"
 
-    # 2. Email extraction
-    m_email = re.search(r"\b[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+\b", text)
-    if m_email:
-        result["email"] = m_email.group(0).strip().rstrip(".")
+    # 2. Email extraction (labeled fallback to full text, unlabeled scope-first then full text)
+    email_labeled_pattern = (
+        r"(?i:(?:e-?mail|adres\s+pocztowy|mail))[*_`]*[ \t]*:[*_` \t]*"
+        r"([a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+)"
+    )
+    m_email_labeled = re.search(email_labeled_pattern, contact_scope) or re.search(
+        email_labeled_pattern, text
+    )
+    if m_email_labeled:
+        result["email"] = m_email_labeled.group(1).strip().rstrip(".,;*_`")
+    else:
+        m_email = re.search(
+            r"\b[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+\b", contact_scope
+        ) or re.search(r"\b[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+\b", text)
+        if m_email:
+            result["email"] = m_email.group(0).strip().rstrip(".")
 
     # 3. Phone extraction
-    m_phone_labeled = re.search(
-        r"(?:telefon|tel\.?|phone|mobile|kom\.?):\s*([+\d\s().-]{7,25})",
-        text,
-        re.IGNORECASE,
+    phone_labeled_pattern = (
+        r"(?i:(?:telefon\s+komórkowy|telefon|tel\.?|phone|mobile|kom\.?))"
+        r"[*_`]*[ \t]*:[*_` \t]*([+\d \t().-]{7,25})"
+    )
+    m_phone_labeled = re.search(phone_labeled_pattern, contact_scope) or re.search(
+        phone_labeled_pattern, text
     )
     if m_phone_labeled:
         raw_phone = m_phone_labeled.group(1).strip()
         cleaned_phone = re.sub(r"[^\d+]", "", raw_phone)
         if len(cleaned_phone) >= 9:
-            result["phone"] = raw_phone.strip().rstrip(".,;")
+            result["phone"] = raw_phone.strip().rstrip(".,;*_`")
     else:
         m_phone_pl = re.search(
             r"(?<!\w)(?:\+48[\s.-]?)?(?:\(?\d{2,3}\)?[\s.-]?)?\d{3}[\s.-]?\d{3}[\s.-]?\d{3}(?!\d)",
-            text,
+            contact_scope,
         )
         if m_phone_pl:
             cand_phone = m_phone_pl.group(0).strip()
@@ -1045,56 +1100,87 @@ def _extract_contact_info_regex(text: str) -> dict[str, str | None]:
             if len(digits_only) in (9, 11):
                 result["phone"] = cand_phone
 
-    # 4. GitHub extraction
-    m_github = re.search(
-        r"(?:https?://)?(?:www\.)?github\.com/([a-zA-Z0-9_-]+)",
-        text,
-        re.IGNORECASE,
+    # 4. GitHub extraction (labeled fallback to full text; unlabeled restricted to header/contact)
+    github_labeled_pattern = (
+        r"(?i:(?:github|git))[*_`]*[ \t]*:[*_` \t]*[^\n]*?"
+        r"(?:https?://)?(?:www\.)?github\.com/([a-zA-Z0-9_-]+)"
     )
+    m_github_labeled = re.search(github_labeled_pattern, contact_scope) or re.search(
+        github_labeled_pattern, text
+    )
+    m_github_unlabeled = (
+        None
+        if m_github_labeled
+        else re.search(
+            r"(?:https?://)?(?:www\.)?github\.com/([a-zA-Z0-9_-]+)",
+            contact_scope,
+            re.IGNORECASE,
+        )
+    )
+    m_github = m_github_labeled or m_github_unlabeled
     if m_github:
         gh_user = m_github.group(1).strip()
         if gh_user.lower() not in ("none", "null", "undefined"):
             result["github"] = f"github.com/{gh_user}"
 
-    # 5. LinkedIn extraction
-    m_linkedin = re.search(
-        r"(?:https?://)?(?:www\.)?linkedin\.com/in/([a-zA-Z0-9_%-]+)",
-        text,
-        re.IGNORECASE,
+    # 5. LinkedIn extraction (labeled fallback to full text; unlabeled restricted to header/contact)
+    linkedin_labeled_pattern = (
+        r"(?i:(?:linkedin|profil\s+zawodowy))[*_`]*[ \t]*:[*_` \t]*[^\n]*?"
+        r"(?:https?://)?(?:www\.)?linkedin\.com/in/([a-zA-Z0-9_%-]+)"
     )
+    m_linkedin_labeled = re.search(linkedin_labeled_pattern, contact_scope) or re.search(
+        linkedin_labeled_pattern, text
+    )
+    m_linkedin_unlabeled = (
+        None
+        if m_linkedin_labeled
+        else re.search(
+            r"(?:https?://)?(?:www\.)?linkedin\.com/in/([a-zA-Z0-9_%-]+)",
+            contact_scope,
+            re.IGNORECASE,
+        )
+    )
+    m_linkedin = m_linkedin_labeled or m_linkedin_unlabeled
     if m_linkedin:
         li_user = m_linkedin.group(1).strip()
         if li_user.lower() not in ("none", "null", "undefined"):
             result["linkedin"] = f"linkedin.com/in/{li_user}"
 
     # 6. Portfolio / Personal website extraction
-    m_port_labeled = re.search(
-        r"(?:portfolio|strona\s*www|strona|website|web|www|url):\s*(https?://[^\s]+|[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}(?:/[^\s]*)?)",
-        text,
-        re.IGNORECASE,
+    portfolio_labeled_pattern = (
+        r"(?i:(?:portfolio|strona\s*www|strona|website|web|www|url))[*_`]*[ \t]*:[*_` \t]*("
+        r"https?://[^\s)\]]+|[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}(?:/[^\s)\]]*)?)"
+    )
+    m_port_labeled = re.search(portfolio_labeled_pattern, contact_scope) or re.search(
+        portfolio_labeled_pattern, text
     )
     if m_port_labeled:
-        p_val = m_port_labeled.group(1).strip().rstrip(".,;")
+        p_val = m_port_labeled.group(1).strip().strip("*_`").rstrip(".,;)")
         if "github.com" not in p_val.lower() and "linkedin.com" not in p_val.lower():
             result["portfolio"] = p_val
     else:
-        m_port_url = re.search(
-            r"https?://(?!github\.com|linkedin\.com|www\.github\.com|www\.linkedin\.com)[a-zA-Z0-9_.-]+\.[a-zA-Z]{2,}(?:/[^\s)]*)?",
-            text,
+        for m_port_url in re.finditer(
+            r"https?://([a-zA-Z0-9_.-]+\.[a-zA-Z]{2,})(?:/[^\s)\]]*)?",
+            contact_scope,
             re.IGNORECASE,
-        )
-        if m_port_url:
-            p_val = m_port_url.group(0).strip().rstrip(".,;)")
-            result["portfolio"] = p_val
+        ):
+            host = m_port_url.group(1).lower()
+            bare_host = host[4:] if host.startswith("www.") else host
+            if bare_host in _NON_PORTFOLIO_DOMAINS or any(
+                bare_host.endswith(f".{dom}") for dom in _NON_PORTFOLIO_DOMAINS
+            ):
+                continue
+            result["portfolio"] = m_port_url.group(0).strip().rstrip(".,;)*_`")
+            break
 
     # 7. Location extraction
-    m_loc = re.search(
-        r"(?:lokalizacja|miejsce\s+zamieszkania|miasto|location|city):\s*([^\n,]+(?:,\s*[^\n]+)?)",
-        text,
-        re.IGNORECASE,
+    location_pattern = (
+        r"(?i:(?:lokalizacja|miejsce\s+zamieszkania|miasto|location|city))"
+        r"[*_`]*[ \t]*:[*_` \t]*([^\n]+)"
     )
+    m_loc = re.search(location_pattern, contact_scope) or re.search(location_pattern, text)
     if m_loc:
-        result["location"] = m_loc.group(1).strip().rstrip(".,;")
+        result["location"] = m_loc.group(1).strip().strip("*_`").rstrip(".,;")
 
     return result
 
@@ -1223,20 +1309,34 @@ SECTION_HEADER_MAP: dict[str, list[str]] = {
 }
 
 
+def _clean_heading_candidate(header_text: str) -> str:
+    """Strip markdown formatting, leading emojis/symbols, and numbering prefixes."""
+    cleaned = header_text.strip()
+    cleaned = cleaned.strip("*_` \t")
+    cleaned = re.sub(r"^[^\w\d]+", "", cleaned, flags=re.UNICODE)
+    cleaned = cleaned.strip("*_` \t")
+    cleaned = re.sub(r"^(?:\d+[\.\)]|[IVXLCDM]+[\.\)])\s*", "", cleaned)
+    cleaned = re.sub(r"^[^\w\d]+", "", cleaned, flags=re.UNICODE)
+    cleaned = cleaned.strip("*_`:# \t").lower()
+    return cleaned
+
+
 def _detect_dominant_heading_level(text: str) -> int:
-    """Detect dominant markdown heading level (# or ##) for resume sections."""
+    """Detect dominant markdown heading level (#, ##, or ###) for resume sections."""
     level_counts = {1: 0, 2: 0, 3: 0}
     for line in text.splitlines():
         m = re.match(r"^(#{1,3})\s+(.+)$", line.strip())
         if m:
             lvl = len(m.group(1))
-            raw_hdr = re.sub(r"[:*#]+$", "", m.group(2)).strip().lower()
-            cleaned = re.sub(r"^(?:\d+[\.\)]|[IVXLCDM]+[\.\)])\s*", "", raw_hdr).strip()
+            cleaned = _clean_heading_candidate(m.group(2))
+            if not cleaned:
+                continue
             for syns in SECTION_HEADER_MAP.values():
                 if any(
                     cleaned == syn
                     or cleaned.startswith(f"{syn}:")
                     or cleaned.startswith(f"{syn} -")
+                    or cleaned.startswith(f"{syn} –")
                     for syn in syns
                 ):
                     level_counts[lvl] += 1
@@ -1245,10 +1345,14 @@ def _detect_dominant_heading_level(text: str) -> int:
         return 1
     if level_counts[2] >= 2:
         return 2
-    if level_counts[1] == 1 and level_counts[2] == 0:
+    if level_counts[3] >= 2:
+        return 3
+    if level_counts[1] == 1 and level_counts[2] == 0 and level_counts[3] == 0:
         return 1
-    if level_counts[2] == 1 and level_counts[1] == 0:
+    if level_counts[2] == 1 and level_counts[1] == 0 and level_counts[3] == 0:
         return 2
+    if level_counts[3] == 1 and level_counts[1] == 0 and level_counts[2] == 0:
+        return 3
     return 0
 
 
@@ -1267,7 +1371,7 @@ def _normalize_header(line: str, allowed_level: int = 1) -> str | None:
     else:
         # If document uses markdown headers, only headings at allowed_level can be section
         # boundaries
-        if allowed_level in (1, 2):
+        if allowed_level in (1, 2, 3):
             return None
 
         # Fallback for plain text documents without markdown headings
@@ -1282,9 +1386,9 @@ def _normalize_header(line: str, allowed_level: int = 1) -> str | None:
     if not header_text:
         return None
 
-    # Strip numbering prefix like "1. ", "1) ", "I. "
-    cleaned = re.sub(r"^(?:\d+[\.\)]|[IVXLCDM]+[\.\)])\s*", "", header_text).strip()
-    cleaned = re.sub(r"[:*#]+$", "", cleaned).strip().lower()
+    cleaned = _clean_heading_candidate(header_text)
+    if not cleaned:
+        return None
 
     for sec_id, synonyms in SECTION_HEADER_MAP.items():
         for syn in synonyms:
@@ -1304,6 +1408,7 @@ def _segment_raw_text(text: str) -> dict[str, str]:
 
     Recognizes standard section headings and isolates their respective text blocks,
     preventing cross-contamination across sections during parsing.
+    Unrecognized headings at the dominant markdown level isolate into `_unmapped_<slug>`.
     """
     allowed_level = _detect_dominant_heading_level(text)
     segments: dict[str, list[str]] = {}
@@ -1317,6 +1422,16 @@ def _segment_raw_text(text: str) -> dict[str, str]:
             current_section = detected_sec
             if current_section not in segments:
                 segments[current_section] = []
+        elif allowed_level in (1, 2, 3):
+            m_md = re.match(r"^(#{1,6})\s+(.+)$", line.strip())
+            if m_md and len(m_md.group(1)) == allowed_level:
+                cleaned_hdr = _clean_heading_candidate(m_md.group(2))
+                slug = re.sub(r"[^\w]+", "_", cleaned_hdr).strip("_") or "other"
+                current_section = f"_unmapped_{slug}"
+                if current_section not in segments:
+                    segments[current_section] = []
+                continue
+            segments[current_section].append(line)
         else:
             segments[current_section].append(line)
 
@@ -1497,6 +1612,21 @@ Return ONLY valid JSON.
 }
 
 
+_SCHOOL_TERMS = [
+    "politechnika",
+    "uniwersytet",
+    "zespół szkół",
+    "technikum",
+    "akademia",
+    "szkoła główna",
+    "uczelnia",
+    "liceum",
+    "university",
+    "college",
+    "institute of technology",
+]
+
+
 def _is_education_entry(it: dict[str, Any]) -> bool:
     """Check if a project entry actually describes an educational background/degree."""
     if it.get("url") or (isinstance(it.get("technologies"), list) and len(it["technologies"]) > 0):
@@ -1509,7 +1639,9 @@ def _is_education_entry(it: dict[str, Any]) -> bool:
 
     software_terms = [
         "aplikacja",
+        "app",
         "platforma",
+        "platform",
         "system monitorowania",
         "system zarządzania",
         "bot",
@@ -1518,26 +1650,23 @@ def _is_education_entry(it: dict[str, Any]) -> bool:
         "homelab",
         "klaster",
         "biblioteka",
+        "library",
         "narzędzie",
-        "plan zajęć",
-        "gamevibes",
-        "ancymon",
-        "kandidflow",
+        "tool",
+        "dashboard",
+        "sklep",
+        "gra",
+        "game",
+        "tracker",
+        "planer",
+        "generator",
+        "silnik",
+        "engine",
     ]
     if any(term in name for term in software_terms):
         return False
 
-    school_terms = [
-        "politechnika",
-        "uniwersytet",
-        "zespół szkół",
-        "technikum",
-        "akademia górniczo",
-        "szkoła główna",
-        "uczelnia",
-        "liceum",
-    ]
-    if any(term in name for term in school_terms):
+    if any(term in name for term in _SCHOOL_TERMS):
         return True
 
     degree_name_terms = [
@@ -1548,13 +1677,23 @@ def _is_education_entry(it: dict[str, Any]) -> bool:
         "inżynier informatyki",
         "magister informatyki",
         "licencjat informatyki",
+        "bachelor",
+        "master",
     ]
     if any(name.startswith(term) or name == term for term in degree_name_terms):
         return True
 
-    degree_role_terms = ["inżynier", "magister", "licencjat", "technik", "student", "doktorant"]
+    degree_role_terms = [
+        "inżynier",
+        "magister",
+        "licencjat",
+        "technik",
+        "student",
+        "doktorant",
+        "absolwent",
+    ]
     if any(role.startswith(term) for term in degree_role_terms) and any(
-        term in combined for term in school_terms
+        term in combined for term in _SCHOOL_TERMS
     ):
         return True
 
@@ -1581,6 +1720,7 @@ def _is_certificate_entry(it: dict[str, Any]) -> bool:
         "ckad",
         "rhcsa",
         "azure certified",
+        "microsoft certified",
         "comptia",
         "kwalifikacja",
         "kwalifikacje",
@@ -1594,6 +1734,7 @@ def _is_certificate_entry(it: dict[str, Any]) -> bool:
             "oke",
             "aws certified",
             "google cloud certified",
+            "azure certified",
             "cka",
             "ckad",
             "rhcsa",
@@ -1604,7 +1745,16 @@ def _is_certificate_entry(it: dict[str, Any]) -> bool:
 
     if any(term in combined for term in cert_terms) and any(
         issuer in combined
-        for issuer in ["cisco", "google", "amazon", "aws", "oke", "linux foundation", "red hat"]
+        for issuer in [
+            "cisco",
+            "google",
+            "amazon",
+            "aws",
+            "oke",
+            "linux foundation",
+            "red hat",
+            "microsoft",
+        ]
     ):
         return True
 
@@ -1613,6 +1763,9 @@ def _is_certificate_entry(it: dict[str, Any]) -> bool:
 
 def _is_experience_entry(it: dict[str, Any]) -> bool:
     """Check if a project entry actually describes an employment internship or job role."""
+    if it.get("url"):
+        return False
+
     name = str(it.get("name") or "").strip().lower()
     role = str(it.get("role") or "").strip().lower()
     desc = str(it.get("description") or "").strip().lower()
@@ -1621,22 +1774,32 @@ def _is_experience_entry(it: dict[str, Any]) -> bool:
     if any(kw in role for kw in ["praktykant", "stażysta", "staż", "intern"]):
         return True
 
-    if "mk systems" in combined:
-        return True
-
-    if any(kw in role for kw in ["developer", "engineer", "specjalista"]) and any(
-        co in combined
-        for co in [
-            "mk systems",
-            "sp. z o.o.",
-            "inc.",
-            "ltd",
-            "gmbh",
-            "firma",
-            "solutions",
-            "software house",
-        ]
-    ):
+    role_keywords = [
+        "developer",
+        "engineer",
+        "specjalista",
+        "administrator",
+        "architect",
+        "analyst",
+        "consultant",
+        "inżynier",
+        "programista",
+    ]
+    company_suffixes = [
+        "systems",
+        "solutions",
+        "sp. z o.o.",
+        "sp z o.o.",
+        "s.a.",
+        "inc.",
+        "ltd",
+        "gmbh",
+        "llc",
+        "labs",
+        "software house",
+        "firma",
+    ]
+    if any(kw in role for kw in role_keywords) and any(co in combined for co in company_suffixes):
         return True
 
     return False
@@ -1650,19 +1813,15 @@ def _proj_to_education(it: dict[str, Any]) -> dict[str, Any]:
     s_date = str(it.get("start_date") or "").strip()
     e_date = str(it.get("end_date") or "").strip()
 
-    school_candidates = [
-        "Politechnika Lubelska",
-        "Zespół Szkół Elektronicznych w Lublinie",
-        "Uniwersytet",
-        "Politechnika",
-        "Zespół Szkół",
-    ]
     institution = name
-    for cand in school_candidates:
-        if cand.lower() in name.lower() or cand.lower() in desc.lower():
-            if cand in ["Politechnika Lubelska", "Zespół Szkół Elektronicznych w Lublinie"]:
-                institution = cand
-            break
+    if not any(term in name.lower() for term in _SCHOOL_TERMS):
+        m_inst = re.search(
+            r"((?:Politechnika|Uniwersytet|Akademia|Szkoła\s+Główna|Zespół\s+Szkół|Technikum|Liceum)"
+            r"(?:\s+[A-ZĄĆĘŁŃÓŚŹŻa-ząćęłńóśźż0-9.-]+){0,6})",
+            desc,
+        )
+        if m_inst:
+            institution = m_inst.group(1).strip(" .,;")
 
     degree = role
     if not degree or degree.lower() in ["twórca", "autor", "student", "specjalista", ""]:
@@ -1722,12 +1881,24 @@ def _proj_to_experience(it: dict[str, Any]) -> dict[str, Any]:
     e_date = str(it.get("end_date") or "").strip()
 
     combined = f"{name} {role} {desc}".lower()
-    company = "Mk Systems" if "mk systems" in combined else name
-    position = (
-        role
-        if ("praktyk" in role.lower() or "staż" in role.lower())
-        else ("Praktykant" if "praktyk" in combined else "Stażysta")
-    )
+    company = name
+    if not company or any(kw in company.lower() for kw in ["praktyk", "staż", "intern"]):
+        m_comp = re.search(
+            r"(?:w|at|dla|for)\s+(?:firmie\s+)?([A-ZĄĆĘŁŃÓŚŹŻ][^\n,.;()]{1,60})",
+            f"{name} {desc}",
+        )
+        if m_comp:
+            company = m_comp.group(1).strip()
+
+    role_lower = role.lower()
+    if role and role_lower not in ("twórca", "autor", "współtwórca"):
+        position = role
+    elif "praktyk" in combined:
+        position = "Praktykant"
+    elif "staż" in combined:
+        position = "Stażysta"
+    else:
+        position = "Specjalista"
 
     highlights = [desc] if desc else []
 
@@ -1842,6 +2013,146 @@ def _enforce_cross_section_guardrails(
     return sanitized, contact_info
 
 
+SECTION_OUTPUT_MODELS: dict[str, type[BaseModel]] = {
+    "summary": SummarySectionLLMOutput,
+    "skills": SkillsSectionLLMOutput,
+    "experience": ExperienceSectionLLMOutput,
+    "projects": ProjectsSectionLLMOutput,
+    "education": EducationSectionLLMOutput,
+    "certificates": CertificatesSectionLLMOutput,
+    "languages": LanguagesSectionLLMOutput,
+    "trainings": TrainingsSectionLLMOutput,
+    "achievements": AchievementsSectionLLMOutput,
+    "interests": InterestsSectionLLMOutput,
+}
+
+
+def _normalize_default_sections(raw_defaults: Any) -> list[dict[str, str]]:
+    """Normalize default_sections into a list of {'id': ..., 'mode': ...} dicts."""
+    if not isinstance(raw_defaults, list) or not raw_defaults:
+        return copy.deepcopy(DEFAULT_SECTION_CONFIGS)
+    normalized: list[dict[str, str]] = []
+    for item in raw_defaults:
+        if isinstance(item, str) and item.strip():
+            normalized.append({"id": item.strip(), "mode": "ai"})
+        elif isinstance(item, dict) and item.get("id"):
+            mode_val = str(item.get("mode") or "ai")
+            if mode_val not in ("off", "raw", "ai"):
+                mode_val = "ai"
+            normalized.append({"id": str(item["id"]), "mode": mode_val})
+        elif hasattr(item, "model_dump"):
+            dumped = item.model_dump(mode="json")
+            if dumped.get("id"):
+                mode_val = str(dumped.get("mode") or "ai")
+                if mode_val not in ("off", "raw", "ai"):
+                    mode_val = "ai"
+                normalized.append({"id": str(dumped["id"]), "mode": mode_val})
+    return normalized if normalized else copy.deepcopy(DEFAULT_SECTION_CONFIGS)
+
+
+def _merge_str_list(existing: list[Any], additions: list[Any]) -> list[str]:
+    """Append unique non-empty strings using case-insensitive deduplication."""
+    merged = [str(x).strip() for x in existing if str(x).strip()]
+    seen_lower = {x.lower() for x in merged}
+    for item in additions:
+        val = str(item).strip()
+        if val and val.lower() not in seen_lower:
+            merged.append(val)
+            seen_lower.add(val.lower())
+    return merged
+
+
+def _enrich_existing_item(
+    existing_item: dict[str, Any],
+    new_item: dict[str, Any],
+    scalar_fields: tuple[str, ...],
+    list_fields: tuple[str, ...] = (),
+) -> None:
+    """Fill empty scalar fields and append unique entries to list fields on a matched item."""
+    for field in scalar_fields:
+        curr_val = str(existing_item.get(field) or "").strip()
+        new_val = str(new_item.get(field) or "").strip()
+        if not curr_val and new_val:
+            existing_item[field] = new_val
+    for field in list_fields:
+        new_list = new_item.get(field)
+        if isinstance(new_list, list) and new_list:
+            curr_list = existing_item.get(field)
+            base_list = curr_list if isinstance(curr_list, list) else []
+            existing_item[field] = _merge_str_list(base_list, new_list)
+
+
+def _merge_keyed_items(
+    curr_sec: dict[str, Any],
+    new_items: list[dict[str, Any]],
+    *,
+    key_fields: tuple[str, ...],
+    scalar_fields: tuple[str, ...],
+    list_fields: tuple[str, ...] = (),
+) -> None:
+    """Merge new section items into existing list, enriching duplicates instead of discarding."""
+    if not new_items:
+        return
+    curr_items = curr_sec.setdefault("items", [])
+    item_map: dict[tuple[str, ...], dict[str, Any]] = {}
+    for it in curr_items:
+        if isinstance(it, dict):
+            key = tuple(str(it.get(k, "")).strip().lower() for k in key_fields)
+            if any(key):
+                item_map[key] = it
+
+    for new_item in new_items:
+        if not isinstance(new_item, dict):
+            continue
+        key = tuple(str(new_item.get(k, "")).strip().lower() for k in key_fields)
+        if not any(key):
+            continue
+        if key in item_map:
+            _enrich_existing_item(item_map[key], new_item, scalar_fields, list_fields)
+        else:
+            curr_items.append(new_item)
+            item_map[key] = new_item
+
+
+_MERGE_SECTION_SPECS: dict[str, tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]] = {
+    "experience": (
+        ("company", "position"),
+        ("location", "start_date", "end_date"),
+        ("highlights",),
+    ),
+    "projects": (
+        ("name",),
+        ("role", "url", "start_date", "end_date", "description"),
+        ("technologies",),
+    ),
+    "education": (
+        ("institution", "degree"),
+        ("field_of_study", "start_date", "end_date"),
+        (),
+    ),
+    "certificates": (
+        ("name",),
+        ("issuer", "issue_date"),
+        (),
+    ),
+    "languages": (
+        ("name",),
+        ("level",),
+        (),
+    ),
+    "trainings": (
+        ("name",),
+        ("organizer", "date", "description"),
+        (),
+    ),
+    "achievements": (
+        ("title",),
+        ("issuer", "date", "description"),
+        (),
+    ),
+}
+
+
 class CandidateParser:
     """Service handling candidate profile reset and AI extraction / merging."""
 
@@ -1915,7 +2226,7 @@ class CandidateParser:
         header_text = segments.get("header", "")
         if header_text:
             m_h1 = re.search(
-                r"^#\s+([A-ZĄĆĘŁŃÓŚŹŻ][a-ząćęłńóśźż]+(?:[ \t]+[A-ZĄĆĘŁŃÓŚŹŻ][a-ząćęłńóśźż]+)+)",
+                rf"^#\s+[*_`]*({_FULL_NAME_RE})[*_`]*",
                 header_text,
                 re.MULTILINE,
             )
@@ -1970,40 +2281,67 @@ class CandidateParser:
             for sec_id in segments
             if sec_id in SECTION_PROMPTS and sec_id not in parsed_ids and segments[sec_id].strip()
         ]
+        failed_sections: dict[str, str] = {}
 
         async def _call_section_llm(sec_id: str) -> dict[str, Any] | None:
             sec_text = segments[sec_id]
             prompt = SECTION_PROMPTS[sec_id]
-            try:
-                res = await llm_client.generate_json(
-                    system_prompt=prompt,
-                    user_prompt=sec_text,
-                    provider=provider_arg,
-                    model=request.llm_model,
-                    api_key=request.api_key,
-                    enable_thinking=request.enable_thinking,
-                    context_window=request.context_window,
-                    task="knowledge_base_parsing",
-                )
-                if not isinstance(res, (dict, list)):
-                    return None
+            output_model = SECTION_OUTPUT_MODELS.get(sec_id)
+            response_schema = output_model.model_json_schema() if output_model is not None else None
 
-                if isinstance(res, list):
-                    return {"id": sec_id, "type": sec_id, "items": res}
+            last_err: Exception | None = None
+            for attempt in range(2):
+                try:
+                    res = await llm_client.generate_json(
+                        system_prompt=prompt,
+                        user_prompt=sec_text,
+                        provider=provider_arg,
+                        model=request.llm_model,
+                        api_key=request.api_key,
+                        enable_thinking=request.enable_thinking,
+                        context_window=request.context_window,
+                        task="knowledge_base_parsing",
+                        response_schema=response_schema,
+                    )
+                    if not isinstance(res, (dict, list)):
+                        raise ValueError(f"Nieoczekiwany typ odpowiedzi AI dla sekcji '{sec_id}'.")
 
-                sec_dict = dict(res)
-                sec_dict.setdefault("id", sec_id)
-                sec_dict.setdefault("type", sec_id)
-                return sec_dict
-            except Exception as err:
-                logger.warning("LLM extraction failed for section '%s': %s", sec_id, err)
-                return None
+                    if isinstance(res, list):
+                        return {"id": sec_id, "type": sec_id, "items": res}
+
+                    sec_dict = dict(res)
+                    sec_dict.setdefault("id", sec_id)
+                    sec_dict.setdefault("type", sec_id)
+                    return sec_dict
+                except Exception as err:
+                    last_err = err
+                    if attempt == 0:
+                        logger.warning(
+                            "LLM extraction failed for section '%s' (attempt 1), retrying once: %s",
+                            sec_id,
+                            err,
+                        )
+                    else:
+                        logger.warning(
+                            "LLM extraction failed for section '%s' after retry: %s",
+                            sec_id,
+                            err,
+                        )
+
+            failed_sections[sec_id] = str(last_err) if last_err else "Nieznany błąd ekstrakcji"
+            return None
 
         if sections_to_query:
-            # Throttle concurrency for local models (e.g. Ollama) to avoid GPU starvation / timeouts
-            concurrency_limit = (
-                1 if (provider_arg in ("local", "ollama") or provider_arg is None) else 3
-            )
+            if provider_arg in ("gemini", "openai", "api"):
+                concurrency_limit = 3
+            elif provider_arg is None:
+                runtime_cfg = await llm_client._resolve_runtime_config(
+                    task="knowledge_base_parsing"
+                )
+                concurrency_limit = 3 if runtime_cfg.get("routing_mode") == "cloud" else 1
+            else:
+                concurrency_limit = 1
+
             sem = asyncio.Semaphore(concurrency_limit)
 
             async def _throttled_call(s_id: str) -> dict[str, Any] | None:
@@ -2012,11 +2350,25 @@ class CandidateParser:
 
             tasks = [_throttled_call(sec_id) for sec_id in sections_to_query]
             results = await asyncio.gather(*tasks, return_exceptions=True)
-            for res in results:
+            for sec_id, res in zip(sections_to_query, results, strict=True):
                 if isinstance(res, dict) and "id" in res:
                     raw_sections.append(res)
                 elif isinstance(res, Exception):
-                    logger.warning("Section extraction task error: %s", res)
+                    logger.warning("Section extraction task error for '%s': %s", sec_id, res)
+                    failed_sections.setdefault(sec_id, str(res))
+
+            if len(failed_sections) == len(sections_to_query):
+                details = "; ".join(f"{k}: {v}" for k, v in failed_sections.items())
+                raise RuntimeError(
+                    f"Wszystkie wywołania AI dla segmentów profilu zakończyły się błędem: {details}"
+                )
+
+            if request.mode == "replace" and failed_sections:
+                details = "; ".join(f"{k}: {v}" for k, v in failed_sections.items())
+                raise RuntimeError(
+                    "Nie udało się przetworzyć części sekcji w trybie replace "
+                    f"({details}). Istniejące dane profilu zostały zachowane."
+                )
 
         return raw_sections, extracted_name
 
@@ -2059,6 +2411,7 @@ class CandidateParser:
                 enable_thinking=request.enable_thinking,
                 context_window=request.context_window,
                 task="knowledge_base_parsing",
+                response_schema=CandidateFullLLMOutput.model_json_schema(),
             )
 
             if not isinstance(parsed_data, dict):
@@ -2097,7 +2450,7 @@ class CandidateParser:
             )
             candidate.contact_info = contact_obj.model_dump(mode="json")
             candidate.sections = sanitized_sections
-            candidate.default_sections = STANDARD_SECTION_ORDER
+            candidate.default_sections = _normalize_default_sections(candidate.default_sections)
             flag_modified(candidate, "default_sections")
 
         else:
@@ -2113,7 +2466,7 @@ class CandidateParser:
             candidate.contact_info = current_contact
 
             current_sections = list(candidate.sections or [])
-            # 1. Ensure all 7 standard sections are present in current_sections
+            # Ensure all 11 standard sections are present in current_sections
             existing_sec_ids = {
                 s.get("id") for s in current_sections if isinstance(s, dict) and "id" in s
             }
@@ -2158,146 +2511,27 @@ class CandidateParser:
 
                             if cat_key in cat_map:
                                 target_cat = cat_map[cat_key]
-                                existing_skills_lower = {
-                                    str(s).strip().lower() for s in target_cat.get("skills", [])
-                                }
-                                for skill in new_skills:
-                                    if skill.lower() not in existing_skills_lower:
-                                        target_cat.setdefault("skills", []).append(skill)
-                                        existing_skills_lower.add(skill.lower())
+                                target_cat["skills"] = _merge_str_list(
+                                    target_cat.get("skills", []), new_skills
+                                )
                             else:
                                 curr_items.append({"category": cat_name, "skills": new_skills})
                                 cat_map[cat_key] = curr_items[-1]
 
-                elif sec_id == "experience":
-                    new_items = new_sec.get("items", [])
-                    if new_items:
-                        curr_items = curr_sec.setdefault("items", [])
-                        existing_keys = {
-                            (
-                                str(it.get("company", "")).strip().lower(),
-                                str(it.get("position", "")).strip().lower(),
-                            )
-                            for it in curr_items
-                            if isinstance(it, dict)
-                        }
-                        for new_item in new_items:
-                            key = (
-                                str(new_item.get("company", "")).strip().lower(),
-                                str(new_item.get("position", "")).strip().lower(),
-                            )
-                            if key != ("", "") and key not in existing_keys:
-                                curr_items.append(new_item)
-                                existing_keys.add(key)
-
-                elif sec_id == "projects":
-                    new_items = new_sec.get("items", [])
-                    if new_items:
-                        curr_items = curr_sec.setdefault("items", [])
-                        existing_keys = {
-                            str(it.get("name", "")).strip().lower()
-                            for it in curr_items
-                            if isinstance(it, dict)
-                        }
-                        for new_item in new_items:
-                            key = str(new_item.get("name", "")).strip().lower()
-                            if key and key not in existing_keys:
-                                curr_items.append(new_item)
-                                existing_keys.add(key)
-
-                elif sec_id == "education":
-                    new_items = new_sec.get("items", [])
-                    if new_items:
-                        curr_items = curr_sec.setdefault("items", [])
-                        existing_keys = {
-                            (
-                                str(it.get("institution", "")).strip().lower(),
-                                str(it.get("degree", "")).strip().lower(),
-                            )
-                            for it in curr_items
-                            if isinstance(it, dict)
-                        }
-                        for new_item in new_items:
-                            key = (
-                                str(new_item.get("institution", "")).strip().lower(),
-                                str(new_item.get("degree", "")).strip().lower(),
-                            )
-                            if key != ("", "") and key not in existing_keys:
-                                curr_items.append(new_item)
-                                existing_keys.add(key)
-
-                elif sec_id == "certificates":
-                    new_items = new_sec.get("items", [])
-                    if new_items:
-                        curr_items = curr_sec.setdefault("items", [])
-                        existing_keys = {
-                            str(it.get("name", "")).strip().lower()
-                            for it in curr_items
-                            if isinstance(it, dict)
-                        }
-                        for new_item in new_items:
-                            key = str(new_item.get("name", "")).strip().lower()
-                            if key and key not in existing_keys:
-                                curr_items.append(new_item)
-                                existing_keys.add(key)
-
-                elif sec_id == "languages":
-                    new_items = new_sec.get("items", [])
-                    if new_items:
-                        curr_items = curr_sec.setdefault("items", [])
-                        existing_keys = {
-                            str(it.get("name", "")).strip().lower()
-                            for it in curr_items
-                            if isinstance(it, dict)
-                        }
-                        for new_item in new_items:
-                            key = str(new_item.get("name", "")).strip().lower()
-                            if key and key not in existing_keys:
-                                curr_items.append(new_item)
-                                existing_keys.add(key)
-
-                elif sec_id == "trainings":
-                    new_items = new_sec.get("items", [])
-                    if new_items:
-                        curr_items = curr_sec.setdefault("items", [])
-                        existing_keys = {
-                            str(it.get("name", "")).strip().lower()
-                            for it in curr_items
-                            if isinstance(it, dict)
-                        }
-                        for new_item in new_items:
-                            key = str(new_item.get("name", "")).strip().lower()
-                            if key and key not in existing_keys:
-                                curr_items.append(new_item)
-                                existing_keys.add(key)
-
-                elif sec_id == "achievements":
-                    new_items = new_sec.get("items", [])
-                    if new_items:
-                        curr_items = curr_sec.setdefault("items", [])
-                        existing_keys = {
-                            str(it.get("title", "")).strip().lower()
-                            for it in curr_items
-                            if isinstance(it, dict)
-                        }
-                        for new_item in new_items:
-                            key = str(new_item.get("title", "")).strip().lower()
-                            if key and key not in existing_keys:
-                                curr_items.append(new_item)
-                                existing_keys.add(key)
+                elif sec_id in _MERGE_SECTION_SPECS:
+                    key_fields, scalar_fields, list_fields = _MERGE_SECTION_SPECS[sec_id]
+                    _merge_keyed_items(
+                        curr_sec,
+                        new_sec.get("items", []),
+                        key_fields=key_fields,
+                        scalar_fields=scalar_fields,
+                        list_fields=list_fields,
+                    )
 
                 elif sec_id == "interests":
                     new_items = new_sec.get("items", [])
                     if new_items:
-                        curr_items = curr_sec.setdefault("items", [])
-                        existing_items_lower = {
-                            str(it).strip().lower() for it in curr_items if str(it).strip()
-                        }
-                        for item_str in new_items:
-                            s_val = str(item_str).strip()
-                            if s_val and s_val.lower() not in existing_items_lower:
-                                curr_items.append(s_val)
-                                existing_items_lower.add(s_val.lower())
+                        curr_sec["items"] = _merge_str_list(curr_sec.get("items", []), new_items)
                     new_content = str(new_sec.get("content") or "").strip()
                     if new_content:
                         curr_sec["content"] = new_content

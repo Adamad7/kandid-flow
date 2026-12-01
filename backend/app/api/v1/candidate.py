@@ -1,14 +1,20 @@
 """Candidate Profile knowledge base API endpoints."""
 
+import copy
 import logging
+from pathlib import Path
+from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.database import get_db_session
 from app.models.candidate import CandidateProfile
 from app.schemas.candidate import (
+    DEFAULT_SECTION_CONFIGS,
     CandidateAIFillRequest,
     CandidateProfileRead,
     CandidateProfileUpdate,
@@ -18,6 +24,9 @@ from app.services.candidate_parser import candidate_parser
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/candidate", tags=["Candidate"])
+
+_MAX_AI_FILL_FILE_BYTES = 1_048_576
+_ALLOWED_AI_FILL_EXTENSIONS = {".txt", ".md"}
 
 
 @router.get(
@@ -63,32 +72,48 @@ async def update_candidate_profile(
         s.model_dump(mode="json") if hasattr(s, "model_dump") else s
         for s in (update_data.sections or [])
     ]
+    default_sections_list = (
+        [
+            d.model_dump(mode="json") if hasattr(d, "model_dump") else d
+            for d in update_data.default_sections
+        ]
+        if update_data.default_sections is not None
+        else copy.deepcopy(DEFAULT_SECTION_CONFIGS)
+    )
 
     if not candidate:
         candidate = CandidateProfile(
             full_name=update_data.full_name or "Jan Kowalski",
             contact_info=contact_dict,
             sections=sections_list,
-            default_sections=update_data.default_sections
-            or [
-                "summary",
-                "skills",
-                "experience",
-                "projects",
-                "education",
-            ],
+            default_sections=default_sections_list,
         )
         db.add(candidate)
     else:
         update_dict = update_data.model_dump(exclude_unset=True)
         for field, value in update_dict.items():
-            if field == "contact_info" and hasattr(value, "model_dump"):
-                value = value.model_dump(mode="json")
-            elif field == "sections" and isinstance(value, list):
-                value = [
-                    s.model_dump(mode="json") if hasattr(s, "model_dump") else s for s in value
-                ]
+            if field == "contact_info":
+                if value is None:
+                    value = {}
+                elif hasattr(value, "model_dump"):
+                    value = value.model_dump(mode="json")
+            elif field == "sections":
+                if value is None:
+                    value = []
+                elif isinstance(value, list):
+                    value = [
+                        s.model_dump(mode="json") if hasattr(s, "model_dump") else s for s in value
+                    ]
+            elif field == "default_sections":
+                if value is None:
+                    value = copy.deepcopy(DEFAULT_SECTION_CONFIGS)
+                elif isinstance(value, list):
+                    value = [
+                        d.model_dump(mode="json") if hasattr(d, "model_dump") else d for d in value
+                    ]
             setattr(candidate, field, value)
+            if field in ("contact_info", "sections", "default_sections"):
+                flag_modified(candidate, field)
 
     await db.commit()
     await db.refresh(candidate)
@@ -108,6 +133,36 @@ async def reset_candidate_profile_to_default(
     return CandidateProfileRead.model_validate(candidate)
 
 
+async def _execute_ai_fill(
+    request: CandidateAIFillRequest,
+    db: AsyncSession,
+) -> CandidateProfileRead:
+    """Execute candidate AI fill with clean HTTP status mapping."""
+    try:
+        candidate = await candidate_parser.parse_and_apply(request, db)
+        return CandidateProfileRead.model_validate(candidate)
+    except HTTPException:
+        raise
+    except (ValidationError, ValueError) as exc:
+        logger.warning("AI fill validation error: %s", exc)
+        raise HTTPException(
+            status_code=422,
+            detail=f"Nieprawidłowe dane wejściowe dla przetwarzania AI: {exc}",
+        ) from exc
+    except RuntimeError as exc:
+        logger.error("AI fill LLM execution failure: %s", exc, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=str(exc),
+        ) from exc
+    except Exception as exc:
+        logger.error("AI fill unexpected failure: %s", exc, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Błąd podczas przetwarzania profilu przez AI: {exc}",
+        ) from exc
+
+
 @router.post(
     "/ai-fill",
     response_model=CandidateProfileRead,
@@ -118,12 +173,87 @@ async def ai_fill_candidate_profile(
     db: AsyncSession = Depends(get_db_session),
 ) -> CandidateProfileRead:
     """Extract candidate profile details from raw text and merge or replace knowledge base."""
-    try:
-        candidate = await candidate_parser.parse_and_apply(request, db)
-        return CandidateProfileRead.model_validate(candidate)
-    except Exception as exc:
-        logger.error("AI fill failed: %s", exc, exc_info=True)
+    return await _execute_ai_fill(request, db)
+
+
+@router.post(
+    "/ai-fill-file",
+    response_model=CandidateProfileRead,
+    summary="Fill candidate profile knowledge base from uploaded .txt/.md file",
+)
+async def ai_fill_candidate_profile_from_file(
+    file: UploadFile = File(..., description="Plik tekstowy (.txt lub .md) do przetworzenia"),
+    mode: Literal["merge", "replace"] = Form("merge"),
+    llm_provider: Literal["default", "local", "api", "ollama", "gemini", "openai"] = Form(
+        "default"
+    ),
+    llm_model: str | None = Form(None),
+    api_key: str | None = Form(None),
+    enable_thinking: bool | None = Form(None),
+    context_window: int | None = Form(None),
+    db: AsyncSession = Depends(get_db_session),
+) -> CandidateProfileRead:
+    """Extract candidate profile details from an uploaded .txt or .md file."""
+    filename = (file.filename or "").strip()
+    ext = Path(filename).suffix.lower()
+    if ext not in _ALLOWED_AI_FILL_EXTENSIONS:
         raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Błąd podczas przetwarzania profilu przez AI: {exc}",
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "Nieobsługiwany format pliku. Prześlij plik tekstowy z rozszerzeniem .txt lub .md."
+            ),
+        )
+
+    raw_bytes = await file.read(_MAX_AI_FILL_FILE_BYTES + 1)
+    if len(raw_bytes) > _MAX_AI_FILL_FILE_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail="Plik przekracza maksymalny dozwolony rozmiar 1 MB.",
+        )
+
+    if b"\x00" in raw_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Plik zawiera dane binarne i nie może zostać przetworzony jako tekst.",
+        )
+
+    try:
+        decoded_text = raw_bytes.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Nie udało się zdekodować pliku jako UTF-8. Zapisz plik w kodowaniu UTF-8.",
         ) from exc
+
+    stripped_text = decoded_text.strip()
+    if len(stripped_text) < 5:
+        raise HTTPException(
+            status_code=422,
+            detail="Zawartość pliku jest zbyt krótka (wymagane co najmniej 5 znaków tekstu).",
+        )
+    if len(stripped_text) > 200_000:
+        raise HTTPException(
+            status_code=422,
+            detail="Zawartość pliku przekracza maksymalny limit 200 000 znaków.",
+        )
+
+    clean_model = llm_model.strip() or None if llm_model is not None else None
+    clean_api_key = api_key.strip() or None if api_key is not None else None
+
+    try:
+        request = CandidateAIFillRequest(
+            text=stripped_text,
+            mode=mode,
+            llm_provider=llm_provider,
+            llm_model=clean_model,
+            api_key=clean_api_key,
+            enable_thinking=enable_thinking,
+            context_window=context_window,
+        )
+    except ValidationError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Nieprawidłowe parametry żądania: {exc}",
+        ) from exc
+
+    return await _execute_ai_fill(request, db)

@@ -10,6 +10,7 @@ import type {
   BaseCVPresetCreate,
   BaseCVPresetRead,
   BaseCVPresetUpdate,
+  CandidateAIFillFileOptions,
   CandidateAIFillRequest,
   CandidateProfileRead,
   CandidateProfileUpdate,
@@ -254,6 +255,40 @@ export const api = {
       return request<CandidateProfileRead>("/api/v1/candidate/ai-fill", {
         method: "POST",
         body: JSON.stringify(payload),
+      });
+    },
+
+    aiFillFile: (
+      file: File,
+      options: CandidateAIFillFileOptions = {}
+    ): Promise<CandidateProfileRead> => {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("mode", options.mode ?? "merge");
+      formData.append("llm_provider", options.llm_provider ?? "default");
+
+      if (options.llm_model && options.llm_model.trim()) {
+        formData.append("llm_model", options.llm_model.trim());
+      }
+      if (options.api_key && options.api_key.trim()) {
+        formData.append("api_key", options.api_key.trim());
+      }
+      if (
+        options.enable_thinking !== undefined &&
+        options.enable_thinking !== null
+      ) {
+        formData.append("enable_thinking", String(options.enable_thinking));
+      }
+      if (
+        options.context_window !== undefined &&
+        options.context_window !== null
+      ) {
+        formData.append("context_window", String(options.context_window));
+      }
+
+      return request<CandidateProfileRead>("/api/v1/candidate/ai-fill-file", {
+        method: "POST",
+        body: formData,
       });
     },
   },

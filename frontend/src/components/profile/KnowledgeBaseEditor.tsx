@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   User,
   Plus,
@@ -24,8 +24,9 @@ import {
   Trophy,
   Heart,
   X,
+  RefreshCw,
 } from "lucide-react";
-import { api } from "../../lib/api";
+import { api, ApiError } from "../../lib/api";
 import { SUGGESTED_LANGUAGE_LEVELS } from "../../lib/constants";
 import type {
   CandidateContactInfo,
@@ -135,6 +136,84 @@ export const STANDARD_SECTION_DEFAULTS: {
   },
 ];
 
+const STANDARD_SECTION_TYPES = [
+  "summary",
+  "skills",
+  "experience",
+  "projects",
+  "education",
+  "certificates",
+  "languages",
+  "trainings",
+  "achievements",
+  "interests",
+  "clause",
+  "pagebreak",
+];
+
+const DEFAULT_SECTION_MODES: SectionDefaultConfig[] = [
+  { id: "summary", mode: "ai" },
+  { id: "skills", mode: "ai" },
+  { id: "experience", mode: "ai" },
+  { id: "projects", mode: "ai" },
+  { id: "education", mode: "raw" },
+  { id: "certificates", mode: "raw" },
+  { id: "languages", mode: "raw" },
+  { id: "trainings", mode: "raw" },
+  { id: "achievements", mode: "ai" },
+  { id: "interests", mode: "raw" },
+  { id: "clause", mode: "ai" },
+];
+
+function cloneData<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+function normalizeDefaultSections(rawDefSecs: unknown): SectionDefaultConfig[] {
+  if (Array.isArray(rawDefSecs) && rawDefSecs.length > 0) {
+    return rawDefSecs.map((item: unknown) => {
+      if (typeof item === "string") {
+        return { id: item, mode: "ai" as SectionGenerationMode };
+      }
+      const obj = item as { id: string; mode?: SectionGenerationMode };
+      return { id: obj.id, mode: (obj.mode || "ai") as SectionGenerationMode };
+    });
+  }
+  return cloneData(DEFAULT_SECTION_MODES);
+}
+
+function sanitizeSection(sec: CandidateSectionBlock): CandidateSectionBlock {
+  if (sec.type === "experience") {
+    const expSec = sec as ExperienceSectionBlock;
+    return {
+      ...expSec,
+      items: (expSec.items || []).map((item) => ({
+        ...item,
+        highlights: (item.highlights || [])
+          .map((l) => l.trim())
+          .filter((l) => l.length > 0),
+      })),
+    };
+  }
+  if (
+    sec.type === "custom" ||
+    (!STANDARD_SECTION_TYPES.includes(sec.type) && sec.type !== "pagebreak")
+  ) {
+    const customSec = sec as CustomSectionBlock;
+    return {
+      ...customSec,
+      items: (customSec.items || [])
+        .map((i) => i.trim())
+        .filter((i) => i.length > 0),
+    };
+  }
+  return sec;
+}
+
+function sanitizeSections(secs: CandidateSectionBlock[]): CandidateSectionBlock[] {
+  return secs.map(sanitizeSection);
+}
+
 export const ensureStandardSections = (secs: CandidateSectionBlock[]): CandidateSectionBlock[] => {
   const result: CandidateSectionBlock[] = [...secs];
   for (const std of STANDARD_SECTION_DEFAULTS) {
@@ -147,11 +226,13 @@ export const ensureStandardSections = (secs: CandidateSectionBlock[]): Candidate
 };
 
 export const KnowledgeBaseEditor: React.FC = () => {
-  const [, setProfile] = useState<CandidateProfileRead | null>(null);
+  const [profile, setProfile] = useState<CandidateProfileRead | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [isUninitializedProfile, setIsUninitializedProfile] = useState(false);
 
   // Per-section saving and success states
-  // Keys: "contact", "defaults", sectionId (e.g. "summary", "skills", custom ids...)
+  // Keys: "all", "contact", sectionId (e.g. "summary", "skills", custom ids...)
   const [savingSections, setSavingSections] = useState<Record<string, boolean>>({});
   const [successSections, setSuccessSections] = useState<Record<string, boolean>>({});
   const [sectionErrors, setSectionErrors] = useState<Record<string, string>>({});
@@ -165,23 +246,14 @@ export const KnowledgeBaseEditor: React.FC = () => {
   // Current Form State
   const [fullName, setFullName] = useState("");
   const [contactInfo, setContactInfo] = useState<CandidateContactInfo>({});
-  const [defaultSections, setDefaultSections] = useState<SectionDefaultConfig[]>([
-    { id: "summary", mode: "ai" },
-    { id: "skills", mode: "ai" },
-    { id: "experience", mode: "ai" },
-    { id: "projects", mode: "ai" },
-    { id: "education", mode: "raw" },
-    { id: "certificates", mode: "raw" },
-    { id: "languages", mode: "raw" },
-    { id: "trainings", mode: "raw" },
-    { id: "achievements", mode: "ai" },
-    { id: "interests", mode: "raw" },
-    { id: "clause", mode: "ai" },
-  ]);
+  const [defaultSections, setDefaultSections] = useState<SectionDefaultConfig[]>(
+    cloneData(DEFAULT_SECTION_MODES)
+  );
   const [sections, setSections] = useState<CandidateSectionBlock[]>([]);
 
   // Skills interactive management states
   const [newSkillInputs, setNewSkillInputs] = useState<Record<number, string>>({});
+  const [skillDuplicateNotice, setSkillDuplicateNotice] = useState<Record<number, string>>({});
   const [editingSkill, setEditingSkill] = useState<{
     catIndex: number;
     skillIndex: number;
@@ -192,6 +264,14 @@ export const KnowledgeBaseEditor: React.FC = () => {
     name: string;
   } | null>(null);
 
+  // Custom section deletion modal state
+  const [sectionToDelete, setSectionToDelete] = useState<{
+    id: string;
+    title: string;
+  } | null>(null);
+  const [isDeletingSection, setIsDeletingSection] = useState(false);
+  const [deleteSectionError, setDeleteSectionError] = useState<string | null>(null);
+
   // Raw text states for comma-separated inputs (projects, interests)
   const [projectTechsRaw, setProjectTechsRaw] = useState<Record<number, string>>({});
   const [interestTagsRaw, setInterestTagsRaw] = useState<string>("");
@@ -199,50 +279,29 @@ export const KnowledgeBaseEditor: React.FC = () => {
   // Reset confirmation modal & AI modal state
   const [isResetModalOpen, setIsResetModalOpen] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
+  const [resetError, setResetError] = useState<string | null>(null);
   const [isAIModalOpen, setIsAIModalOpen] = useState(false);
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
 
-  const applyProfileData = (data: CandidateProfileRead) => {
-    setProfile(data);
+  const timersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
 
-    const fName = data.full_name || "";
-    const cInfo = data.contact_info || {};
-    const rawDefSecs = data.default_sections || [];
-    const rawSecs = data.sections || [];
-    const secs = ensureStandardSections(rawSecs);
+  const scheduleTimeout = useCallback((fn: () => void, delayMs: number) => {
+    const timerId = setTimeout(() => {
+      timersRef.current.delete(timerId);
+      fn();
+    }, delayMs);
+    timersRef.current.add(timerId);
+  }, []);
 
-    let defSecs: SectionDefaultConfig[] = [];
-    if (Array.isArray(rawDefSecs) && rawDefSecs.length > 0) {
-      defSecs = rawDefSecs.map((item: unknown) => {
-        if (typeof item === "string") {
-          return { id: item, mode: "ai" as SectionGenerationMode };
-        }
-        const obj = item as { id: string; mode?: SectionGenerationMode };
-        return { id: obj.id, mode: (obj.mode || "ai") as SectionGenerationMode };
-      });
-    } else {
-      defSecs = [
-        { id: "summary", mode: "ai" },
-        { id: "skills", mode: "ai" },
-        { id: "experience", mode: "ai" },
-        { id: "projects", mode: "ai" },
-        { id: "education", mode: "raw" },
-        { id: "certificates", mode: "raw" },
-        { id: "languages", mode: "raw" },
-        { id: "trainings", mode: "raw" },
-        { id: "achievements", mode: "ai" },
-        { id: "interests", mode: "raw" },
-        { id: "clause", mode: "ai" },
-      ];
-    }
+  useEffect(() => {
+    const timers = timersRef.current;
+    return () => {
+      timers.forEach((timerId) => clearTimeout(timerId));
+      timers.clear();
+    };
+  }, []);
 
-    setFullName(fName);
-    setContactInfo(cInfo);
-    setDefaultSections(defSecs);
-    setSections(secs);
-
-    // Initialize raw text for project technologies
-    const pSec = secs.find((s) => s.type === "projects") as ProjectsSectionBlock | undefined;
+  const syncProjectTechsRaw = useCallback((pSec: ProjectsSectionBlock | undefined) => {
     if (pSec?.items) {
       const rawPMap: Record<number, string> = {};
       pSec.items.forEach((proj, idx) => {
@@ -252,31 +311,63 @@ export const KnowledgeBaseEditor: React.FC = () => {
     } else {
       setProjectTechsRaw({});
     }
+  }, []);
 
-    // Initialize raw text for interests
-    const iSec = secs.find((s) => s.type === "interests") as InterestsSectionBlock | undefined;
+  const syncInterestTagsRaw = useCallback((iSec: InterestsSectionBlock | undefined) => {
     if (iSec?.items && Array.isArray(iSec.items)) {
       setInterestTagsRaw(iSec.items.join(", "));
     } else {
       setInterestTagsRaw("");
     }
+  }, []);
 
-    setInitialFullName(fName);
-    setInitialContactInfo(JSON.parse(JSON.stringify(cInfo)));
-    setInitialDefaultSections(JSON.parse(JSON.stringify(defSecs)));
-    setInitialSections(JSON.parse(JSON.stringify(secs)));
-  };
+  const applyProfileData = useCallback(
+    (data: CandidateProfileRead) => {
+      setProfile(data);
+      setLoadError(null);
+      setIsUninitializedProfile(false);
+      setSectionErrors({});
+
+      const fName = data.full_name || "";
+      const cInfo = data.contact_info || {};
+      const secs = ensureStandardSections(data.sections || []);
+      const defSecs = normalizeDefaultSections(data.default_sections);
+
+      setFullName(fName);
+      setContactInfo(cInfo);
+      setDefaultSections(defSecs);
+      setSections(secs);
+
+      syncProjectTechsRaw(
+        secs.find((s) => s.type === "projects") as ProjectsSectionBlock | undefined
+      );
+      syncInterestTagsRaw(
+        secs.find((s) => s.type === "interests") as InterestsSectionBlock | undefined
+      );
+
+      setInitialFullName(fName);
+      setInitialContactInfo(cloneData(cInfo));
+      setInitialDefaultSections(cloneData(defSecs));
+      setInitialSections(cloneData(secs));
+    },
+    [syncInterestTagsRaw, syncProjectTechsRaw]
+  );
 
   const handleResetConfirm = async () => {
     try {
       setIsResetting(true);
+      setResetError(null);
       const updated = await api.candidate.resetDefault();
       applyProfileData(updated);
       setIsResetModalOpen(false);
       setFeedbackMessage("Przywrócono domyślne dane testowe kandydata (Jan Kowalski).");
-      setTimeout(() => setFeedbackMessage(null), 5000);
-    } catch {
-      alert("Wystąpił błąd podczas przywracania danych testowych.");
+      scheduleTimeout(() => setFeedbackMessage(null), 5000);
+    } catch (err: unknown) {
+      setResetError(
+        err instanceof ApiError
+          ? err.detail
+          : "Wystąpił błąd podczas przywracania danych testowych."
+      );
     } finally {
       setIsResetting(false);
     }
@@ -285,168 +376,257 @@ export const KnowledgeBaseEditor: React.FC = () => {
   const handleAISuccess = (updated: CandidateProfileRead) => {
     applyProfileData(updated);
     setFeedbackMessage("Pomyślnie zaktualizowano bazę wiedzy przy użyciu AI!");
-    setTimeout(() => setFeedbackMessage(null), 5000);
+    scheduleTimeout(() => setFeedbackMessage(null), 5000);
   };
 
-  useEffect(() => {
-    fetchProfile();
-  }, []);
-
-  const fetchProfile = async () => {
+  const fetchProfile = useCallback(async () => {
     try {
       setIsLoading(true);
+      setLoadError(null);
       const data = await api.candidate.get();
       applyProfileData(data);
-    } catch {
-      // If 404 or error, initialize defaults
-      const fName = "Jan Kowalski";
-      const cInfo = {
-        email: "jan.kowalski@example.com",
-        phone: "+48 123 456 789",
-        location: "Warszawa, Polska",
-      };
-      const defSecs: SectionDefaultConfig[] = [
-        { id: "summary", mode: "ai" },
-        { id: "skills", mode: "ai" },
-        { id: "experience", mode: "ai" },
-        { id: "projects", mode: "ai" },
-        { id: "education", mode: "raw" },
-        { id: "certificates", mode: "raw" },
-        { id: "languages", mode: "raw" },
-        { id: "trainings", mode: "raw" },
-        { id: "achievements", mode: "ai" },
-        { id: "interests", mode: "raw" },
-        { id: "clause", mode: "ai" },
-      ];
-      const rawSecs: CandidateSectionBlock[] = [
-        {
-          id: "summary",
-          type: "summary",
-          title: "O mnie",
-          content: "Doświadczony inżynier oprogramowania zorientowany na wyniki.",
-        },
-        {
-          id: "skills",
-          type: "skills",
-          title: "Umiejętności",
-          items: [
-            { category: "Języki i Technologie", skills: ["TypeScript", "Python", "Go"] },
-            { category: "Frameworki", skills: ["React", "FastAPI", "Tailwind CSS"] },
-          ],
-        },
-        {
-          id: "experience",
-          type: "experience",
-          title: "Doświadczenie zawodowe",
-          items: [
-            {
-              position: "Senior Software Engineer",
-              company: "Tech Corp",
-              location: "Warszawa (Hybrydowo)",
-              start_date: "2021",
-              end_date: "present",
-              highlights: [
-                "Projektowanie skalowalnych mikrousług w chmurze AWS",
-                "Optymalizacja wydajności bazy danych PostgreSQL",
-              ],
-            },
-          ],
-        },
-        {
-          id: "projects",
-          type: "projects",
-          title: "Projekty",
-          items: [
-            {
-              name: "KandidFlow",
-              role: "Główny Architekt",
-              url: "https://github.com/example/kandid-flow",
-              start_date: "2024",
-              end_date: "present",
-              description: "Autonomiczna platforma do zarządzania procesem rekrutacji IT.",
-              technologies: ["React", "TypeScript", "FastAPI", "PostgreSQL"],
-            },
-          ],
-        },
-        {
-          id: "education",
-          type: "education",
-          title: "Edukacja",
-          items: [
-            {
-              institution: "Politechnika Warszawska",
-              degree: "Magister Inżynier",
-              field_of_study: "Informatyka",
-              start_date: "2015",
-              end_date: "2020",
-            },
-          ],
-        },
-        {
-          id: "clause",
-          type: "clause",
-          title: "Klauzula RODO",
-          content:
-            "Wyrażam zgodę na przetwarzanie moich danych osobowych dla potrzeb niezbędnych do realizacji procesu rekrutacji zgodnie z RODO.",
-        },
-      ];
-      const secs = ensureStandardSections(rawSecs);
+    } catch (err: unknown) {
+      if (err instanceof ApiError && err.status === 404) {
+        setIsUninitializedProfile(true);
+        const fName = "Jan Kowalski";
+        const cInfo: CandidateContactInfo = {
+          email: "jan.kowalski@example.com",
+          phone: "+48 123 456 789",
+          location: "Warszawa, Polska",
+        };
+        const defSecs = cloneData(DEFAULT_SECTION_MODES);
+        const rawSecs: CandidateSectionBlock[] = [
+          {
+            id: "summary",
+            type: "summary",
+            title: "O mnie",
+            content: "Doświadczony inżynier oprogramowania zorientowany na wyniki.",
+          },
+          {
+            id: "skills",
+            type: "skills",
+            title: "Umiejętności",
+            items: [
+              { category: "Języki i Technologie", skills: ["TypeScript", "Python", "Go"] },
+              { category: "Frameworki", skills: ["React", "FastAPI", "Tailwind CSS"] },
+            ],
+          },
+          {
+            id: "experience",
+            type: "experience",
+            title: "Doświadczenie zawodowe",
+            items: [
+              {
+                position: "Senior Software Engineer",
+                company: "Tech Corp",
+                location: "Warszawa (Hybrydowo)",
+                start_date: "2021",
+                end_date: "present",
+                highlights: [
+                  "Projektowanie skalowalnych mikrousług w chmurze AWS",
+                  "Optymalizacja wydajności bazy danych PostgreSQL",
+                ],
+              },
+            ],
+          },
+          {
+            id: "projects",
+            type: "projects",
+            title: "Projekty",
+            items: [
+              {
+                name: "KandidFlow",
+                role: "Główny Architekt",
+                url: "https://github.com/example/kandid-flow",
+                start_date: "2024",
+                end_date: "present",
+                description: "Autonomiczna platforma do zarządzania procesem rekrutacji IT.",
+                technologies: ["React", "TypeScript", "FastAPI", "PostgreSQL"],
+              },
+            ],
+          },
+          {
+            id: "education",
+            type: "education",
+            title: "Edukacja",
+            items: [
+              {
+                institution: "Politechnika Warszawska",
+                degree: "Magister Inżynier",
+                field_of_study: "Informatyka",
+                start_date: "2015",
+                end_date: "2020",
+              },
+            ],
+          },
+          {
+            id: "clause",
+            type: "clause",
+            title: "Klauzula RODO",
+            content:
+              "Wyrażam zgodę na przetwarzanie moich danych osobowych dla potrzeb niezbędnych do realizacji procesu rekrutacji zgodnie z RODO.",
+          },
+        ];
+        const secs = ensureStandardSections(rawSecs);
 
-      setFullName(fName);
-      setContactInfo(cInfo);
-      setDefaultSections(defSecs);
-      setSections(secs);
+        setFullName(fName);
+        setContactInfo(cInfo);
+        setDefaultSections(defSecs);
+        setSections(secs);
 
-      setProjectTechsRaw({
-        0: "React, TypeScript, FastAPI, PostgreSQL",
-      });
+        setProjectTechsRaw({
+          0: "React, TypeScript, FastAPI, PostgreSQL",
+        });
+        setInterestTagsRaw("");
 
-      setInitialFullName(fName);
-      setInitialContactInfo(JSON.parse(JSON.stringify(cInfo)));
-      setInitialDefaultSections(JSON.parse(JSON.stringify(defSecs)));
-      setInitialSections(JSON.parse(JSON.stringify(secs)));
+        setInitialFullName(fName);
+        setInitialContactInfo(cloneData(cInfo));
+        setInitialDefaultSections(cloneData(defSecs));
+        setInitialSections(cloneData(secs));
+      } else {
+        setLoadError(
+          err instanceof ApiError
+            ? err.detail
+            : err instanceof Error && err.message
+            ? err.message
+            : "Nie udało się połączyć z serwerem. Sprawdź, czy backend działa poprawnie."
+        );
+      }
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [applyProfileData]);
 
-  // Helper to save whole profile or single section
-  const saveProfileData = async (sectionKey: string, customSectionsList?: CandidateSectionBlock[]) => {
+  useEffect(() => {
+    fetchProfile();
+  }, [fetchProfile]);
+
+  // True per-section or full-profile save
+  const saveProfileData = async (sectionKey: string) => {
+    setSectionErrors((prev) => {
+      const next = { ...prev };
+      delete next[sectionKey];
+      if (sectionKey === "all") {
+        delete next.contact;
+      }
+      return next;
+    });
+
+    const trimmedName = fullName.trim();
+
+    if (sectionKey === "all" || sectionKey === "contact") {
+      if (!trimmedName) {
+        setSectionErrors((prev) => ({
+          ...prev,
+          [sectionKey]: "Imię i nazwisko nie może być puste.",
+          ...(sectionKey === "all"
+            ? { contact: "Imię i nazwisko nie może być puste." }
+            : {}),
+        }));
+        return;
+      }
+    }
+
     try {
       setSavingSections((prev) => ({ ...prev, [sectionKey]: true }));
-      setSectionErrors((prev) => {
-        const next = { ...prev };
-        delete next[sectionKey];
-        return next;
-      });
 
-      const currentSecs = customSectionsList || sections;
-      const payload: CandidateProfileUpdate = {
-        full_name: fullName,
-        contact_info: contactInfo,
-        default_sections: defaultSections,
-        sections: currentSecs,
-      };
+      if (sectionKey === "all") {
+        const sanitizedAll = sanitizeSections(sections);
+        const payload: CandidateProfileUpdate = {
+          full_name: trimmedName,
+          contact_info: contactInfo,
+          default_sections: defaultSections,
+          sections: sanitizedAll,
+        };
+        const updated = await api.candidate.update(payload);
+        applyProfileData(updated);
+      } else if (sectionKey === "contact") {
+        const payload: CandidateProfileUpdate = {
+          full_name: trimmedName,
+          contact_info: contactInfo,
+          default_sections: defaultSections,
+          sections: sanitizeSections(initialSections),
+        };
+        const updated = await api.candidate.update(payload);
+        setProfile(updated);
+        setIsUninitializedProfile(false);
 
-      const updated = await api.candidate.update(payload);
-      setProfile(updated);
+        const nextName = updated.full_name || "";
+        const nextContact = updated.contact_info || {};
+        const nextDefaults = normalizeDefaultSections(updated.default_sections);
 
-      // Update initial baseline snapshots
-      setInitialFullName(updated.full_name || "");
-      setInitialContactInfo(JSON.parse(JSON.stringify(updated.contact_info || {})));
-      setInitialDefaultSections(JSON.parse(JSON.stringify(updated.default_sections || [])));
-      const ensuredSecs = ensureStandardSections(updated.sections || []);
-      setSections(ensuredSecs);
-      setInitialSections(JSON.parse(JSON.stringify(ensuredSecs)));
+        setFullName(nextName);
+        setContactInfo(nextContact);
+        setDefaultSections(nextDefaults);
+
+        setInitialFullName(nextName);
+        setInitialContactInfo(cloneData(nextContact));
+        setInitialDefaultSections(cloneData(nextDefaults));
+      } else {
+        const currentSec = sections.find((s) => s.id === sectionKey);
+        if (!currentSec) return;
+
+        const effectiveName = initialFullName.trim() || trimmedName;
+        if (!effectiveName) {
+          setSectionErrors((prev) => ({
+            ...prev,
+            [sectionKey]: "Najpierw uzupełnij imię i nazwisko w danych kontaktowych.",
+          }));
+          return;
+        }
+
+        const sanitizedCurrent = sanitizeSection(currentSec);
+        const sanitizedInitial = sanitizeSections(initialSections);
+        const existsInInitial = sanitizedInitial.some((s) => s.id === sectionKey);
+        const mergedSections = existsInInitial
+          ? sanitizedInitial.map((s) => (s.id === sectionKey ? sanitizedCurrent : s))
+          : [...sanitizedInitial, sanitizedCurrent];
+
+        const payload: CandidateProfileUpdate = {
+          full_name: effectiveName,
+          contact_info: initialContactInfo,
+          default_sections: initialDefaultSections,
+          sections: mergedSections,
+        };
+
+        const updated = await api.candidate.update(payload);
+        setProfile(updated);
+        setIsUninitializedProfile(false);
+
+        const ensuredUpdated = ensureStandardSections(updated.sections || []);
+        const savedSec =
+          ensuredUpdated.find((s) => s.id === sectionKey) || sanitizedCurrent;
+
+        setInitialSections((prev) => {
+          const exists = prev.some((s) => s.id === sectionKey);
+          const clonedSaved = cloneData(savedSec);
+          return exists
+            ? prev.map((s) => (s.id === sectionKey ? clonedSaved : s))
+            : [...prev, clonedSaved];
+        });
+
+        setSections((prev) =>
+          prev.map((s) => (s.id === sectionKey ? cloneData(savedSec) : s))
+        );
+
+        if (savedSec.type === "projects") {
+          syncProjectTechsRaw(savedSec as ProjectsSectionBlock);
+        } else if (savedSec.type === "interests") {
+          syncInterestTagsRaw(savedSec as InterestsSectionBlock);
+        }
+      }
 
       setSuccessSections((prev) => ({ ...prev, [sectionKey]: true }));
-      setTimeout(() => {
+      scheduleTimeout(() => {
         setSuccessSections((prev) => ({ ...prev, [sectionKey]: false }));
       }, 3000);
-    } catch {
+    } catch (err: unknown) {
       setSectionErrors((prev) => ({
         ...prev,
-        [sectionKey]: "Nie udało się zapisać zmian sekcji.",
+        [sectionKey]:
+          err instanceof ApiError
+            ? err.detail
+            : "Nie udało się zapisać zmian sekcji.",
       }));
     } finally {
       setSavingSections((prev) => ({ ...prev, [sectionKey]: false }));
@@ -466,13 +646,27 @@ export const KnowledgeBaseEditor: React.FC = () => {
     const initial = initialSections.find((s) => s.id === secId);
     if (!current && !initial) return false;
     if (!current || !initial) return true;
-    return JSON.stringify(current) !== JSON.stringify(initial);
+    return (
+      JSON.stringify(sanitizeSection(current)) !==
+      JSON.stringify(sanitizeSection(initial))
+    );
   };
 
   const isAnyDirty =
     isContactDirty ||
     isDefaultsDirty ||
-    JSON.stringify(sections) !== JSON.stringify(initialSections);
+    JSON.stringify(sanitizeSections(sections)) !==
+      JSON.stringify(sanitizeSections(initialSections));
+
+  useEffect(() => {
+    if (!isAnyDirty) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [isAnyDirty]);
 
   const handleSaveAll = async () => {
     await saveProfileData("all");
@@ -507,13 +701,17 @@ export const KnowledgeBaseEditor: React.FC = () => {
   // Block Modifiers
   const updateSummaryContent = (content: string) => {
     setSections((prev) =>
-      prev.map((s) => (s.id === "summary" ? { ...s, content } : s))
+      prev.map((s) =>
+        s.id === "summary" || s.type === "summary" ? { ...s, content } : s
+      )
     );
   };
 
   const updateClauseContent = (content: string) => {
     setSections((prev) =>
-      prev.map((s) => (s.id === "clause" ? { ...s, content } : s))
+      prev.map((s) =>
+        s.id === "clause" || s.type === "clause" ? { ...s, content } : s
+      )
     );
   };
 
@@ -548,6 +746,41 @@ export const KnowledgeBaseEditor: React.FC = () => {
         return sec;
       })
     );
+
+    setNewSkillInputs((prev) => {
+      const next: Record<number, string> = {};
+      Object.entries(prev).forEach(([key, val]) => {
+        const numKey = Number(key);
+        if (numKey < catIndex) {
+          next[numKey] = val;
+        } else if (numKey > catIndex) {
+          next[numKey - 1] = val;
+        }
+      });
+      return next;
+    });
+
+    setSkillDuplicateNotice((prev) => {
+      const next: Record<number, string> = {};
+      Object.entries(prev).forEach(([key, val]) => {
+        const numKey = Number(key);
+        if (numKey < catIndex) {
+          next[numKey] = val;
+        } else if (numKey > catIndex) {
+          next[numKey - 1] = val;
+        }
+      });
+      return next;
+    });
+
+    setEditingSkill((prev) => {
+      if (!prev) return null;
+      if (prev.catIndex === catIndex) return null;
+      if (prev.catIndex > catIndex) {
+        return { ...prev, catIndex: prev.catIndex - 1 };
+      }
+      return prev;
+    });
   };
 
   const updateSkillCategoryTitle = (catIndex: number, newCategoryName: string) => {
@@ -564,9 +797,32 @@ export const KnowledgeBaseEditor: React.FC = () => {
     );
   };
 
-  const addSkillToCategory = (catIndex: number, skillName: string) => {
+  const addSkillToCategory = (catIndex: number, skillName: string): boolean => {
     const trimmed = skillName.trim();
-    if (!trimmed) return;
+    if (!trimmed) return false;
+
+    const currentSkillsSec = sections.find((sec) => sec.type === "skills") as
+      | SkillsSectionBlock
+      | undefined;
+    const currentCat = currentSkillsSec?.items[catIndex];
+    if (
+      currentCat?.skills?.some(
+        (existing) => existing.trim().toLowerCase() === trimmed.toLowerCase()
+      )
+    ) {
+      setSkillDuplicateNotice((prev) => ({
+        ...prev,
+        [catIndex]: `Umiejętność „${trimmed}” znajduje się już w tej kategorii.`,
+      }));
+      return false;
+    }
+
+    setSkillDuplicateNotice((prev) => {
+      const next = { ...prev };
+      delete next[catIndex];
+      return next;
+    });
+
     setSections((prev) =>
       prev.map((sec) => {
         if (sec.type === "skills") {
@@ -574,6 +830,13 @@ export const KnowledgeBaseEditor: React.FC = () => {
           const items = [...s.items];
           const cat = items[catIndex];
           if (!cat) return sec;
+          if (
+            (cat.skills || []).some(
+              (existing) => existing.trim().toLowerCase() === trimmed.toLowerCase()
+            )
+          ) {
+            return sec;
+          }
           items[catIndex] = {
             ...cat,
             skills: [...(cat.skills || []), trimmed],
@@ -583,6 +846,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
         return sec;
       })
     );
+    return true;
   };
 
   const removeSkillFromCategory = (catIndex: number, skillIndex: number) => {
@@ -685,6 +949,11 @@ export const KnowledgeBaseEditor: React.FC = () => {
 
   // Projects
   const addProjectItem = () => {
+    const currentProjectsSec = sections.find((sec) => sec.type === "projects") as
+      | ProjectsSectionBlock
+      | undefined;
+    const newIdx = currentProjectsSec ? currentProjectsSec.items.length : 0;
+
     setSections((prev) =>
       prev.map((sec) => {
         if (sec.type === "projects") {
@@ -701,8 +970,6 @@ export const KnowledgeBaseEditor: React.FC = () => {
               technologies: ["React", "TypeScript"],
             },
           ];
-          const newIdx = nextItems.length - 1;
-          setProjectTechsRaw((r) => ({ ...r, [newIdx]: "React, TypeScript" }));
           return {
             ...s,
             items: nextItems,
@@ -711,6 +978,8 @@ export const KnowledgeBaseEditor: React.FC = () => {
         return sec;
       })
     );
+
+    setProjectTechsRaw((prev) => ({ ...prev, [newIdx]: "React, TypeScript" }));
   };
 
   const updateProjectItem = (
@@ -753,19 +1022,25 @@ export const KnowledgeBaseEditor: React.FC = () => {
   };
 
   const removeProjectItem = (index: number) => {
+    const currentProjectsSec = sections.find((sec) => sec.type === "projects") as
+      | ProjectsSectionBlock
+      | undefined;
+    if (currentProjectsSec) {
+      const remaining = currentProjectsSec.items.filter((_, idx) => idx !== index);
+      const nextRaw: Record<number, string> = {};
+      remaining.forEach((proj, idx) => {
+        nextRaw[idx] = (proj.technologies || []).join(", ");
+      });
+      setProjectTechsRaw(nextRaw);
+    }
+
     setSections((prev) =>
       prev.map((sec) => {
         if (sec.type === "projects") {
           const s = sec as ProjectsSectionBlock;
-          const items = s.items.filter((_, idx) => idx !== index);
-          const nextRaw: Record<number, string> = {};
-          items.forEach((proj, idx) => {
-            nextRaw[idx] = (proj.technologies || []).join(", ");
-          });
-          setProjectTechsRaw(nextRaw);
           return {
             ...s,
-            items,
+            items: s.items.filter((_, idx) => idx !== index),
           };
         }
         return sec;
@@ -1117,11 +1392,65 @@ export const KnowledgeBaseEditor: React.FC = () => {
     setSections((prev) => [...prev, newSec]);
   };
 
-  const removeSection = async (secId: string) => {
-    if (confirm("Czy na pewno chcesz usunąć tę sekcję z bazy wiedzy?")) {
-      const nextSecs = sections.filter((s) => s.id !== secId);
-      setSections(nextSecs);
-      await saveProfileData(`remove_${secId}`, nextSecs);
+  const requestRemoveSection = (secId: string, secTitle: string) => {
+    setDeleteSectionError(null);
+    setSectionToDelete({ id: secId, title: secTitle || "Własna sekcja" });
+  };
+
+  const handleConfirmDeleteSection = async () => {
+    if (!sectionToDelete) return;
+    const secId = sectionToDelete.id;
+    const isPersisted =
+      profile !== null &&
+      (initialSections.some((s) => s.id === secId) ||
+        initialDefaultSections.some((ds) => ds.id === secId));
+
+    if (!isPersisted) {
+      setSections((prev) => prev.filter((s) => s.id !== secId));
+      setDefaultSections((prev) => prev.filter((ds) => ds.id !== secId));
+      setSectionToDelete(null);
+      return;
+    }
+
+    const effectiveName = initialFullName.trim() || fullName.trim();
+    if (!effectiveName) {
+      setDeleteSectionError(
+        "Nie można zapisać usunięcia sekcji, ponieważ pole Imię i nazwisko jest puste."
+      );
+      return;
+    }
+
+    try {
+      setIsDeletingSection(true);
+      setDeleteSectionError(null);
+      const nextInitialSections = sanitizeSections(initialSections).filter(
+        (s) => s.id !== secId
+      );
+      const nextInitialDefaults = initialDefaultSections.filter(
+        (ds) => ds.id !== secId
+      );
+      const updated = await api.candidate.update({
+        full_name: effectiveName,
+        contact_info: initialContactInfo,
+        default_sections: nextInitialDefaults,
+        sections: nextInitialSections,
+      });
+      setProfile(updated);
+      setSections((prev) => prev.filter((s) => s.id !== secId));
+      setInitialSections((prev) => prev.filter((s) => s.id !== secId));
+      setDefaultSections((prev) => prev.filter((ds) => ds.id !== secId));
+      setInitialDefaultSections((prev) => prev.filter((ds) => ds.id !== secId));
+      setSectionToDelete(null);
+      setFeedbackMessage(`Usunięto sekcję „${sectionToDelete.title}”.`);
+      scheduleTimeout(() => setFeedbackMessage(null), 4000);
+    } catch (err: unknown) {
+      setDeleteSectionError(
+        err instanceof ApiError
+          ? err.detail
+          : "Nie udało się usunąć sekcji z bazy wiedzy."
+      );
+    } finally {
+      setIsDeletingSection(false);
     }
   };
 
@@ -1132,10 +1461,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
   };
 
   const updateCustomSectionItems = (secId: string, itemsText: string) => {
-    const items = itemsText
-      .split("\n")
-      .map((i) => i.trim())
-      .filter(Boolean);
+    const items = itemsText.split("\n");
     setSections((prev) =>
       prev.map((s) => (s.id === secId ? { ...s, items } : s))
     );
@@ -1145,10 +1471,36 @@ export const KnowledgeBaseEditor: React.FC = () => {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
         <div className="flex flex-col items-center gap-3">
-          <div className="w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full animate-spin" />
-          <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
+          <div className="w-8 h-8 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin" />
+          <p className="text-sm font-medium text-slate-500 dark:text-neutral-400">
             Wczytywanie bazy wiedzy o kandydacie...
           </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="max-w-2xl mx-auto py-12">
+        <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-rose-200 dark:border-transparent p-6 sm:p-8 text-center space-y-4">
+          <div className="mx-auto h-12 w-12 rounded-2xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 flex items-center justify-center">
+            <AlertCircle className="h-6 w-6" />
+          </div>
+          <div className="space-y-1.5">
+            <h2 className="text-lg font-bold text-slate-900 dark:text-neutral-100">
+              Nie udało się wczytać bazy wiedzy
+            </h2>
+            <p className="text-sm text-slate-600 dark:text-neutral-400">
+              {loadError}
+            </p>
+          </div>
+          <div className="pt-2">
+            <Button type="button" variant="primary" onClick={fetchProfile} className="gap-2">
+              <RefreshCw className="h-4 w-4" />
+              Spróbuj ponownie
+            </Button>
+          </div>
         </div>
       </div>
     );
@@ -1179,20 +1531,8 @@ export const KnowledgeBaseEditor: React.FC = () => {
     STANDARD_SECTION_DEFAULTS.find((s) => s.id === "clause")!.createDefault()) as ClauseSectionBlock;
   const customSections = sections.filter(
     (s) =>
-      s.type === "custom" ||
-      ![
-        "summary",
-        "skills",
-        "experience",
-        "projects",
-        "education",
-        "certificates",
-        "languages",
-        "trainings",
-        "achievements",
-        "interests",
-        "clause",
-      ].includes(s.type)
+      s.type !== "pagebreak" &&
+      (s.type === "custom" || !STANDARD_SECTION_TYPES.includes(s.type))
   ) as CustomSectionBlock[];
 
   // Reusable Section Save Button Component
@@ -1202,7 +1542,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
     const errorThis = sectionErrors[sectionKey];
 
     return (
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 flex-wrap justify-end">
         {isSuccessThis && (
           <span className="flex items-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-0.5 rounded-full border-2 border-emerald-200 dark:border-emerald-800">
             <Check className="h-3.5 w-3.5" />
@@ -1246,7 +1586,10 @@ export const KnowledgeBaseEditor: React.FC = () => {
         <div className="flex flex-wrap items-center gap-3">
           <Button
             variant="destructive"
-            onClick={() => setIsResetModalOpen(true)}
+            onClick={() => {
+              setResetError(null);
+              setIsResetModalOpen(true);
+            }}
             className="text-sm font-semibold bg-rose-600 hover:bg-rose-700 text-white rounded-xl shadow-none"
           >
             <RotateCcw className="h-4 w-4 mr-2" />
@@ -1281,6 +1624,24 @@ export const KnowledgeBaseEditor: React.FC = () => {
         </div>
       </div>
 
+      {isUninitializedProfile && (
+        <div className="rounded-2xl bg-indigo-50/70 border border-indigo-200/80 p-4 text-sm text-indigo-900 dark:bg-indigo-950/40 dark:border-transparent dark:text-indigo-200 flex items-center gap-3">
+          <AlertCircle className="h-5 w-5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+          <span>
+            Profil kandydata nie został jeszcze zapisany w bazie danych. Wypełnij swoje dane lub użyj funkcji{" "}
+            <strong>Uzupełnij za pomocą AI</strong>, a następnie kliknij{" "}
+            <strong>Zapisz wszystkie zmiany</strong>.
+          </span>
+        </div>
+      )}
+
+      {sectionErrors["all"] && (
+        <div className="rounded-2xl bg-rose-50 border-2 border-rose-200/80 p-4 text-sm text-rose-800 dark:bg-rose-950/40 dark:border-rose-900/60 dark:text-rose-300 flex items-center gap-2.5 shadow-none">
+          <AlertCircle className="h-5 w-5 text-rose-600 dark:text-rose-400 shrink-0" />
+          <span>{sectionErrors["all"]}</span>
+        </div>
+      )}
+
       {feedbackMessage && (
         <div className="rounded-2xl bg-emerald-50 border-2 border-emerald-200/80 p-4 text-sm text-emerald-800 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-300 flex items-center justify-between shadow-none">
           <div className="flex items-center gap-2">
@@ -1314,6 +1675,11 @@ export const KnowledgeBaseEditor: React.FC = () => {
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
             placeholder="np. Jan Kowalski"
+            error={
+              !fullName.trim() && (sectionErrors["contact"] || sectionErrors["all"])
+                ? "Imię i nazwisko nie może być puste."
+                : undefined
+            }
             required
           />
           <Input
@@ -1370,12 +1736,12 @@ export const KnowledgeBaseEditor: React.FC = () => {
         </div>
 
         {/* Default sections selector with 3-position toggle switch */}
-        <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-col gap-3">
+        <div className="pt-4 border-t border-slate-100 dark:border-neutral-800 flex flex-col gap-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-neutral-300">
               Domyślne zachowanie sekcji przy generowaniu CV:
             </label>
-            <span className="text-[11px] text-slate-400 dark:text-slate-500">
+            <span className="text-[11px] text-slate-400 dark:text-neutral-500">
               Konfiguracja domyślna dla każdej nowo tworzonej oferty pracy
             </span>
           </div>
@@ -1466,17 +1832,17 @@ export const KnowledgeBaseEditor: React.FC = () => {
                   key={sec.id}
                   className={`w-full flex flex-col sm:flex-row sm:items-center justify-between p-3.5 rounded-xl border transition-colors duration-150 gap-3 ${
                     isOff
-                      ? "bg-slate-50/50 dark:bg-neutral-950/40 border-slate-200/60 dark:border-neutral-800/60 opacity-60"
+                      ? "bg-slate-50/50 dark:bg-neutral-950/40 border-slate-200/60 dark:border-transparent opacity-60"
                       : isAi
-                      ? "bg-indigo-50/30 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800 shadow-none"
-                      : "bg-white dark:bg-neutral-900 border border-slate-200/80 dark:border-neutral-800 shadow-none"
+                      ? "bg-indigo-50/30 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/70 shadow-none"
+                      : "bg-white dark:bg-neutral-950/60 border border-slate-200/80 dark:border-transparent shadow-none"
                   }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div
                       className={`p-2 rounded-xl shrink-0 ${
                         isOff
-                          ? "bg-slate-200 dark:bg-neutral-800 text-slate-400"
+                          ? "bg-slate-200 dark:bg-neutral-800 text-slate-400 dark:text-neutral-500"
                           : isAi
                           ? "bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400"
                           : "bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400"
@@ -1503,7 +1869,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
                   </div>
 
                   {/* 3-Position Toggle Switch */}
-                  <div className="inline-flex shrink-0 self-end sm:self-auto rounded-xl border border-slate-200 dark:border-neutral-800 p-1 bg-slate-100 dark:bg-neutral-950 text-xs font-semibold">
+                  <div className="inline-flex shrink-0 self-end sm:self-auto rounded-xl border border-slate-200 dark:border-transparent p-1 bg-slate-100 dark:bg-neutral-950 text-xs font-semibold">
                     <button
                       type="button"
                       onClick={() => handleSetDefaultSectionMode(sec.id, "off")}
@@ -1521,7 +1887,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
                       className={`px-2.5 py-1 rounded-lg transition-colors duration-150 select-none whitespace-nowrap font-semibold cursor-pointer ${
                         isRaw
                           ? "bg-slate-900 text-white dark:bg-neutral-800 shadow-none"
-                            : "text-slate-500 hover:text-slate-800 dark:text-neutral-400 dark:hover:text-neutral-200"
+                          : "text-slate-500 hover:text-slate-800 dark:text-neutral-400 dark:hover:text-neutral-200"
                       }`}
                     >
                       Z bazy wiedzy
@@ -1554,17 +1920,17 @@ export const KnowledgeBaseEditor: React.FC = () => {
       {/* O mnie (Summary) Section */}
       {summarySection && (
         <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-neutral-800 pb-3">
             <div className="flex items-center gap-2 flex-1 mr-4">
               <User className="h-5 w-5 text-indigo-600 dark:text-indigo-400 shrink-0" />
               <input
                 type="text"
                 value={summarySection.title}
                 onChange={(e) => updateSectionTitle("summary", e.target.value)}
-                className="font-semibold text-slate-900 dark:text-slate-100 text-sm bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-blue-500 focus:outline-none px-1 py-0.5"
+                className="font-semibold text-slate-900 dark:text-neutral-100 text-sm bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-indigo-500 outline-none focus:outline-none px-1 py-0.5"
                 placeholder="Tytuł sekcji"
               />
-              <span className="text-xs text-slate-400 dark:text-slate-500 font-mono">(Summary)</span>
+              <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(Summary)</span>
             </div>
           </div>
           <Textarea
@@ -1575,7 +1941,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
           />
 
           {/* Bottom Save Action */}
-          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-end">
+          <div className="pt-3 border-t border-slate-100 dark:border-neutral-800 flex justify-end">
             {renderSectionSaveButton("summary", isSectionDirty("summary"))}
           </div>
         </div>
@@ -1584,17 +1950,17 @@ export const KnowledgeBaseEditor: React.FC = () => {
       {/* Skills Section (Umiejętności twarde i miękkie) */}
       {skillsSection && (
         <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-neutral-800 pb-3">
             <div className="flex items-center gap-2 flex-1 mr-4">
               <Code className="h-5 w-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
               <input
                 type="text"
                 value={skillsSection.title}
                 onChange={(e) => updateSectionTitle(skillsSection.id, e.target.value)}
-                className="font-semibold text-slate-900 dark:text-slate-100 text-sm bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-blue-500 focus:outline-none px-1 py-0.5"
+                className="font-semibold text-slate-900 dark:text-neutral-100 text-sm bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-indigo-500 outline-none focus:outline-none px-1 py-0.5"
                 placeholder="Tytuł sekcji"
               />
-              <span className="text-xs text-slate-400 dark:text-slate-500 font-mono">(Skills)</span>
+              <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(Skills)</span>
             </div>
           </div>
 
@@ -1602,17 +1968,17 @@ export const KnowledgeBaseEditor: React.FC = () => {
             {skillsSection.items.map((cat, idx) => (
               <div
                 key={idx}
-                className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/50 p-4 space-y-4"
+                className="rounded-xl border border-slate-200/80 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950/60 p-4 space-y-4"
               >
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2 flex-1">
-                    <Edit2 className="h-3.5 w-3.5 text-slate-400 dark:text-slate-500 shrink-0" />
+                    <Edit2 className="h-3.5 w-3.5 text-slate-400 dark:text-neutral-500 shrink-0" />
                     <input
                       type="text"
                       value={cat.category}
                       onChange={(e) => updateSkillCategoryTitle(idx, e.target.value)}
                       placeholder="Nazwa kategorii (np. Umiejętności twarde, Miękkie, Chmura...)"
-                      className="font-semibold text-sm text-slate-800 dark:text-slate-200 bg-transparent border-b border-dashed border-slate-300 dark:border-slate-700 hover:border-blue-500 focus:border-blue-500 focus:outline-none px-1 py-0.5 w-full max-w-sm"
+                      className="font-semibold text-sm text-slate-800 dark:text-neutral-200 bg-transparent border-b border-dashed border-slate-300 dark:border-neutral-700 hover:border-indigo-500 focus:border-indigo-500 outline-none focus:outline-none px-1 py-0.5 w-full max-w-sm"
                     />
                   </div>
                   <button
@@ -1623,51 +1989,63 @@ export const KnowledgeBaseEditor: React.FC = () => {
                         name: cat.category || `Kategoria #${idx + 1}`,
                       })
                     }
-                    className="text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 p-1 rounded transition-colors"
+                    className="text-slate-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 p-1 rounded transition-colors cursor-pointer"
                     title="Usuń całą kategorię"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
                 </div>
 
-                <div className="w-full sm:w-1/2 flex items-end gap-2">
-                  <div className="flex-1">
-                    <Input
-                      label="Dodaj nową umiejętność"
-                      value={newSkillInputs[idx] || ""}
-                      onChange={(e) =>
-                        setNewSkillInputs((prev) => ({ ...prev, [idx]: e.target.value }))
-                      }
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          const val = (newSkillInputs[idx] || "").trim();
-                          if (val) {
-                            addSkillToCategory(idx, val);
-                            setNewSkillInputs((prev) => ({ ...prev, [idx]: "" }));
+                <div className="space-y-1.5">
+                  <div className="w-full sm:w-1/2 flex items-end gap-2">
+                    <div className="flex-1">
+                      <Input
+                        label="Dodaj nową umiejętność"
+                        value={newSkillInputs[idx] || ""}
+                        onChange={(e) => {
+                          setNewSkillInputs((prev) => ({ ...prev, [idx]: e.target.value }));
+                          if (skillDuplicateNotice[idx]) {
+                            setSkillDuplicateNotice((prev) => {
+                              const next = { ...prev };
+                              delete next[idx];
+                              return next;
+                            });
                           }
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            const val = (newSkillInputs[idx] || "").trim();
+                            if (val && addSkillToCategory(idx, val)) {
+                              setNewSkillInputs((prev) => ({ ...prev, [idx]: "" }));
+                            }
+                          }
+                        }}
+                        placeholder="Wpisz umiejętność i naciśnij Enter..."
+                      />
+                    </div>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      className="h-9.5 px-3 shrink-0"
+                      onClick={() => {
+                        const val = (newSkillInputs[idx] || "").trim();
+                        if (val && addSkillToCategory(idx, val)) {
+                          setNewSkillInputs((prev) => ({ ...prev, [idx]: "" }));
                         }
                       }}
-                      placeholder="Wpisz umiejętność i naciśnij Enter..."
-                    />
+                      disabled={!(newSkillInputs[idx] || "").trim()}
+                      title="Dodaj umiejętność"
+                    >
+                      <Plus className="h-4 w-4" />
+                    </Button>
                   </div>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    className="h-9 px-3 shrink-0"
-                    onClick={() => {
-                      const val = (newSkillInputs[idx] || "").trim();
-                      if (val) {
-                        addSkillToCategory(idx, val);
-                        setNewSkillInputs((prev) => ({ ...prev, [idx]: "" }));
-                      }
-                    }}
-                    disabled={!(newSkillInputs[idx] || "").trim()}
-                    title="Dodaj umiejętność"
-                  >
-                    <Plus className="h-4 w-4" />
-                  </Button>
+                  {skillDuplicateNotice[idx] && (
+                    <p className="text-xs text-amber-600 dark:text-amber-400 font-medium">
+                      {skillDuplicateNotice[idx]}
+                    </p>
+                  )}
                 </div>
 
                 {cat.skills && cat.skills.length > 0 ? (
@@ -1680,7 +2058,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
                         return (
                           <div
                             key={sIdx}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-blue-500 bg-white dark:bg-slate-900 shadow-xs"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-indigo-500 bg-white dark:bg-neutral-900 shadow-xs"
                           >
                             <input
                               type="text"
@@ -1711,7 +2089,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
                                 }
                                 setEditingSkill(null);
                               }}
-                              className="text-sm font-medium text-slate-800 dark:text-slate-200 bg-transparent focus:outline-none w-32 sm:w-40"
+                              className="text-sm font-medium text-slate-800 dark:text-neutral-200 bg-transparent outline-none focus:outline-none w-32 sm:w-40"
                             />
                             <button
                               type="button"
@@ -1732,7 +2110,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
                               type="button"
                               onMouseDown={(e) => e.preventDefault()}
                               onClick={() => setEditingSkill(null)}
-                              className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5 rounded"
+                              className="text-slate-400 hover:text-slate-600 dark:text-neutral-400 dark:hover:text-neutral-200 p-0.5 rounded"
                               title="Anuluj (Esc)"
                             >
                               <X className="h-3.5 w-3.5" />
@@ -1744,7 +2122,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
                       return (
                         <div
                           key={sIdx}
-                          className="px-3 py-1.5 text-sm font-medium rounded-lg border shadow-xs bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 inline-flex items-center gap-2 hover:border-slate-300 dark:hover:border-slate-600 transition-colors"
+                          className="px-3 py-1.5 text-sm font-medium rounded-lg border shadow-xs bg-white dark:bg-neutral-900 border-slate-200 dark:border-transparent text-slate-800 dark:text-neutral-200 inline-flex items-center gap-2 hover:border-slate-300 dark:hover:bg-neutral-800/80 transition-colors"
                         >
                           <span
                             className="cursor-pointer select-none"
@@ -1755,13 +2133,13 @@ export const KnowledgeBaseEditor: React.FC = () => {
                           >
                             {skill}
                           </span>
-                          <div className="flex items-center gap-1 ml-1 border-l border-slate-200 dark:border-slate-700 pl-1.5">
+                          <div className="flex items-center gap-1 ml-1 border-l border-slate-200 dark:border-neutral-700 pl-1.5">
                             <button
                               type="button"
                               onClick={() =>
                                 setEditingSkill({ catIndex: idx, skillIndex: sIdx, value: skill })
                               }
-                              className="text-slate-400 hover:text-blue-600 dark:text-slate-500 dark:hover:text-blue-400 p-0.5 rounded transition-colors"
+                              className="text-slate-400 hover:text-indigo-600 dark:text-neutral-500 dark:hover:text-indigo-400 p-0.5 rounded transition-colors cursor-pointer"
                               title="Edytuj umiejętność"
                             >
                               <Edit2 className="h-3.5 w-3.5" />
@@ -1769,7 +2147,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => removeSkillFromCategory(idx, sIdx)}
-                              className="text-slate-400 hover:text-rose-600 dark:text-slate-500 dark:hover:text-rose-400 p-0.5 rounded transition-colors"
+                              className="text-slate-400 hover:text-rose-600 dark:text-neutral-500 dark:hover:text-rose-400 p-0.5 rounded transition-colors cursor-pointer"
                               title="Usuń umiejętność"
                             >
                               <X className="h-3.5 w-3.5" />
@@ -1780,7 +2158,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
                     })}
                   </div>
                 ) : (
-                  <p className="text-xs text-slate-400 dark:text-slate-500 italic py-1">
+                  <p className="text-xs text-slate-400 dark:text-neutral-500 italic py-1">
                     Brak umiejętności w tej kategorii. Wpisz nazwę w polu powyżej i naciśnij Enter.
                   </p>
                 )}
@@ -1789,7 +2167,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
           </div>
 
           {/* Bottom Actions for Skills: Add Category & Save Section */}
-          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+          <div className="pt-3 border-t border-slate-100 dark:border-neutral-800 flex items-center justify-between">
             <Button size="sm" variant="outline" onClick={addSkillCategory} className="text-xs h-8">
               <Plus className="h-3.5 w-3.5 mr-1" />
               Dodaj kategorię
@@ -1802,17 +2180,17 @@ export const KnowledgeBaseEditor: React.FC = () => {
       {/* Experience Section */}
       {expSection && (
         <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-neutral-800 pb-3">
             <div className="flex items-center gap-2 flex-1 mr-4">
-              <Briefcase className="h-5 w-5 text-blue-600 dark:text-blue-400 shrink-0" />
+              <Briefcase className="h-5 w-5 text-indigo-600 dark:text-indigo-400 shrink-0" />
               <input
                 type="text"
                 value={expSection.title}
                 onChange={(e) => updateSectionTitle(expSection.id, e.target.value)}
-                className="font-semibold text-slate-900 dark:text-slate-100 text-sm bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-blue-500 focus:outline-none px-1 py-0.5"
+                className="font-semibold text-slate-900 dark:text-neutral-100 text-sm bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-indigo-500 outline-none focus:outline-none px-1 py-0.5"
                 placeholder="Tytuł sekcji"
               />
-              <span className="text-xs text-slate-400 dark:text-slate-500 font-mono">(Experience)</span>
+              <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(Experience)</span>
             </div>
           </div>
 
@@ -1820,16 +2198,16 @@ export const KnowledgeBaseEditor: React.FC = () => {
             {expSection.items.map((exp, idx) => (
               <div
                 key={idx}
-                className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/50 p-4 space-y-4"
+                className="rounded-xl border border-slate-200/80 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950/60 p-4 space-y-4"
               >
                 <div className="flex items-center justify-between">
-                  <span className="font-semibold text-sm text-slate-800 dark:text-slate-200">
+                  <span className="font-semibold text-sm text-slate-800 dark:text-neutral-200">
                     Pozycja #{idx + 1}
                   </span>
                   <button
                     type="button"
                     onClick={() => removeExperienceItem(idx)}
-                    className="text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 p-1"
+                    className="text-slate-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 p-1 cursor-pointer"
                     title="Usuń stanowisko"
                   >
                     <Trash2 className="h-4 w-4" />
@@ -1888,7 +2266,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
                     updateExperienceItem(
                       idx,
                       "highlights",
-                      e.target.value.split("\n").filter((l) => l.trim().length > 0)
+                      e.target.value.split("\n")
                     )
                   }
                   rows={3}
@@ -1899,7 +2277,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
           </div>
 
           {/* Bottom Actions for Experience: Add Position & Save Section */}
-          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+          <div className="pt-3 border-t border-slate-100 dark:border-neutral-800 flex items-center justify-between">
             <Button size="sm" variant="outline" onClick={addExperienceItem} className="text-xs h-8">
               <Plus className="h-3.5 w-3.5 mr-1" />
               Dodaj stanowisko
@@ -1912,17 +2290,17 @@ export const KnowledgeBaseEditor: React.FC = () => {
       {/* Projects Section */}
       {projectsSection && (
         <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-neutral-800 pb-3">
             <div className="flex items-center gap-2 flex-1 mr-4">
               <Code className="h-5 w-5 text-purple-600 dark:text-purple-400 shrink-0" />
               <input
                 type="text"
                 value={projectsSection.title}
                 onChange={(e) => updateSectionTitle(projectsSection.id, e.target.value)}
-                className="font-semibold text-slate-900 dark:text-slate-100 text-sm bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-blue-500 focus:outline-none px-1 py-0.5"
+                className="font-semibold text-slate-900 dark:text-neutral-100 text-sm bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-indigo-500 outline-none focus:outline-none px-1 py-0.5"
                 placeholder="Tytuł sekcji"
               />
-              <span className="text-xs text-slate-400 dark:text-slate-500 font-mono">(Projects)</span>
+              <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(Projects)</span>
             </div>
           </div>
 
@@ -1930,16 +2308,16 @@ export const KnowledgeBaseEditor: React.FC = () => {
             {projectsSection.items.map((proj, idx) => (
               <div
                 key={idx}
-                className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/50 p-4 space-y-4"
+                className="rounded-xl border border-slate-200/80 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950/60 p-4 space-y-4"
               >
                 <div className="flex items-center justify-between">
-                  <span className="font-semibold text-sm text-slate-800 dark:text-slate-200">
+                  <span className="font-semibold text-sm text-slate-800 dark:text-neutral-200">
                     Projekt #{idx + 1}
                   </span>
                   <button
                     type="button"
                     onClick={() => removeProjectItem(idx)}
-                    className="text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 p-1"
+                    className="text-slate-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 p-1 cursor-pointer"
                     title="Usuń projekt"
                   >
                     <Trash2 className="h-4 w-4" />
@@ -2011,7 +2389,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
           </div>
 
           {/* Bottom Actions for Projects: Add Project & Save Section */}
-          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+          <div className="pt-3 border-t border-slate-100 dark:border-neutral-800 flex items-center justify-between">
             <Button size="sm" variant="outline" onClick={addProjectItem} className="text-xs h-8">
               <Plus className="h-3.5 w-3.5 mr-1" />
               Dodaj projekt
@@ -2024,17 +2402,17 @@ export const KnowledgeBaseEditor: React.FC = () => {
       {/* Education Section */}
       {eduSection && (
         <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-neutral-800 pb-3">
             <div className="flex items-center gap-2 flex-1 mr-4">
               <GraduationCap className="h-5 w-5 text-indigo-600 dark:text-indigo-400 shrink-0" />
               <input
                 type="text"
                 value={eduSection.title}
                 onChange={(e) => updateSectionTitle(eduSection.id, e.target.value)}
-                className="font-semibold text-slate-900 dark:text-slate-100 text-sm bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-blue-500 focus:outline-none px-1 py-0.5"
+                className="font-semibold text-slate-900 dark:text-neutral-100 text-sm bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-indigo-500 outline-none focus:outline-none px-1 py-0.5"
                 placeholder="Tytuł sekcji"
               />
-              <span className="text-xs text-slate-400 dark:text-slate-500 font-mono">(Education)</span>
+              <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(Education)</span>
             </div>
           </div>
 
@@ -2042,16 +2420,16 @@ export const KnowledgeBaseEditor: React.FC = () => {
             {eduSection.items.map((edu, idx) => (
               <div
                 key={idx}
-                className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/50 p-4 space-y-4"
+                className="rounded-xl border border-slate-200/80 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950/60 p-4 space-y-4"
               >
                 <div className="flex items-center justify-between">
-                  <span className="font-semibold text-sm text-slate-800 dark:text-slate-200">
+                  <span className="font-semibold text-sm text-slate-800 dark:text-neutral-200">
                     Wpis #{idx + 1}
                   </span>
                   <button
                     type="button"
                     onClick={() => removeEducationItem(idx)}
-                    className="text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 p-1"
+                    className="text-slate-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 p-1 cursor-pointer"
                     title="Usuń wpis edukacji"
                   >
                     <Trash2 className="h-4 w-4" />
@@ -2107,7 +2485,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
           </div>
 
           {/* Bottom Actions for Education: Add Entry & Save Section */}
-          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+          <div className="pt-3 border-t border-slate-100 dark:border-neutral-800 flex items-center justify-between">
             <Button size="sm" variant="outline" onClick={addEducationItem} className="text-xs h-8">
               <Plus className="h-3.5 w-3.5 mr-1" />
               Dodaj edukację
@@ -2120,17 +2498,17 @@ export const KnowledgeBaseEditor: React.FC = () => {
       {/* Certificates Section */}
       {certsSection && (
         <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-neutral-800 pb-3">
             <div className="flex items-center gap-2 flex-1 mr-4">
               <Award className="h-5 w-5 text-rose-600 dark:text-rose-400 shrink-0" />
               <input
                 type="text"
                 value={certsSection.title}
                 onChange={(e) => updateSectionTitle(certsSection.id, e.target.value)}
-                className="font-semibold text-slate-900 dark:text-slate-100 text-sm bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-blue-500 focus:outline-none px-1 py-0.5"
+                className="font-semibold text-slate-900 dark:text-neutral-100 text-sm bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-indigo-500 outline-none focus:outline-none px-1 py-0.5"
                 placeholder="Tytuł sekcji"
               />
-              <span className="text-xs text-slate-400 dark:text-slate-500 font-mono">(Certificates)</span>
+              <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(Certificates)</span>
             </div>
           </div>
 
@@ -2138,16 +2516,16 @@ export const KnowledgeBaseEditor: React.FC = () => {
             {certsSection.items.map((cert, idx) => (
               <div
                 key={idx}
-                className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/50 p-4 space-y-4"
+                className="rounded-xl border border-slate-200/80 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950/60 p-4 space-y-4"
               >
                 <div className="flex items-center justify-between">
-                  <span className="font-semibold text-sm text-slate-800 dark:text-slate-200">
+                  <span className="font-semibold text-sm text-slate-800 dark:text-neutral-200">
                     Certyfikat #{idx + 1}
                   </span>
                   <button
                     type="button"
                     onClick={() => removeCertificateItem(idx)}
-                    className="text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 p-1"
+                    className="text-slate-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 p-1 cursor-pointer"
                     title="Usuń certyfikat"
                   >
                     <Trash2 className="h-4 w-4" />
@@ -2190,7 +2568,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
           </div>
 
           {/* Bottom Actions for Certificates: Add Cert & Save Section */}
-          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+          <div className="pt-3 border-t border-slate-100 dark:border-neutral-800 flex items-center justify-between">
             <Button size="sm" variant="outline" onClick={addCertificateItem} className="text-xs h-8">
               <Plus className="h-3.5 w-3.5 mr-1" />
               Dodaj certyfikat
@@ -2203,17 +2581,17 @@ export const KnowledgeBaseEditor: React.FC = () => {
       {/* Languages Section */}
       {languagesSection && (
         <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-neutral-800 pb-3">
             <div className="flex items-center gap-2 flex-1 mr-4">
               <Languages className="h-5 w-5 text-cyan-600 dark:text-cyan-400 shrink-0" />
               <input
                 type="text"
                 value={languagesSection.title}
                 onChange={(e) => updateSectionTitle(languagesSection.id, e.target.value)}
-                className="font-semibold text-slate-900 dark:text-slate-100 text-sm bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-blue-500 focus:outline-none px-1 py-0.5"
+                className="font-semibold text-slate-900 dark:text-neutral-100 text-sm bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-indigo-500 outline-none focus:outline-none px-1 py-0.5"
                 placeholder="Tytuł sekcji"
               />
-              <span className="text-xs text-slate-400 dark:text-slate-500 font-mono">(Languages)</span>
+              <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(Languages)</span>
             </div>
           </div>
 
@@ -2221,16 +2599,16 @@ export const KnowledgeBaseEditor: React.FC = () => {
             {(languagesSection.items || []).map((lang, idx) => (
               <div
                 key={idx}
-                className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/50 p-4 space-y-3"
+                className="rounded-xl border border-slate-200/80 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950/60 p-4 space-y-3"
               >
                 <div className="flex items-center justify-between">
-                  <span className="font-semibold text-sm text-slate-800 dark:text-slate-200">
+                  <span className="font-semibold text-sm text-slate-800 dark:text-neutral-200">
                     Język #{idx + 1}
                   </span>
                   <button
                     type="button"
                     onClick={() => removeLanguageItem(idx)}
-                    className="text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 p-1"
+                    className="text-slate-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 p-1 cursor-pointer"
                     title="Usuń język"
                   >
                     <Trash2 className="h-4 w-4" />
@@ -2259,7 +2637,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
                           key={preset}
                           type="button"
                           onClick={() => updateLanguageItem(idx, "level", preset)}
-                          className="px-1.5 py-0.5 text-[10px] rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-cyan-600 dark:hover:text-cyan-400 hover:border-cyan-500"
+                          className="px-1.5 py-0.5 text-[10px] rounded border border-slate-200 dark:border-transparent bg-white dark:bg-neutral-900 text-slate-600 dark:text-neutral-400 hover:text-cyan-600 dark:hover:text-cyan-400 hover:border-cyan-500 cursor-pointer transition-colors"
                         >
                           {preset}
                         </button>
@@ -2272,7 +2650,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
           </div>
 
           {/* Bottom Actions for Languages */}
-          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+          <div className="pt-3 border-t border-slate-100 dark:border-neutral-800 flex items-center justify-between">
             <Button size="sm" variant="outline" onClick={addLanguageItem} className="text-xs h-8">
               <Plus className="h-3.5 w-3.5 mr-1" />
               Dodaj język
@@ -2285,17 +2663,17 @@ export const KnowledgeBaseEditor: React.FC = () => {
       {/* Trainings Section */}
       {trainingsSection && (
         <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-neutral-800 pb-3">
             <div className="flex items-center gap-2 flex-1 mr-4">
               <BookOpen className="h-5 w-5 text-amber-600 dark:text-amber-400 shrink-0" />
               <input
                 type="text"
                 value={trainingsSection.title}
                 onChange={(e) => updateSectionTitle(trainingsSection.id, e.target.value)}
-                className="font-semibold text-slate-900 dark:text-slate-100 text-sm bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-blue-500 focus:outline-none px-1 py-0.5"
+                className="font-semibold text-slate-900 dark:text-neutral-100 text-sm bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-indigo-500 outline-none focus:outline-none px-1 py-0.5"
                 placeholder="Tytuł sekcji"
               />
-              <span className="text-xs text-slate-400 dark:text-slate-500 font-mono">(Trainings)</span>
+              <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(Trainings)</span>
             </div>
           </div>
 
@@ -2303,16 +2681,16 @@ export const KnowledgeBaseEditor: React.FC = () => {
             {(trainingsSection.items || []).map((trn, idx) => (
               <div
                 key={idx}
-                className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/50 p-4 space-y-4"
+                className="rounded-xl border border-slate-200/80 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950/60 p-4 space-y-4"
               >
                 <div className="flex items-center justify-between">
-                  <span className="font-semibold text-sm text-slate-800 dark:text-slate-200">
+                  <span className="font-semibold text-sm text-slate-800 dark:text-neutral-200">
                     Szkolenie #{idx + 1}
                   </span>
                   <button
                     type="button"
                     onClick={() => removeTrainingItem(idx)}
-                    className="text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 p-1"
+                    className="text-slate-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 p-1 cursor-pointer"
                     title="Usuń szkolenie"
                   >
                     <Trash2 className="h-4 w-4" />
@@ -2358,7 +2736,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
           </div>
 
           {/* Bottom Actions for Trainings */}
-          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+          <div className="pt-3 border-t border-slate-100 dark:border-neutral-800 flex items-center justify-between">
             <Button size="sm" variant="outline" onClick={addTrainingItem} className="text-xs h-8">
               <Plus className="h-3.5 w-3.5 mr-1" />
               Dodaj szkolenie
@@ -2371,17 +2749,17 @@ export const KnowledgeBaseEditor: React.FC = () => {
       {/* Achievements Section */}
       {achievementsSection && (
         <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-neutral-800 pb-3">
             <div className="flex items-center gap-2 flex-1 mr-4">
               <Trophy className="h-5 w-5 text-yellow-600 dark:text-yellow-400 shrink-0" />
               <input
                 type="text"
                 value={achievementsSection.title}
                 onChange={(e) => updateSectionTitle(achievementsSection.id, e.target.value)}
-                className="font-semibold text-slate-900 dark:text-slate-100 text-sm bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-blue-500 focus:outline-none px-1 py-0.5"
+                className="font-semibold text-slate-900 dark:text-neutral-100 text-sm bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-indigo-500 outline-none focus:outline-none px-1 py-0.5"
                 placeholder="Tytuł sekcji"
               />
-              <span className="text-xs text-slate-400 dark:text-slate-500 font-mono">(Achievements)</span>
+              <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(Achievements)</span>
             </div>
           </div>
 
@@ -2389,16 +2767,16 @@ export const KnowledgeBaseEditor: React.FC = () => {
             {(achievementsSection.items || []).map((ach, idx) => (
               <div
                 key={idx}
-                className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/50 p-4 space-y-4"
+                className="rounded-xl border border-slate-200/80 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950/60 p-4 space-y-4"
               >
                 <div className="flex items-center justify-between">
-                  <span className="font-semibold text-sm text-slate-800 dark:text-slate-200">
+                  <span className="font-semibold text-sm text-slate-800 dark:text-neutral-200">
                     Osiągnięcie #{idx + 1}
                   </span>
                   <button
                     type="button"
                     onClick={() => removeAchievementItem(idx)}
-                    className="text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 p-1"
+                    className="text-slate-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 p-1 cursor-pointer"
                     title="Usuń osiągnięcie"
                   >
                     <Trash2 className="h-4 w-4" />
@@ -2441,7 +2819,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
           </div>
 
           {/* Bottom Actions for Achievements */}
-          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+          <div className="pt-3 border-t border-slate-100 dark:border-neutral-800 flex items-center justify-between">
             <Button size="sm" variant="outline" onClick={addAchievementItem} className="text-xs h-8">
               <Plus className="h-3.5 w-3.5 mr-1" />
               Dodaj osiągnięcie
@@ -2454,17 +2832,17 @@ export const KnowledgeBaseEditor: React.FC = () => {
       {/* Interests Section */}
       {interestsSection && (
         <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-neutral-800 pb-3">
             <div className="flex items-center gap-2 flex-1 mr-4">
               <Heart className="h-5 w-5 text-rose-600 dark:text-rose-400 shrink-0" />
               <input
                 type="text"
                 value={interestsSection.title}
                 onChange={(e) => updateSectionTitle(interestsSection.id, e.target.value)}
-                className="font-semibold text-slate-900 dark:text-slate-100 text-sm bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-blue-500 focus:outline-none px-1 py-0.5"
+                className="font-semibold text-slate-900 dark:text-neutral-100 text-sm bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-indigo-500 outline-none focus:outline-none px-1 py-0.5"
                 placeholder="Tytuł sekcji"
               />
-              <span className="text-xs text-slate-400 dark:text-slate-500 font-mono">(Interests)</span>
+              <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(Interests)</span>
             </div>
           </div>
 
@@ -2500,7 +2878,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
           </div>
 
           {/* Bottom Actions for Interests */}
-          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-end">
+          <div className="pt-3 border-t border-slate-100 dark:border-neutral-800 flex justify-end">
             {renderSectionSaveButton(interestsSection.id, isSectionDirty(interestsSection.id))}
           </div>
         </div>
@@ -2511,7 +2889,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
         const isDirty = isSectionDirty(cs.id);
         return (
           <div key={cs.id} className="bg-white dark:bg-neutral-900 rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-neutral-800 pb-3">
               <div className="flex items-center gap-2 flex-1 mr-4">
                 <FolderPlus className="h-5 w-5 text-teal-600 dark:text-teal-400 shrink-0" />
                 <input
@@ -2519,13 +2897,13 @@ export const KnowledgeBaseEditor: React.FC = () => {
                   value={cs.title}
                   onChange={(e) => updateSectionTitle(cs.id, e.target.value)}
                   placeholder="Wpisz nazwę sekcji (np. Języki obce, Zainteresowania, Publikacje)..."
-                  className="font-semibold text-slate-900 dark:text-slate-100 text-sm bg-transparent border-b border-dashed border-slate-300 dark:border-slate-700 hover:border-blue-500 focus:border-blue-500 focus:outline-none px-1 py-0.5 w-full max-w-md"
+                  className="font-semibold text-slate-900 dark:text-neutral-100 text-sm bg-transparent border-b border-dashed border-slate-300 dark:border-neutral-700 hover:border-indigo-500 focus:border-indigo-500 outline-none focus:outline-none px-1 py-0.5 w-full max-w-md"
                 />
               </div>
               <button
                 type="button"
-                onClick={() => removeSection(cs.id)}
-                className="text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 p-1.5 rounded transition-colors"
+                onClick={() => requestRemoveSection(cs.id, cs.title)}
+                className="text-slate-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 p-1.5 rounded transition-colors cursor-pointer"
                 title="Usuń sekcję"
               >
                 <Trash2 className="h-4 w-4" />
@@ -2549,7 +2927,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
             />
 
             {/* Bottom Save Action for Custom Section */}
-            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-end">
+            <div className="pt-3 border-t border-slate-100 dark:border-neutral-800 flex justify-end">
               {renderSectionSaveButton(cs.id, isDirty)}
             </div>
           </div>
@@ -2562,7 +2940,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
           type="button"
           variant="outline"
           onClick={addCustomSection}
-          className="border-dashed border-slate-300 dark:border-slate-700 hover:border-blue-500 dark:hover:border-blue-500 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50/50 dark:hover:bg-blue-950/20 py-4 px-6 text-sm font-medium w-full max-w-md"
+          className="border-dashed border-slate-300 dark:border-neutral-700 hover:border-indigo-500 dark:hover:border-indigo-500 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50/50 dark:hover:bg-indigo-950/20 py-4 px-6 text-sm font-medium w-full max-w-md"
         >
           <Plus className="h-4 w-4 mr-2" />
           Dodaj własną sekcję do bazy wiedzy
@@ -2572,17 +2950,17 @@ export const KnowledgeBaseEditor: React.FC = () => {
       {/* GDPR Clause Section */}
       {clauseSection && (
         <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-neutral-800 pb-3">
             <div className="flex items-center gap-2 flex-1 mr-4">
-              <ShieldCheck className="h-5 w-5 text-blue-600 dark:text-blue-400 shrink-0" />
+              <ShieldCheck className="h-5 w-5 text-indigo-600 dark:text-indigo-400 shrink-0" />
               <input
                 type="text"
                 value={clauseSection.title}
                 onChange={(e) => updateSectionTitle(clauseSection.id, e.target.value)}
-                className="font-semibold text-slate-900 dark:text-slate-100 text-sm bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-blue-500 focus:outline-none px-1 py-0.5"
+                className="font-semibold text-slate-900 dark:text-neutral-100 text-sm bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-indigo-500 outline-none focus:outline-none px-1 py-0.5"
                 placeholder="Tytuł sekcji"
               />
-              <span className="text-xs text-slate-400 dark:text-slate-500 font-mono">(RODO / GDPR)</span>
+              <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(RODO / GDPR)</span>
             </div>
           </div>
           <Textarea
@@ -2593,36 +2971,56 @@ export const KnowledgeBaseEditor: React.FC = () => {
           />
 
           {/* Bottom Save Action for Clause */}
-          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-end">
+          <div className="pt-3 border-t border-slate-100 dark:border-neutral-800 flex justify-end">
             {renderSectionSaveButton(clauseSection.id, isSectionDirty(clauseSection.id))}
           </div>
         </div>
       )}
 
       {/* Bottom Save Action */}
-      <div className="flex justify-end pt-4 border-t border-slate-200 dark:border-slate-800">
-        <Button
-          size="lg"
-          variant={isAnyDirty ? "primary" : "secondary"}
-          onClick={handleSaveAll}
-          disabled={!isAnyDirty || !!savingSections["all"]}
-          isLoading={!!savingSections["all"]}
-          className="px-8 font-semibold shadow-md"
-        >
-          <Save className="h-5 w-5 mr-2" />
-          Zapisz wszystkie zmiany w bazie wiedzy
-        </Button>
+      <div className="space-y-3 pt-4 border-t border-slate-200 dark:border-neutral-800">
+        {sectionErrors["all"] && (
+          <div className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-xs text-rose-700 dark:bg-rose-950/40 dark:border-rose-900/60 dark:text-rose-300 flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            <span>{sectionErrors["all"]}</span>
+          </div>
+        )}
+        <div className="flex justify-end">
+          <Button
+            size="lg"
+            variant={isAnyDirty ? "primary" : "secondary"}
+            onClick={handleSaveAll}
+            disabled={!isAnyDirty || !!savingSections["all"]}
+            isLoading={!!savingSections["all"]}
+            className="px-8 font-semibold shadow-none"
+          >
+            <Save className="h-5 w-5 mr-2" />
+            Zapisz wszystkie zmiany w bazie wiedzy
+          </Button>
+        </div>
       </div>
 
       {/* Reset Confirmation Modal */}
       <Modal
         isOpen={isResetModalOpen}
-        onClose={() => !isResetting && setIsResetModalOpen(false)}
+        onClose={() => {
+          if (!isResetting) {
+            setResetError(null);
+            setIsResetModalOpen(false);
+          }
+        }}
         title="Przywrócenie domyślnych danych testowych"
         description="Czy na pewno chcesz przywrócić domyślne dane testowe? Wszystkie dotychczasowe wpisy w Twojej bazie wiedzy zostaną zastąpione wzorcowymi danymi profilu (Jan Kowalski)."
         maxWidth="md"
       >
         <div className="space-y-4 pt-2">
+          {resetError && (
+            <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900/60 text-xs text-rose-700 dark:text-rose-300 flex items-center gap-2">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>{resetError}</span>
+            </div>
+          )}
+
           <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 text-xs text-rose-800 dark:text-rose-300 flex items-start gap-3">
             <AlertCircle className="h-5 w-5 shrink-0 text-rose-600 dark:text-rose-400 mt-0.5" />
             <p className="leading-relaxed">
@@ -2630,11 +3028,14 @@ export const KnowledgeBaseEditor: React.FC = () => {
             </p>
           </div>
 
-          <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
+          <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-neutral-800">
             <Button
               type="button"
               variant="outline"
-              onClick={() => setIsResetModalOpen(false)}
+              onClick={() => {
+                setResetError(null);
+                setIsResetModalOpen(false);
+              }}
               disabled={isResetting}
             >
               Anuluj
@@ -2649,6 +3050,65 @@ export const KnowledgeBaseEditor: React.FC = () => {
             >
               <RotateCcw className="h-4 w-4" />
               Tak, przywróć dane
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Custom Section Delete Confirmation Modal */}
+      <Modal
+        isOpen={sectionToDelete !== null}
+        onClose={() => {
+          if (!isDeletingSection) {
+            setDeleteSectionError(null);
+            setSectionToDelete(null);
+          }
+        }}
+        title="Usunięcie sekcji bazy wiedzy"
+        description={
+          sectionToDelete
+            ? `Czy na pewno chcesz usunąć sekcję „${sectionToDelete.title}” z bazy wiedzy?`
+            : ""
+        }
+        maxWidth="md"
+      >
+        <div className="space-y-4 pt-2">
+          {deleteSectionError && (
+            <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900/60 text-xs text-rose-700 dark:text-rose-300 flex items-center gap-2">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>{deleteSectionError}</span>
+            </div>
+          )}
+
+          <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 text-xs text-amber-800 dark:text-amber-300 flex items-start gap-3">
+            <AlertCircle className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
+            <p className="leading-relaxed">
+              Sekcja oraz jej konfiguracja domyślna zostaną trwale usunięte. Pozostałe niezapisane zmiany w innych sekcjach zostaną zachowane w edytorze.
+            </p>
+          </div>
+
+          <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-neutral-800">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setDeleteSectionError(null);
+                setSectionToDelete(null);
+              }}
+              disabled={isDeletingSection}
+            >
+              Anuluj
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={handleConfirmDeleteSection}
+              disabled={isDeletingSection}
+              isLoading={isDeletingSection}
+              className="bg-rose-600 hover:bg-rose-700 text-white gap-2"
+            >
+              <Trash2 className="h-4 w-4" />
+              Usuń sekcję
             </Button>
           </div>
         </div>
@@ -2674,7 +3134,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
             </p>
           </div>
 
-          <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
+          <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-neutral-800">
             <Button
               type="button"
               variant="outline"

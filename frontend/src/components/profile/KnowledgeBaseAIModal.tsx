@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   Sparkles,
   Brain,
@@ -7,12 +7,18 @@ import {
   GitMerge,
   Replace,
   Sliders,
+  Upload,
+  FileText,
+  X,
+  AlertTriangle,
 } from "lucide-react";
 import { api } from "../../lib/api";
 import type {
-  CandidateAIFillRequest,
+  AppSettingsRead,
+  CandidateAIFillFileOptions,
   CandidateProfileRead,
   LLMProviderType,
+  TaskModelConfig,
 } from "../../types";
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
@@ -27,6 +33,32 @@ const CONTEXT_WINDOW_PRESETS = [
   { label: "131 072 (128k)", value: 131072 },
 ];
 
+const MAX_FILE_SIZE_BYTES = 1_048_576; // 1 MB
+const MIN_TEXT_LENGTH = 5;
+const MAX_TEXT_LENGTH = 200_000;
+const MIN_CONTEXT_WINDOW = 2048;
+const MAX_CONTEXT_WINDOW = 262_144;
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) {
+    return `${bytes} B`;
+  }
+  const kb = bytes / 1024;
+  return `${kb.toFixed(1).replace(".", ",")} KB`;
+}
+
+function getActiveModelConfig(
+  taskConfig: TaskModelConfig | undefined,
+  engine: "default" | "local" | "api"
+) {
+  if (!taskConfig) return undefined;
+  if (engine === "local") return taskConfig.local_model;
+  if (engine === "api") return taskConfig.cloud_model;
+  return taskConfig.routing_mode === "cloud"
+    ? taskConfig.cloud_model
+    : taskConfig.local_model;
+}
+
 interface KnowledgeBaseAIModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -39,6 +71,10 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
   onSuccess,
 }) => {
   const [text, setText] = useState("");
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [loadedFileText, setLoadedFileText] = useState<string | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+
   const [llmEngine, setLlmEngine] = useState<"default" | "local" | "api">("default");
   const [useDefaultApiKey, setUseDefaultApiKey] = useState(true);
   const [customApiKey, setCustomApiKey] = useState("");
@@ -47,41 +83,189 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
   const [contextWindow, setContextWindow] = useState<number>(32768);
   const [mode, setMode] = useState<"merge" | "replace">("merge");
 
-  const [activeSettings, setActiveSettings] = useState<{
-    ollama_model: string;
-    api_model: string;
-  } | null>(null);
-
+  const [settings, setSettings] = useState<AppSettingsRead | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const hasModifiedThinkingRef = useRef(false);
+  const hasModifiedContextRef = useRef(false);
+  const llmEngineRef = useRef(llmEngine);
+  llmEngineRef.current = llmEngine;
+
   useEffect(() => {
-    if (isOpen) {
-      api.settings
-        .get()
-        .then((data) => {
-          setActiveSettings({
-            ollama_model: data.ollama_model,
-            api_model: data.api_model,
-          });
-        })
-        .catch(() => {
-          // Ignore settings fetch failure silently
-        });
-    }
+    if (!isOpen) return;
+
+    let cancelled = false;
+    hasModifiedThinkingRef.current = false;
+    hasModifiedContextRef.current = false;
+
+    api.settings
+      .get()
+      .then((data) => {
+        if (cancelled) return;
+        setSettings(data);
+        const taskConfig = data.tasks_config?.knowledge_base_parsing;
+        const activeConfig = getActiveModelConfig(taskConfig, llmEngineRef.current);
+        if (activeConfig) {
+          if (!hasModifiedThinkingRef.current) {
+            setEnableThinking(activeConfig.enable_thinking);
+          }
+          if (!hasModifiedContextRef.current) {
+            setContextWindow(activeConfig.context_window);
+          }
+        }
+      })
+      .catch(() => {
+        // Ignore settings fetch failure silently and retain sensible defaults
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [isOpen]);
+
+  const resetFormState = () => {
+    setText("");
+    setSelectedFile(null);
+    setLoadedFileText(null);
+    setIsDragging(false);
+    setErrorMessage(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+  };
 
   const handleClose = () => {
     if (!isAnalyzing) {
-      setErrorMessage(null);
+      resetFormState();
       onClose();
+    }
+  };
+
+  const handleEngineChange = (nextEngine: "default" | "local" | "api") => {
+    setLlmEngine(nextEngine);
+    const taskConfig = settings?.tasks_config?.knowledge_base_parsing;
+    const nextConfig = getActiveModelConfig(taskConfig, nextEngine);
+    if (nextConfig) {
+      if (!hasModifiedThinkingRef.current) {
+        setEnableThinking(nextConfig.enable_thinking);
+      }
+      if (!hasModifiedContextRef.current) {
+        setContextWindow(nextConfig.context_window);
+      }
+    }
+  };
+
+  const processSelectedFile = async (file: File) => {
+    if (!/\.(txt|md)$/i.test(file.name)) {
+      setErrorMessage(
+        "Obsługiwane są wyłącznie pliki tekstowe (.txt) oraz Markdown (.md)."
+      );
+      return;
+    }
+
+    if (file.size > MAX_FILE_SIZE_BYTES) {
+      setErrorMessage("Maksymalny dopuszczalny rozmiar pliku to 1 MB.");
+      return;
+    }
+
+    try {
+      const content = await file.text();
+      if (content.includes("\u0000")) {
+        setErrorMessage(
+          "Wybrany plik zawiera niedozwolone znaki binarne i nie jest poprawnym plikiem tekstowym."
+        );
+        return;
+      }
+
+      if (content.trim().length < MIN_TEXT_LENGTH) {
+        setErrorMessage(
+          "Wybrany plik jest pusty lub zawiera zbyt mało tekstu (minimum 5 znaków)."
+        );
+        return;
+      }
+
+      setErrorMessage(null);
+      setSelectedFile(file);
+      setLoadedFileText(content);
+      setText(content);
+    } catch {
+      setErrorMessage("Nie udało się odczytać zawartości wybranego pliku.");
+    }
+  };
+
+  const handleFileInputChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (file) {
+      await processSelectedFile(file);
+    }
+  };
+
+  const handleDragEnter = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(true);
+  };
+
+  const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!isDragging) {
+      setIsDragging(true);
+    }
+  };
+
+  const handleDragLeave = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.currentTarget.contains(e.relatedTarget as Node)) {
+      return;
+    }
+    setIsDragging(false);
+  };
+
+  const handleDrop = async (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) {
+      await processSelectedFile(file);
+    }
+  };
+
+  const handleRemoveFile = () => {
+    setSelectedFile(null);
+    setLoadedFileText(null);
+    setText("");
+    setErrorMessage(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
     }
   };
 
   const handleSubmit = async () => {
     const trimmedText = text.trim();
-    if (!trimmedText || trimmedText.length < 5) {
+    if (!trimmedText || trimmedText.length < MIN_TEXT_LENGTH) {
       setErrorMessage("Wprowadź tekst o długości minimum 5 znaków.");
+      return;
+    }
+
+    if (trimmedText.length > MAX_TEXT_LENGTH) {
+      setErrorMessage("Tekst przekracza maksymalny limit 200 000 znaków.");
+      return;
+    }
+
+    if (
+      !Number.isInteger(contextWindow) ||
+      contextWindow < MIN_CONTEXT_WINDOW ||
+      contextWindow > MAX_CONTEXT_WINDOW
+    ) {
+      setErrorMessage(
+        "Rozmiar okna kontekstowego musi mieścić się w zakresie od 2 048 do 262 144 tokenów."
+      );
       return;
     }
 
@@ -101,8 +285,7 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
         }
       }
 
-      const payload: CandidateAIFillRequest = {
-        text: trimmedText,
+      const commonOptions: CandidateAIFillFileOptions = {
         llm_provider: providerValue,
         llm_model:
           llmEngine !== "default" && customModel.trim() ? customModel.trim() : null,
@@ -111,13 +294,23 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
             ? customApiKey.trim()
             : null,
         enable_thinking: enableThinking,
-        context_window: contextWindow > 0 ? contextWindow : 32768,
-        mode: mode,
+        context_window: contextWindow,
+        mode,
       };
 
-      const updatedProfile = await api.candidate.aiFill(payload);
+      const isUnmodifiedFile =
+        selectedFile !== null && loadedFileText !== null && text === loadedFileText;
+
+      const updatedProfile = isUnmodifiedFile
+        ? await api.candidate.aiFillFile(selectedFile, commonOptions)
+        : await api.candidate.aiFill({
+            text: trimmedText,
+            ...commonOptions,
+          });
+
+      resetFormState();
       onSuccess(updatedProfile);
-      handleClose();
+      onClose();
     } catch (err: unknown) {
       const error = err as Error;
       setErrorMessage(
@@ -129,12 +322,28 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
     }
   };
 
+  const taskConfig = settings?.tasks_config?.knowledge_base_parsing;
+  const localModelName =
+    taskConfig?.local_model?.model || settings?.ollama_model || "gemma4:12b";
+  const cloudModelName =
+    taskConfig?.cloud_model?.model || settings?.api_model || "gemini-2.5-flash";
+
+  const charCount = text.length;
+  const estimatedTokens = Math.ceil(charCount / 4);
+  const isOverCharLimit = charCount > MAX_TEXT_LENGTH;
+  const isNearContextLimit =
+    contextWindow > 0 && estimatedTokens > contextWindow * 0.75;
+
+  const isFileModified =
+    selectedFile !== null && loadedFileText !== null && text !== loadedFileText;
+  const fileLineCount = loadedFileText ? loadedFileText.split(/\r\n|\r|\n/).length : 0;
+
   return (
     <Modal
       isOpen={isOpen}
       onClose={handleClose}
       title="Inteligentne uzupełnianie Bazy Wiedzy przez AI"
-      description="Wklej swoje CV, profil z LinkedIn, opis doświadczeń lub notatki — model AI automatycznie wyodrębni informacje i zorganizuje strukturę bazy wiedzy."
+      description="Wklej swoje CV, profil z LinkedIn, notatki lub wgraj plik .txt / .md — model AI automatycznie wyodrębni informacje i zorganizuje strukturę bazy wiedzy."
       maxWidth="4xl"
     >
       {isAnalyzing ? (
@@ -152,7 +361,7 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
               Analizowanie i strukturyzacja danych...
             </h3>
             <p className="text-sm font-medium text-indigo-600 dark:text-indigo-400 animate-pulse">
-              Model AI analizuje wprowadzony tekst i dopasowuje go do struktury bazy wiedzy...
+              Model AI analizuje wprowadzony materiał i dopasowuje go do struktury bazy wiedzy...
             </p>
           </div>
 
@@ -171,23 +380,166 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
         /* Form View */
         <div className="space-y-6">
           {errorMessage && (
-            <div className="rounded-xl bg-rose-50 border border-rose-200 p-3.5 text-xs text-rose-700 dark:bg-rose-950/50 dark:border-rose-900 dark:text-rose-300 flex items-center gap-2">
+            <div className="rounded-xl bg-rose-50 border border-rose-200 p-3.5 text-xs text-rose-700 dark:bg-rose-950/50 dark:border-rose-900/60 dark:text-rose-300 flex items-center gap-2">
               <AlertCircle className="h-4 w-4 shrink-0" />
               <span>{errorMessage}</span>
             </div>
           )}
 
-          {/* 1. Raw Textarea Input */}
-          <div className="space-y-1.5">
+          {/* 1. File Dropzone + Raw Textarea Input */}
+          <div className="space-y-3">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-neutral-300">
+              1. Treść źródłowa (CV, LinkedIn, projekty, notatki lub plik .txt / .md):
+            </label>
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".txt,.md,text/plain,text/markdown"
+              onChange={handleFileInputChange}
+              className="hidden"
+            />
+
+            {/* Drag & Drop Zone */}
+            <div
+              onDragEnter={handleDragEnter}
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onDrop={handleDrop}
+              onClick={() => fileInputRef.current?.click()}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  fileInputRef.current?.click();
+                }
+              }}
+              className={`rounded-xl border border-dashed p-4 transition-colors cursor-pointer outline-none focus:outline-none focus:ring-2 focus:ring-indigo-500/40 ${
+                isDragging
+                  ? "border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/30 dark:border-indigo-400"
+                  : "border-slate-300 bg-slate-50/70 hover:bg-slate-100/70 dark:border-neutral-700 dark:bg-neutral-950 dark:hover:bg-neutral-800/40"
+              }`}
+            >
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="h-10 w-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                    <Upload className="h-5 w-5" />
+                  </div>
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-semibold text-slate-800 dark:text-neutral-200">
+                      Przeciągnij i upuść plik <span className="font-mono">.txt</span> lub{" "}
+                      <span className="font-mono">.md</span> tutaj
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-neutral-400">
+                      Maksymalny rozmiar pliku: 1 MB · Kodowanie UTF-8 · Zawartość możesz przejrzeć przed wysłaniem
+                    </p>
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    fileInputRef.current?.click();
+                  }}
+                  className="shrink-0 text-xs"
+                >
+                  Wybierz plik .txt / .md
+                </Button>
+              </div>
+            </div>
+
+            {/* Attached File Card */}
+            {selectedFile && (
+              <div className="rounded-xl border border-slate-200/80 dark:border-transparent bg-white dark:bg-neutral-950 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="h-9 w-9 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                    <FileText className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-xs font-semibold text-slate-900 dark:text-neutral-100 truncate">
+                        {selectedFile.name}
+                      </span>
+                      {isFileModified && (
+                        <span className="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                          Treść zmodyfikowana — zostanie wysłana jako tekst
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-neutral-400">
+                      {formatBytes(selectedFile.size)} · {fileLineCount.toLocaleString("pl-PL")}{" "}
+                      linii · {(loadedFileText?.length ?? 0).toLocaleString("pl-PL")} znaków
+                    </p>
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleRemoveFile}
+                  className="text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:text-rose-400 dark:hover:text-rose-300 dark:hover:bg-rose-950/40 shrink-0 text-xs"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  Usuń plik
+                </Button>
+              </div>
+            )}
+
             <Textarea
-              label="1. Treść źródłowa (CV, LinkedIn, projekty, notatki):"
               placeholder="Wklej tutaj całą treść swojego CV, profil z LinkedIn, listę projektów, osiągnięć lub surowe notatki o Twoim doświadczeniu..."
-              rows={16}
-              className="min-h-[320px] font-mono text-sm leading-relaxed"
+              rows={14}
+              className="min-h-[280px] font-mono text-sm leading-relaxed"
               value={text}
               onChange={(e) => setText(e.target.value)}
-              helperText="Im więcej szczegółów podasz (daty, technologie, odpowiedzialności), tym dokładniej model wypełni poszczególne sekcje."
             />
+
+            {/* Character & Approximate Token Counter + Warnings */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+              <span className="text-slate-500 dark:text-neutral-400">
+                Im więcej szczegółów podasz (daty, technologie, odpowiedzialności), tym dokładniej model wypełni poszczególne sekcje.
+              </span>
+              <div className="flex items-center gap-3 shrink-0 font-mono">
+                <span
+                  className={
+                    isOverCharLimit
+                      ? "text-rose-600 dark:text-rose-400 font-semibold"
+                      : "text-slate-500 dark:text-neutral-400"
+                  }
+                >
+                  {charCount.toLocaleString("pl-PL")} / 200 000 znaków
+                </span>
+                <span className="text-slate-300 dark:text-neutral-700">·</span>
+                <span
+                  className={
+                    isNearContextLimit
+                      ? "text-amber-600 dark:text-amber-400 font-semibold"
+                      : "text-slate-500 dark:text-neutral-400"
+                  }
+                >
+                  ~{estimatedTokens.toLocaleString("pl-PL")} tok.
+                </span>
+              </div>
+            </div>
+
+            {(isOverCharLimit || isNearContextLimit) && (
+              <div
+                className={`rounded-xl p-3 text-xs flex items-center gap-2 ${
+                  isOverCharLimit
+                    ? "bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-300"
+                    : "bg-amber-50 text-amber-800 border border-amber-200/80 dark:bg-amber-950/40 dark:border-transparent dark:text-amber-300"
+                }`}
+              >
+                <AlertTriangle className="h-4 w-4 shrink-0" />
+                <span>
+                  {isOverCharLimit
+                    ? "Przekroczono maksymalny limit 200 000 znaków. Skróć wprowadzony tekst przed rozpoczęciem analizy."
+                    : "Szacowana objętość tekstu przekracza 75% wybranego okna kontekstowego. Rozważ zwiększenie limitu tokenów poniżej, aby uniknąć ucięcia kontekstu."}
+                </span>
+              </div>
+            )}
           </div>
 
           {/* 2. AI Engine Selector */}
@@ -197,7 +549,9 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
             </label>
             <Select
               value={llmEngine}
-              onChange={(e) => setLlmEngine(e.target.value as "default" | "local" | "api")}
+              onChange={(e) =>
+                handleEngineChange(e.target.value as "default" | "local" | "api")
+              }
             >
               <option value="default">Domyślnie (zgodnie z konfiguracją systemu)</option>
               <option value="local">Lokalny model (Ollama na Twoim sprzęcie)</option>
@@ -206,7 +560,7 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
 
             {/* API Options */}
             {llmEngine === "api" && (
-              <div className="p-4 rounded-xl bg-slate-50/60 dark:bg-neutral-950 border border-slate-200/80 dark:border-neutral-800 space-y-3">
+              <div className="p-4 rounded-xl bg-slate-50/60 dark:bg-neutral-950 border border-slate-200/80 dark:border-transparent space-y-3">
                 <label className="flex items-center gap-2.5 cursor-pointer text-xs font-medium text-slate-700 dark:text-neutral-300">
                   <input
                     type="checkbox"
@@ -242,31 +596,32 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
               <Input
                 label="Niestandardowa nazwa modelu (Opcjonalnie)"
                 placeholder={
-                  llmEngine === "local"
-                    ? activeSettings?.ollama_model || "gemma4:12b"
-                    : activeSettings?.api_model || "gemini-2.5-flash"
+                  llmEngine === "local" ? localModelName : cloudModelName
                 }
                 value={customModel}
                 onChange={(e) => setCustomModel(e.target.value)}
                 helperText={
                   llmEngine === "local"
-                    ? `Pozostaw puste, aby zastosować aktywny model z ustawień (${activeSettings?.ollama_model || "gemma4:12b"}).`
-                    : `Pozostaw puste, aby zastosować aktywny model z ustawień (${activeSettings?.api_model || "gemini-2.5-flash"}).`
+                    ? `Pozostaw puste, aby zastosować aktywny model z ustawień zadania (${localModelName}).`
+                    : `Pozostaw puste, aby zastosować aktywny model z ustawień zadania (${cloudModelName}).`
                 }
               />
             )}
 
             {/* Thinking / Reasoning Mode Switch */}
-            <div className="flex items-center justify-between p-3.5 rounded-xl border border-slate-200/80 dark:border-neutral-800 bg-slate-50/60 dark:bg-neutral-950">
+            <div className="flex items-center justify-between p-3.5 rounded-xl border border-slate-200/80 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950">
               <span className="text-xs font-semibold text-slate-700 dark:text-neutral-300">
                 Tryb pracy modelu:
               </span>
 
-              <div className="inline-flex rounded-xl border border-slate-200 dark:border-neutral-800 p-1 bg-slate-100 dark:bg-neutral-900 text-xs font-medium">
+              <div className="inline-flex rounded-xl border border-slate-200 dark:border-transparent p-1 bg-slate-100 dark:bg-neutral-900 text-xs font-medium">
                 <button
                   type="button"
-                  onClick={() => setEnableThinking(true)}
-                  className={`px-3 py-1.5 rounded-lg transition-colors duration-150 flex items-center gap-1.5 select-none whitespace-nowrap font-semibold ${
+                  onClick={() => {
+                    hasModifiedThinkingRef.current = true;
+                    setEnableThinking(true);
+                  }}
+                  className={`px-3 py-1.5 rounded-lg transition-colors duration-150 flex items-center gap-1.5 select-none whitespace-nowrap font-semibold cursor-pointer outline-none focus:outline-none ${
                     enableThinking
                       ? "bg-indigo-600 text-white shadow-none"
                       : "text-slate-500 hover:text-slate-800 dark:text-neutral-400 dark:hover:text-neutral-200"
@@ -277,8 +632,11 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setEnableThinking(false)}
-                  className={`px-3 py-1.5 rounded-lg transition-colors duration-150 flex items-center gap-1.5 select-none whitespace-nowrap font-semibold ${
+                  onClick={() => {
+                    hasModifiedThinkingRef.current = true;
+                    setEnableThinking(false);
+                  }}
+                  className={`px-3 py-1.5 rounded-lg transition-colors duration-150 flex items-center gap-1.5 select-none whitespace-nowrap font-semibold cursor-pointer outline-none focus:outline-none ${
                     !enableThinking
                       ? "bg-amber-500 text-white shadow-none"
                       : "text-slate-500 hover:text-slate-800 dark:text-neutral-400 dark:hover:text-neutral-200"
@@ -291,7 +649,7 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
             </div>
 
             {/* Context Window Configuration */}
-            <div className="p-4 rounded-xl border border-slate-200/80 dark:border-neutral-800 bg-slate-50/60 dark:bg-neutral-950 space-y-3">
+            <div className="p-4 rounded-xl border border-slate-200/80 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950 space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                   <Sliders className="h-4 w-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
@@ -303,15 +661,16 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
                   <div className="w-32">
                     <Input
                       type="number"
-                      min={2048}
-                      max={262144}
+                      min={MIN_CONTEXT_WINDOW}
+                      max={MAX_CONTEXT_WINDOW}
                       step={1024}
                       value={contextWindow || ""}
                       onChange={(e) => {
+                        hasModifiedContextRef.current = true;
                         const val = parseInt(e.target.value, 10);
                         setContextWindow(isNaN(val) ? 0 : val);
                       }}
-                      className="text-right font-mono text-sm h-8"
+                      className="text-right font-mono text-sm h-8 dark:bg-neutral-900"
                       placeholder="32768"
                     />
                   </div>
@@ -327,11 +686,14 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
                     <button
                       key={preset.value}
                       type="button"
-                      onClick={() => setContextWindow(preset.value)}
-                      className={`px-3 py-1.5 text-xs rounded-xl font-semibold transition-all duration-150 select-none shadow-none cursor-pointer ${
+                      onClick={() => {
+                        hasModifiedContextRef.current = true;
+                        setContextWindow(preset.value);
+                      }}
+                      className={`px-3 py-1.5 text-xs rounded-xl font-semibold transition-all duration-150 select-none shadow-none cursor-pointer outline-none focus:outline-none ${
                         isSelected
                           ? "bg-indigo-600 border-2 border-indigo-600 text-white"
-                          : "border border-slate-200/80 bg-white hover:bg-slate-100 text-slate-700 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                          : "border border-slate-200/80 bg-white hover:bg-slate-100 text-slate-700 dark:border-transparent dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800"
                       }`}
                     >
                       {preset.label}
@@ -355,10 +717,10 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
               <button
                 type="button"
                 onClick={() => setMode("merge")}
-                className={`p-4 rounded-2xl border text-left transition-all flex flex-col gap-1.5 cursor-pointer shadow-none ${
+                className={`p-4 rounded-2xl border text-left transition-all flex flex-col gap-1.5 cursor-pointer shadow-none outline-none focus:outline-none ${
                   mode === "merge"
                     ? "border-2 border-indigo-600 bg-indigo-50/50 dark:border-indigo-500 dark:bg-indigo-950/40"
-                    : "border border-slate-200/80 dark:border-neutral-800 hover:border-slate-300 dark:hover:border-neutral-700 bg-white dark:bg-neutral-900"
+                    : "border border-slate-200/80 dark:border-transparent hover:border-slate-300 bg-white dark:bg-neutral-950 dark:hover:bg-neutral-800/40"
                 }`}
               >
                 <div className="flex items-center gap-2 font-semibold text-xs text-slate-900 dark:text-neutral-100">
@@ -373,10 +735,10 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
               <button
                 type="button"
                 onClick={() => setMode("replace")}
-                className={`p-4 rounded-2xl border text-left transition-all flex flex-col gap-1.5 cursor-pointer shadow-none ${
+                className={`p-4 rounded-2xl border text-left transition-all flex flex-col gap-1.5 cursor-pointer shadow-none outline-none focus:outline-none ${
                   mode === "replace"
                     ? "border-2 border-rose-600 bg-rose-50/50 dark:border-rose-500 dark:bg-rose-950/40"
-                    : "border border-slate-200/80 dark:border-neutral-800 hover:border-slate-300 dark:hover:border-neutral-700 bg-white dark:bg-neutral-900"
+                    : "border border-slate-200/80 dark:border-transparent hover:border-slate-300 bg-white dark:bg-neutral-950 dark:hover:bg-neutral-800/40"
                 }`}
               >
                 <div className="flex items-center gap-2 font-semibold text-xs text-slate-900 dark:text-neutral-100">
@@ -404,7 +766,7 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
               type="button"
               variant="primary"
               onClick={handleSubmit}
-              disabled={!text.trim() || isAnalyzing}
+              disabled={!text.trim() || isOverCharLimit || isAnalyzing}
               isLoading={isAnalyzing}
               className="gap-2"
             >
