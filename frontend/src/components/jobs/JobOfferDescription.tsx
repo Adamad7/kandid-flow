@@ -7,14 +7,15 @@ import {
   Code,
   Eye,
   Building,
+  Loader2,
 } from "lucide-react";
-import type { JobOfferRead } from "../../types";
+import type { JobOfferRead, JobOfferSummaryRead } from "../../types";
 import { PORTAL_LABELS } from "../../lib/constants";
 import { normalizeJobOfferUrl } from "../../lib/formatters";
 import { Button } from "../ui/Button";
 
 interface JobOfferDescriptionProps {
-  job: JobOfferRead;
+  job: JobOfferSummaryRead | JobOfferRead;
 }
 
 // Recognized section title patterns in plain text descriptions
@@ -435,7 +436,7 @@ export const JobOfferDescription: React.FC<JobOfferDescriptionProps> = ({
   const [viewMode, setViewMode] = useState<"formatted" | "raw">("formatted");
   const [copied, setCopied] = useState(false);
 
-  const rawPayload = job.raw_payload;
+  const rawPayload = "raw_payload" in job ? job.raw_payload : undefined;
   const descriptionHtml = rawPayload?.description_html?.trim();
   const descriptionText = (rawPayload?.description_text || "").trim();
 
@@ -484,6 +485,20 @@ export const JobOfferDescription: React.FC<JobOfferDescriptionProps> = ({
   }, [descriptionText]);
 
   const hasContent = Boolean(descriptionHtml || descriptionText);
+
+  if (!rawPayload) {
+    return (
+      <div className="py-12 px-6 rounded-2xl border border-dashed border-slate-200/90 dark:border-neutral-800 text-center bg-slate-50/50 dark:bg-neutral-900/40">
+        <Loader2 className="mx-auto h-8 w-8 text-indigo-500 dark:text-indigo-400 animate-spin mb-3" />
+        <h4 className="text-sm font-bold text-slate-800 dark:text-white">
+          Ładowanie oryginalnej treści ogłoszenia...
+        </h4>
+        <p className="text-xs text-slate-500 dark:text-neutral-400 mt-1 max-w-sm mx-auto">
+          Pobieranie pełnego opisu oferty z serwera.
+        </p>
+      </div>
+    );
+  }
 
   if (!hasContent) {
     return (

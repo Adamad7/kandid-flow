@@ -29,6 +29,7 @@ import {
 import { api } from "../../lib/api";
 import type {
   JobOfferRead,
+  JobOfferSummaryRead,
   JobStatusType,
 } from "../../types";
 import type { JobRealtimeHint } from "../../hooks/useRealtime";
@@ -79,7 +80,9 @@ function hasMeaningfulWorkModelDetails(
   return true;
 }
 
-function isDeadlineExpiredWithoutApplication(job: JobOfferRead): boolean {
+function isDeadlineExpiredWithoutApplication(
+  job: JobOfferSummaryRead | JobOfferRead
+): boolean {
   if (job.applied_at) return false;
   if (!job.application_deadline) return false;
   const trimmed = job.application_deadline.trim();
@@ -97,8 +100,9 @@ function isDeadlineExpiredWithoutApplication(job: JobOfferRead): boolean {
 
 interface JobListViewProps {
   isArchive?: boolean;
-  onSelectJob: (job: JobOfferRead) => void;
-  onGenerateCV: (job: JobOfferRead) => void;
+  isActive?: boolean;
+  onSelectJob: (job: JobOfferSummaryRead | JobOfferRead) => void;
+  onGenerateCV: (job: JobOfferSummaryRead | JobOfferRead) => void;
   refreshTrigger?: number;
   jobRealtimeHints?: Record<string, JobRealtimeHint>;
   onSwitchView?: (view: "kanban" | "list") => void;
@@ -106,15 +110,18 @@ interface JobListViewProps {
 
 export const JobListView: React.FC<JobListViewProps> = ({
   isArchive = false,
+  isActive = true,
   onSelectJob,
   onGenerateCV,
   refreshTrigger,
   jobRealtimeHints,
 }) => {
-  const [jobs, setJobs] = useState<JobOfferRead[]>([]);
+  const [jobs, setJobs] = useState<(JobOfferSummaryRead | JobOfferRead)[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [reparsingIds, setReparsingIds] = useState<Set<string>>(new Set());
   const fetchSeqRef = useRef(0);
+  const lastFetchedTriggerRef = useRef<number | null>(null);
+  const lastFetchedArchiveRef = useRef<boolean | null>(null);
 
   // Filter & Search states
   const [searchTerm, setSearchTerm] = useState("");
@@ -137,11 +144,13 @@ export const JobListView: React.FC<JobListViewProps> = ({
   const masterCheckboxRef = useRef<HTMLInputElement>(null);
 
   // Follow-up modal state
-  const [followUpJob, setFollowUpJob] = useState<JobOfferRead | null>(null);
+  const [followUpJob, setFollowUpJob] = useState<
+    JobOfferSummaryRead | JobOfferRead | null
+  >(null);
 
   // Context menu portal state
   const [activeMenu, setActiveMenu] = useState<{
-    job: JobOfferRead;
+    job: JobOfferSummaryRead | JobOfferRead;
     rect: DOMRect;
   } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -191,6 +200,8 @@ export const JobListView: React.FC<JobListViewProps> = ({
   }, [activeMenu, workModelTooltip, salaryTooltip]);
 
   const fetchJobs = async () => {
+    lastFetchedTriggerRef.current = refreshTrigger ?? 0;
+    lastFetchedArchiveRef.current = isArchive;
     const requestId = ++fetchSeqRef.current;
     try {
       setIsLoading(true);
@@ -211,8 +222,17 @@ export const JobListView: React.FC<JobListViewProps> = ({
   };
 
   useEffect(() => {
+    if (!isActive) return;
+    const currentTrigger = refreshTrigger ?? 0;
+    if (
+      lastFetchedTriggerRef.current !== null &&
+      lastFetchedTriggerRef.current === currentTrigger &&
+      lastFetchedArchiveRef.current === isArchive
+    ) {
+      return;
+    }
     fetchJobs();
-  }, [refreshTrigger, isArchive]);
+  }, [isActive, refreshTrigger, isArchive]);
 
   useEffect(() => {
     if (!jobRealtimeHints) return;
@@ -254,7 +274,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
     );
   }, [jobs]);
 
-  const handleRestoreJob = async (job: JobOfferRead) => {
+  const handleRestoreJob = async (job: JobOfferSummaryRead | JobOfferRead) => {
     try {
       const updated = await api.jobs.update(job.id, { status: "ready" });
       setJobs((prev) => prev.filter((j) => j.id !== updated.id));
@@ -270,7 +290,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
     }
   };
 
-  const handleArchiveJob = async (job: JobOfferRead) => {
+  const handleArchiveJob = async (job: JobOfferSummaryRead | JobOfferRead) => {
     try {
       const updated = await api.jobs.update(job.id, { status: "archived" });
       setJobs((prev) => prev.filter((j) => j.id !== updated.id));
@@ -284,7 +304,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
     }
   };
 
-  const handleRejectJob = async (job: JobOfferRead) => {
+  const handleRejectJob = async (job: JobOfferSummaryRead | JobOfferRead) => {
     try {
       const updated = await api.jobs.update(job.id, { status: "rejected" });
       if (!isArchive) {
@@ -302,7 +322,10 @@ export const JobListView: React.FC<JobListViewProps> = ({
     }
   };
 
-  const handleRatingChange = async (job: JobOfferRead, newRating: number) => {
+  const handleRatingChange = async (
+    job: JobOfferSummaryRead | JobOfferRead,
+    newRating: number
+  ) => {
     try {
       const updated = await api.jobs.update(job.id, { rating: newRating });
       setJobs((prev) => prev.map((j) => (j.id === updated.id ? updated : j)));
@@ -312,7 +335,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
   };
 
   const handleReparse = async (
-    job: JobOfferRead,
+    job: JobOfferSummaryRead | JobOfferRead,
     mode: "ai" | "traditional" = "ai"
   ) => {
     try {
@@ -334,7 +357,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
     }
   };
 
-  const handleDelete = async (job: JobOfferRead) => {
+  const handleDelete = async (job: JobOfferSummaryRead | JobOfferRead) => {
     const confirmMessage = isArchive
       ? `Czy na pewno chcesz trwale usunąć ofertę "${job.role_title || "Nieokreślone stanowisko"}" z firmy ${job.company_name || ""}? Tej operacji nie można cofnąć.`
       : `Czy na pewno chcesz usunąć ofertę "${job.role_title || "Nieokreślone stanowisko"}" z firmy ${job.company_name || ""}?`;
@@ -456,7 +479,9 @@ export const JobListView: React.FC<JobListViewProps> = ({
   };
 
   // Helper for deadline timestamp
-  const getDeadlineTimeDiff = (job: JobOfferRead): number => {
+  const getDeadlineTimeDiff = (
+    job: JobOfferSummaryRead | JobOfferRead
+  ): number => {
     if (!job.application_deadline) return Infinity;
     const trimmed = job.application_deadline.trim();
     let deadlineDate: Date;
@@ -472,7 +497,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
   };
 
   // Helper for numeric salary for comparison
-  const getSalaryValue = (job: JobOfferRead): number => {
+  const getSalaryValue = (job: JobOfferSummaryRead | JobOfferRead): number => {
     if (job.salary_max !== null && job.salary_max !== undefined) {
       return job.salary_max;
     }

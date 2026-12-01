@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   BarChart3,
   TrendingUp,
@@ -13,24 +13,36 @@ import {
   Archive,
 } from "lucide-react";
 import { api } from "../../lib/api";
-import type { AnalyticsOverviewResponse, JobOfferRead } from "../../types";
+import type {
+  AnalyticsOverviewResponse,
+  JobOfferRead,
+  JobOfferSummaryRead,
+} from "../../types";
 import { Card } from "../ui/Card";
 import { Button } from "../ui/Button";
 import { Badge } from "../ui/Badge";
 import { FollowUpModal } from "../modals/FollowUpModal";
 
 interface AnalyticsDashboardProps {
-  onSelectJob?: (job: JobOfferRead) => void;
+  onSelectJob?: (job: JobOfferSummaryRead | JobOfferRead) => void;
+  isActive?: boolean;
+  refreshTrigger?: number;
 }
 
 export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({
   onSelectJob,
+  isActive = true,
+  refreshTrigger,
 }) => {
   const [data, setData] = useState<AnalyticsOverviewResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [followUpJob, setFollowUpJob] = useState<JobOfferRead | null>(null);
+  const [followUpJob, setFollowUpJob] = useState<
+    JobOfferSummaryRead | JobOfferRead | null
+  >(null);
+  const lastFetchedTriggerRef = useRef<number | null>(null);
 
   const fetchAnalytics = async () => {
+    lastFetchedTriggerRef.current = refreshTrigger ?? 0;
     try {
       setIsLoading(true);
       const res = await api.analytics.getOverview();
@@ -43,8 +55,16 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({
   };
 
   useEffect(() => {
+    if (!isActive) return;
+    const currentTrigger = refreshTrigger ?? 0;
+    if (
+      lastFetchedTriggerRef.current !== null &&
+      lastFetchedTriggerRef.current === currentTrigger
+    ) {
+      return;
+    }
     fetchAnalytics();
-  }, []);
+  }, [isActive, refreshTrigger]);
 
   const handleOpenFollowUp = async (jobId: string) => {
     try {

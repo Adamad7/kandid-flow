@@ -394,13 +394,15 @@ export interface JobOfferUpdate {
   notes?: string | null;
 }
 
-export interface JobOfferRead extends JobOfferBase {
+export interface JobOfferSummaryRead extends JobOfferBase {
   id: string; // UUID
-  rating: number;
-  raw_payload: ExtractedJobPayload;
   structured_data?: StructuredJobData | null;
   created_at: string; // ISO 8601
   updated_at: string; // ISO 8601
+}
+
+export interface JobOfferRead extends JobOfferSummaryRead {
+  raw_payload: ExtractedJobPayload;
 }
 
 export interface JobBatchStatusUpdate {
@@ -704,6 +706,8 @@ export type RealtimeEventType =
   | "job_created"
   | "job_updated"
   | "job_deleted"
+  | "jobs_batch_updated"
+  | "jobs_batch_deleted"
   | "recruitment_event_created"
   | "recruitment_event_updated"
   | "recruitment_event_deleted"
@@ -711,6 +715,7 @@ export type RealtimeEventType =
 
 export interface RealtimeEventPayload {
   job_id?: string | null;
+  job_ids?: string[] | null;
   event_id?: string | null;
   role_title?: string | null;
   company_name?: string | null;

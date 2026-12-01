@@ -13,6 +13,7 @@ import {
 import type {
   CVVersionRead,
   JobOfferRead,
+  JobOfferSummaryRead,
 } from "./types";
 import { KanbanBoard } from "./components/kanban/KanbanBoard";
 import { UpcomingEventsWidget } from "./components/events/UpcomingEventsWidget";
@@ -43,18 +44,23 @@ export const App: React.FC = () => {
   );
 
   // Selection & Modal States
-  const [selectedJob, setSelectedJob] = useState<JobOfferRead | null>(null);
+  const [selectedJob, setSelectedJob] = useState<
+    JobOfferRead | JobOfferSummaryRead | null
+  >(null);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
 
   // CV Generator Modal
-  const [jobForCVGeneration, setJobForCVGeneration] =
-    useState<JobOfferRead | null>(null);
+  const [jobForCVGeneration, setJobForCVGeneration] = useState<
+    JobOfferRead | JobOfferSummaryRead | null
+  >(null);
   const [isCVGeneratorOpen, setIsCVGeneratorOpen] = useState(false);
 
   // Active Split-View CV Editor
   const [editingCVVersion, setEditingCVVersion] =
     useState<CVVersionRead | null>(null);
-  const [editingCVJob, setEditingCVJob] = useState<JobOfferRead | null>(null);
+  const [editingCVJob, setEditingCVJob] = useState<
+    JobOfferRead | JobOfferSummaryRead | null
+  >(null);
 
   // Refresh trigger counter
   const [refreshTrigger, setRefreshTrigger] = useState(0);
@@ -63,8 +69,28 @@ export const App: React.FC = () => {
   >({});
 
   // Keep a ref to the selected job and sequence counter for realtime event handlers
-  const selectedJobRef = useRef<JobOfferRead | null>(null);
+  const selectedJobRef = useRef<JobOfferRead | JobOfferSummaryRead | null>(null);
   const selectedJobFetchSeqRef = useRef(0);
+  const refreshDebounceTimerRef = useRef<number | null>(null);
+
+  const triggerDebouncedRefresh = () => {
+    if (refreshDebounceTimerRef.current !== null) {
+      window.clearTimeout(refreshDebounceTimerRef.current);
+    }
+    refreshDebounceTimerRef.current = window.setTimeout(() => {
+      refreshDebounceTimerRef.current = null;
+      setRefreshTrigger((prev) => prev + 1);
+    }, 250);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (refreshDebounceTimerRef.current !== null) {
+        window.clearTimeout(refreshDebounceTimerRef.current);
+      }
+    };
+  }, []);
+
   useEffect(() => {
     selectedJobRef.current = selectedJob;
   }, [selectedJob]);
@@ -105,7 +131,7 @@ export const App: React.FC = () => {
           }
         }
 
-        setRefreshTrigger((prev) => prev + 1);
+        triggerDebouncedRefresh();
 
         const currentJob = selectedJobRef.current;
         if (currentJob && jobId === currentJob.id) {
@@ -149,19 +175,116 @@ export const App: React.FC = () => {
       }
 
       if (
+        event.event === "jobs_batch_updated" ||
+        event.event === "jobs_batch_deleted"
+      ) {
+        const jobIds = event.payload.job_ids || [];
+        const parsedStatus = parseJobStatus(event.payload.status);
+
+        if (jobIds.length > 0) {
+          if (
+            event.event === "jobs_batch_deleted" ||
+            (parsedStatus && parsedStatus !== "inbox" && parsedStatus !== "parsing")
+          ) {
+            setJobRealtimeHints((prev) => {
+              let changed = false;
+              const next = { ...prev };
+              for (const id of jobIds) {
+                if (id in next) {
+                  delete next[id];
+                  changed = true;
+                }
+              }
+              return changed ? next : prev;
+            });
+          } else if (parsedStatus === "inbox" || parsedStatus === "parsing") {
+            setJobRealtimeHints((prev) => {
+              const next = { ...prev };
+              for (const id of jobIds) {
+                next[id] = {
+                  status: parsedStatus,
+                  message: event.payload.message ?? null,
+                  timestamp: event.timestamp,
+                };
+              }
+              return next;
+            });
+          }
+        }
+
+        triggerDebouncedRefresh();
+
+        const currentJob = selectedJobRef.current;
+        if (currentJob && jobIds.includes(currentJob.id)) {
+          if (event.event === "jobs_batch_deleted") {
+            selectedJobFetchSeqRef.current += 1;
+            setIsDetailsOpen(false);
+            setSelectedJob(null);
+          } else if (event.event === "jobs_batch_updated") {
+            if (parsedStatus) {
+              setSelectedJob((prev) =>
+                prev && prev.id === currentJob.id
+                  ? {
+                      ...prev,
+                      status: parsedStatus,
+                      error_message:
+                        parsedStatus === "inbox" || parsedStatus === "parsing"
+                          ? null
+                          : prev.error_message,
+                    }
+                  : prev
+              );
+            }
+
+            const targetJobId = currentJob.id;
+            const requestId = ++selectedJobFetchSeqRef.current;
+            api.jobs
+              .get(targetJobId)
+              .then((updated) => {
+                if (
+                  requestId === selectedJobFetchSeqRef.current &&
+                  selectedJobRef.current?.id === targetJobId
+                ) {
+                  setSelectedJob(updated);
+                }
+              })
+              .catch(() => {
+                // Job might have been deleted or unavailable
+              });
+          }
+        }
+      }
+
+      if (
         event.event === "recruitment_event_created" ||
         event.event === "recruitment_event_updated" ||
         event.event === "recruitment_event_deleted"
       ) {
-        setRefreshTrigger((prev) => prev + 1);
+        triggerDebouncedRefresh();
       }
     },
   });
 
-  const handleSelectJob = (job: JobOfferRead) => {
-    selectedJobFetchSeqRef.current += 1;
+  const handleSelectJob = (job: JobOfferSummaryRead | JobOfferRead) => {
+    const requestId = ++selectedJobFetchSeqRef.current;
     setSelectedJob(job);
     setIsDetailsOpen(true);
+
+    if (!("raw_payload" in job)) {
+      api.jobs
+        .get(job.id)
+        .then((fullJob) => {
+          if (
+            requestId === selectedJobFetchSeqRef.current &&
+            selectedJobRef.current?.id === job.id
+          ) {
+            setSelectedJob(fullJob);
+          }
+        })
+        .catch(() => {
+          // Keep summary data if full fetch fails
+        });
+    }
   };
 
   const handleSelectJobById = async (jobId: string) => {
@@ -177,14 +300,14 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleOpenCVGenerator = (job: JobOfferRead) => {
+  const handleOpenCVGenerator = (job: JobOfferSummaryRead | JobOfferRead) => {
     setJobForCVGeneration(job);
     setIsCVGeneratorOpen(true);
   };
 
   const handleCVGenerationSuccess = (
     version: CVVersionRead,
-    job: JobOfferRead
+    job: JobOfferSummaryRead | JobOfferRead
   ) => {
     setIsCVGeneratorOpen(false);
     setIsDetailsOpen(false);
@@ -195,7 +318,7 @@ export const App: React.FC = () => {
 
   const handleOpenCVVersion = (
     version: CVVersionRead,
-    job: JobOfferRead
+    job: JobOfferSummaryRead | JobOfferRead
   ) => {
     setIsDetailsOpen(false);
     setEditingCVVersion(version);
@@ -418,6 +541,7 @@ export const App: React.FC = () => {
           <UpcomingEventsWidget
             onSelectJob={handleSelectJobById}
             refreshTrigger={refreshTrigger}
+            isActive={activeTab === "kanban" || activeTab === "list"}
           />
         </div>
 
@@ -427,6 +551,7 @@ export const App: React.FC = () => {
             onSelectJob={handleSelectJob}
             onGenerateCV={handleOpenCVGenerator}
             refreshTrigger={refreshTrigger}
+            isActive={activeTab === "kanban"}
             jobRealtimeHints={jobRealtimeHints}
             onSwitchView={(v) => setActiveTab(v)}
           />
@@ -435,6 +560,7 @@ export const App: React.FC = () => {
         <div className={activeTab === "list" ? "block" : "hidden"}>
           <JobListView
             isArchive={false}
+            isActive={activeTab === "list"}
             onSelectJob={handleSelectJob}
             onGenerateCV={handleOpenCVGenerator}
             refreshTrigger={refreshTrigger}
@@ -446,6 +572,7 @@ export const App: React.FC = () => {
         <div className={activeTab === "archive" ? "block" : "hidden"}>
           <JobListView
             isArchive={true}
+            isActive={activeTab === "archive"}
             onSelectJob={handleSelectJob}
             onGenerateCV={handleOpenCVGenerator}
             refreshTrigger={refreshTrigger}
@@ -455,7 +582,11 @@ export const App: React.FC = () => {
         </div>
 
         <div className={activeTab === "analytics" ? "block" : "hidden"}>
-          <AnalyticsDashboard onSelectJob={handleSelectJob} />
+          <AnalyticsDashboard
+            onSelectJob={handleSelectJob}
+            isActive={activeTab === "analytics"}
+            refreshTrigger={refreshTrigger}
+          />
         </div>
 
         <div className={activeTab === "profile" ? "block" : "hidden"}>
@@ -484,6 +615,7 @@ export const App: React.FC = () => {
         onOpenCVVersion={handleOpenCVVersion}
         onJobUpdated={handleJobUpdated}
         realtimeHint={selectedJob ? jobRealtimeHints[selectedJob.id] : undefined}
+        refreshTrigger={refreshTrigger}
       />
 
       {/* CV Generator Modal */}

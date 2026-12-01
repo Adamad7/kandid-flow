@@ -495,11 +495,13 @@ document.addEventListener("DOMContentLoaded", async () => {
         const statusMap = {
           inbox: "Oczekuje w kolejce (inbox)",
           parsing: "Przetwarzanie przez AI",
+          failed_parsing: "Błąd parsowania",
           ready: "Gotowa do aplikacji",
           applied: "Aplikowano",
           interview: "W trakcie rozmów",
+          offer: "Oferta pracy",
           rejected: "Odrzucona",
-          failed_parsing: "Błąd parsowania",
+          archived: "Zarchiwizowana",
         };
         const statusLabel = statusMap[data.status] || data.status || "w toku";
         duplicateDesc.textContent = `Status: ${statusLabel}${data.company_name ? ` • ${data.company_name}` : ""}`;
@@ -548,9 +550,16 @@ document.addEventListener("DOMContentLoaded", async () => {
       salary_min: currentPayload.salary_min != null ? Math.round(currentPayload.salary_min) : null,
       salary_max: currentPayload.salary_max != null ? Math.round(currentPayload.salary_max) : null,
       salary_currency: currentPayload.salary_currency || "PLN",
+      salary_period: currentPayload.salary_period || "month",
       description_html: currentPayload.description_html || null,
       description_text: currentPayload.description_text || "",
       requirements_raw: currentPayload.requirements_raw || [],
+      tech_stack_raw: currentPayload.tech_stack_raw || [],
+      must_have_raw: currentPayload.must_have_raw || [],
+      nice_to_have_raw: currentPayload.nice_to_have_raw || [],
+      benefits_raw: currentPayload.benefits_raw || [],
+      experience_level_raw: currentPayload.experience_level_raw || null,
+      contract_type_raw: currentPayload.contract_type_raw || null,
       application_deadline: currentPayload.application_deadline || null,
       notes: notesValue || null,
       rating: selectedRating,

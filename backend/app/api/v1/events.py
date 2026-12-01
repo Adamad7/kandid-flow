@@ -20,6 +20,11 @@ from app.schemas.event import (
 )
 from app.schemas.realtime import RealtimeEventPayload
 from app.services.events_broadcaster import events_broadcaster
+from app.services.job_state_service import (
+    on_event_created,
+    on_event_deleted,
+    on_event_updated,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +45,9 @@ async def list_events(
     upcoming_only: bool = Query(
         default=False, description="Filter only upcoming events from now onwards"
     ),
+    active_jobs_only: bool = Query(
+        default=False, description="Exclude events for archived/rejected jobs"
+    ),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     db: AsyncSession = Depends(get_db_session),
@@ -51,6 +59,10 @@ async def list_events(
         .order_by(RecruitmentEvent.scheduled_at.asc())
     )
 
+    if active_jobs_only:
+        stmt = stmt.join(JobOffer, RecruitmentEvent.job_offer_id == JobOffer.id).where(
+            JobOffer.status.not_in(["archived", "rejected"])
+        )
     if job_offer_id:
         stmt = stmt.where(RecruitmentEvent.job_offer_id == job_offer_id)
     if event_type:
@@ -101,13 +113,7 @@ async def create_event(
     )
 
     db.add(event)
-
-    # Sync with job.applied_at if application_submitted
-    if payload.event_type == "application_submitted":
-        job.applied_at = payload.scheduled_at
-        if job.status in ("inbox", "ready"):
-            job.status = "applied"
-
+    job_status_changed = await on_event_created(db, job, event)
     await db.commit()
 
     # Re-fetch event with attachments eagerly loaded
@@ -133,6 +139,17 @@ async def create_event(
             message=f"Zaplanowano zdarzenie: {loaded_event.title}",
         ),
     )
+    if job_status_changed:
+        await events_broadcaster.broadcast(
+            "job_updated",
+            RealtimeEventPayload(
+                job_id=job.id,
+                role_title=job.role_title,
+                company_name=job.company_name,
+                status=job.status,
+                message="Zaktualizowano status oferty na podstawie zdarzenia",
+            ),
+        )
     return RecruitmentEventRead.model_validate(loaded_event)
 
 
@@ -189,16 +206,11 @@ async def update_event(
         )
 
     update_dict = update_data.model_dump(exclude_unset=True)
+    prev_event_type = event.event_type
     for field, value in update_dict.items():
         setattr(event, field, value)
 
-    # If this is an application_submitted event and scheduled_at changed, synchronize job.applied_at
-    if event.event_type == "application_submitted" and "scheduled_at" in update_dict:
-        stmt_job = select(JobOffer).where(JobOffer.id == event.job_offer_id)
-        res_job = await db.execute(stmt_job)
-        job = res_job.scalar_one_or_none()
-        if job:
-            job.applied_at = event.scheduled_at
+    updated_job = await on_event_updated(db, event, prev_event_type, set(update_dict.keys()))
 
     await db.commit()
 
@@ -219,6 +231,17 @@ async def update_event(
             message=f"Zaktualizowano zdarzenie: {loaded_event.title}",
         ),
     )
+    if updated_job is not None:
+        await events_broadcaster.broadcast(
+            "job_updated",
+            RealtimeEventPayload(
+                job_id=updated_job.id,
+                role_title=updated_job.role_title,
+                company_name=updated_job.company_name,
+                status=updated_job.status,
+                message="Zaktualizowano status oferty na podstawie zdarzenia",
+            ),
+        )
     return RecruitmentEventRead.model_validate(loaded_event)
 
 
@@ -247,27 +270,7 @@ async def delete_event(
     was_application_event = event.event_type == "application_submitted"
 
     await db.delete(event)
-
-    if was_application_event:
-        # Check if another application event exists for this job
-        stmt_other = (
-            select(RecruitmentEvent)
-            .where(
-                RecruitmentEvent.job_offer_id == deleted_job_id,
-                RecruitmentEvent.id != deleted_event_id,
-                RecruitmentEvent.event_type == "application_submitted",
-            )
-            .order_by(RecruitmentEvent.scheduled_at.desc())
-        )
-        res_other = await db.execute(stmt_other)
-        other_event = res_other.scalar_one_or_none()
-
-        stmt_job = select(JobOffer).where(JobOffer.id == deleted_job_id)
-        res_job = await db.execute(stmt_job)
-        job = res_job.scalar_one_or_none()
-        if job:
-            job.applied_at = other_event.scheduled_at if other_event else None
-
+    await on_event_deleted(db, deleted_job_id, deleted_event_id, was_application_event)
     await db.commit()
     logger.info("Deleted recruitment event %s", event_id)
     await events_broadcaster.broadcast(

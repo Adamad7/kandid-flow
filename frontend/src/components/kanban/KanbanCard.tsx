@@ -20,7 +20,11 @@ import {
   XCircle,
   Inbox,
 } from "lucide-react";
-import type { JobOfferRead, JobStatusType } from "../../types";
+import type {
+  JobOfferRead,
+  JobOfferSummaryRead,
+  JobStatusType,
+} from "../../types";
 import {
   PORTAL_LABELS,
   WORK_MODEL_LABELS,
@@ -35,15 +39,24 @@ import { Button } from "../ui/Button";
 import { RatingStars } from "../ui/RatingStars";
 
 interface KanbanCardProps {
-  job: JobOfferRead;
-  onSelect: (job: JobOfferRead) => void;
-  onGenerateCV: (job: JobOfferRead) => void;
-  onStatusChange: (job: JobOfferRead, newStatus: JobStatusType) => void;
-  onRatingChange?: (job: JobOfferRead, newRating: number) => void;
-  onReparse: (job: JobOfferRead, mode: "ai" | "traditional") => void;
-  onDelete: (job: JobOfferRead) => void;
-  onOpenFollowUp?: (job: JobOfferRead) => void;
-  onOpenApplicationDetails?: (job: JobOfferRead) => void;
+  job: JobOfferSummaryRead | JobOfferRead;
+  onSelect: (job: JobOfferSummaryRead | JobOfferRead) => void;
+  onGenerateCV: (job: JobOfferSummaryRead | JobOfferRead) => void;
+  onStatusChange: (
+    job: JobOfferSummaryRead | JobOfferRead,
+    newStatus: JobStatusType
+  ) => void;
+  onRatingChange?: (
+    job: JobOfferSummaryRead | JobOfferRead,
+    newRating: number
+  ) => void;
+  onReparse: (
+    job: JobOfferSummaryRead | JobOfferRead,
+    mode: "ai" | "traditional"
+  ) => void;
+  onDelete: (job: JobOfferSummaryRead | JobOfferRead) => void;
+  onOpenFollowUp?: (job: JobOfferSummaryRead | JobOfferRead) => void;
+  onOpenApplicationDetails?: (job: JobOfferSummaryRead | JobOfferRead) => void;
   isReparsing?: boolean;
   realtimeMessage?: string | null;
 }

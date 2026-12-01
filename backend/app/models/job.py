@@ -4,7 +4,7 @@ import uuid
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import Date, DateTime, Integer, String, Text, func, text
+from sqlalchemy import CheckConstraint, Date, DateTime, Index, Integer, String, Text, func, text
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -85,6 +85,22 @@ class JobOffer(Base):
         nullable=False,
         server_default=func.now(),
         onupdate=func.now(),
+    )
+
+    __table_args__ = (
+        Index("ix_job_offers_status_created_at", "status", "created_at"),
+        Index(
+            "ix_job_offers_dedup_company_role",
+            func.lower(func.trim(company_name)),
+            func.lower(func.trim(role_title)),
+        ),
+        Index("ix_job_offers_tags_gin", "tags", postgresql_using="gin"),
+        CheckConstraint("rating >= 1 AND rating <= 5", name="ck_job_offers_rating_range"),
+        CheckConstraint(
+            "status IN ('inbox', 'parsing', 'failed_parsing', 'ready', "
+            "'applied', 'interview', 'rejected', 'offer', 'archived')",
+            name="ck_job_offers_status_valid",
+        ),
     )
 
     # Relationships

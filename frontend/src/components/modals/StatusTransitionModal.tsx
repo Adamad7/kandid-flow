@@ -5,6 +5,8 @@ import type {
   CVVersionRead,
   JobAttachmentRead,
   JobOfferRead,
+  JobOfferSummaryRead,
+  JobStatusType,
   RecruitmentEventRead,
 } from "../../types";
 import { Modal } from "../ui/Modal";
@@ -15,7 +17,7 @@ import { Textarea } from "../ui/Textarea";
 interface StatusTransitionModalProps {
   isOpen: boolean;
   onClose: () => void;
-  job: JobOfferRead | null;
+  job: JobOfferSummaryRead | JobOfferRead | null;
   existingEvent?: RecruitmentEventRead | null;
   onSuccess: (updatedJob: JobOfferRead) => void;
 }
@@ -165,11 +167,20 @@ export const StatusTransitionModal: React.FC<StatusTransitionModalProps> = ({
         );
       }
 
-      // 4. Update job status and applied_at date
-      const updated = await api.jobs.update(job.id, {
-        status: "applied",
-        applied_at: isoAppliedAt,
-      });
+      // 4. Update job status and applied_at date (preserve stage if already applied or further)
+      const preApplicationStatuses: JobStatusType[] = [
+        "inbox",
+        "parsing",
+        "failed_parsing",
+        "ready",
+      ];
+      const shouldSetAppliedStatus = preApplicationStatuses.includes(job.status);
+      const updated = await api.jobs.update(
+        job.id,
+        shouldSetAppliedStatus
+          ? { status: "applied", applied_at: isoAppliedAt }
+          : { applied_at: isoAppliedAt }
+      );
 
       onSuccess(updated);
       onClose();

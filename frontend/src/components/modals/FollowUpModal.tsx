@@ -1,7 +1,12 @@
 import React, { useState } from "react";
 import { Sparkles, Copy, Check, Mail, Linkedin, Clock } from "lucide-react";
 import { api } from "../../lib/api";
-import type { FollowUpPlatform, FollowUpTone, JobOfferRead } from "../../types";
+import type {
+  FollowUpPlatform,
+  FollowUpTone,
+  JobOfferRead,
+  JobOfferSummaryRead,
+} from "../../types";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
 import { Select } from "../ui/Select";
@@ -10,7 +15,7 @@ import { Textarea } from "../ui/Textarea";
 interface FollowUpModalProps {
   isOpen: boolean;
   onClose: () => void;
-  job: JobOfferRead | null;
+  job: JobOfferSummaryRead | JobOfferRead | null;
 }
 
 export const FollowUpModal: React.FC<FollowUpModalProps> = ({

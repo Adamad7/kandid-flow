@@ -32,6 +32,7 @@ import type {
   JobBatchResult,
   JobLanguageType,
   JobOfferRead,
+  JobOfferSummaryRead,
   JobOfferUpdate,
   JobPortalType,
   JobStatusType,
@@ -110,7 +111,7 @@ export const api = {
       archived?: boolean;
       limit?: number;
       offset?: number;
-    }): Promise<JobOfferRead[]> => {
+    }): Promise<JobOfferSummaryRead[]> => {
       const query = new URLSearchParams();
       if (params?.status) query.set("status", params.status);
       if (params?.work_model) query.set("work_model", params.work_model);
@@ -125,7 +126,7 @@ export const api = {
       if (params?.offset !== undefined) query.set("offset", String(params.offset));
 
       const qs = query.toString();
-      return request<JobOfferRead[]>(`/api/v1/jobs${qs ? `?${qs}` : ""}`);
+      return request<JobOfferSummaryRead[]>(`/api/v1/jobs${qs ? `?${qs}` : ""}`);
     },
 
     listTags: (): Promise<string[]> => {
@@ -189,6 +190,7 @@ export const api = {
       event_type?: EventType;
       is_completed?: boolean;
       upcoming_only?: boolean;
+      active_jobs_only?: boolean;
       limit?: number;
       offset?: number;
     }): Promise<RecruitmentEventRead[]> => {
@@ -197,6 +199,7 @@ export const api = {
       if (params?.event_type) query.set("event_type", params.event_type);
       if (params?.is_completed !== undefined) query.set("is_completed", String(params.is_completed));
       if (params?.upcoming_only !== undefined) query.set("upcoming_only", String(params.upcoming_only));
+      if (params?.active_jobs_only !== undefined) query.set("active_jobs_only", String(params.active_jobs_only));
       if (params?.limit !== undefined) query.set("limit", String(params.limit));
       if (params?.offset !== undefined) query.set("offset", String(params.offset));
 

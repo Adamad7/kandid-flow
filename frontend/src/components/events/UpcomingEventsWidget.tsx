@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Calendar,
   Clock,
@@ -21,18 +21,22 @@ interface UpcomingEventsWidgetProps {
   onSelectJob?: (jobId: string) => void;
   onAddEventClick?: () => void;
   refreshTrigger?: number;
+  isActive?: boolean;
 }
 
 export const UpcomingEventsWidget: React.FC<UpcomingEventsWidgetProps> = ({
   onSelectJob,
   onAddEventClick,
   refreshTrigger,
+  isActive = true,
 }) => {
   const [events, setEvents] = useState<RecruitmentEventRead[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const lastFetchedTriggerRef = useRef<number | null>(null);
 
   const fetchUpcomingEvents = async (silent: boolean = false) => {
+    lastFetchedTriggerRef.current = refreshTrigger ?? 0;
     try {
       if (!silent) {
         setIsLoading(true);
@@ -40,6 +44,8 @@ export const UpcomingEventsWidget: React.FC<UpcomingEventsWidgetProps> = ({
       setError(null);
       const data = await api.events.list({
         upcoming_only: true,
+        is_completed: false,
+        active_jobs_only: true,
         limit: 8,
       });
       setEvents(data);
@@ -51,17 +57,29 @@ export const UpcomingEventsWidget: React.FC<UpcomingEventsWidgetProps> = ({
   };
 
   useEffect(() => {
+    if (!isActive) return;
+    const currentTrigger = refreshTrigger ?? 0;
+    if (
+      lastFetchedTriggerRef.current !== null &&
+      lastFetchedTriggerRef.current === currentTrigger
+    ) {
+      return;
+    }
     fetchUpcomingEvents(events.length > 0);
-  }, [refreshTrigger]);
+  }, [isActive, refreshTrigger]);
 
   const handleToggleComplete = async (event: RecruitmentEventRead) => {
     try {
       const updated = await api.events.update(event.id, {
         is_completed: !event.is_completed,
       });
-      setEvents((prev) =>
-        prev.map((e) => (e.id === updated.id ? updated : e))
-      );
+      if (updated.is_completed) {
+        setEvents((prev) => prev.filter((e) => e.id !== updated.id));
+      } else {
+        setEvents((prev) =>
+          prev.map((e) => (e.id === updated.id ? updated : e))
+        );
+      }
     } catch (err) {
       alert("Błąd podczas aktualizacji statusu etapu");
     }

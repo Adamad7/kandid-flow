@@ -10,6 +10,8 @@ RealtimeEventType = Literal[
     "job_created",
     "job_updated",
     "job_deleted",
+    "jobs_batch_updated",
+    "jobs_batch_deleted",
     "recruitment_event_created",
     "recruitment_event_updated",
     "recruitment_event_deleted",
@@ -21,6 +23,7 @@ class RealtimeEventPayload(BaseModel):
     """Payload data associated with a real-time event."""
 
     job_id: UUID | None = None
+    job_ids: list[UUID] | None = None
     event_id: UUID | None = None
     role_title: str | None = None
     company_name: str | None = None

@@ -224,13 +224,10 @@ class JobOfferUpdate(BaseModel):
         return _validate_deadline(v)
 
 
-class JobOfferRead(JobOfferBase):
-    """Schema for reading a Job Offer from the API."""
+class JobOfferSummaryRead(JobOfferBase):
+    """Lightweight schema for listing Job Offers without raw_payload."""
 
     id: UUID = Field(..., description="Unique job offer identifier")
-    raw_payload: ExtractedJobPayload = Field(
-        ..., description="Raw ingestion payload preserved for audit"
-    )
     structured_data: StructuredJobData | None = Field(
         default=None, description="AI-parsed attributes and requirements breakdown"
     )
@@ -242,6 +239,14 @@ class JobOfferRead(JobOfferBase):
     )
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class JobOfferRead(JobOfferSummaryRead):
+    """Schema for reading a Job Offer from the API."""
+
+    raw_payload: ExtractedJobPayload = Field(
+        ..., description="Raw ingestion payload preserved for audit"
+    )
 
 
 class JobBatchStatusUpdate(BaseModel):

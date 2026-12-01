@@ -7,6 +7,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import defer
 
 from app.database import get_db_session
 from app.models.event import RecruitmentEvent
@@ -21,14 +22,23 @@ from app.schemas.job import (
     JobBatchStatusUpdate,
     JobLanguageType,
     JobOfferRead,
+    JobOfferSummaryRead,
     JobOfferUpdate,
     JobPortalType,
     JobStatusType,
     WorkModelType,
 )
 from app.schemas.realtime import RealtimeEventPayload
+from app.services.attachment_service import AttachmentService
 from app.services.events_broadcaster import events_broadcaster
-from app.services.job_parser import auto_archive_expired_jobs, reparse_job_by_id
+from app.services.job_parser import job_parser_worker, reparse_job_by_id
+from app.services.job_state_service import (
+    sync_batch_applied_events,
+    sync_job_application_event,
+    validate_batch_restore_deadlines,
+    validate_manual_status,
+    validate_restore_deadline,
+)
 from app.services.llm_client import llm_client
 
 logger = logging.getLogger(__name__)
@@ -63,6 +73,15 @@ async def _get_next_interview_for_job(job_id: UUID, db: AsyncSession) -> datetim
     return interviews.get(job_id)
 
 
+def _to_job_offer_summary_read(
+    job: JobOffer, next_interview_at: datetime | None
+) -> JobOfferSummaryRead:
+    """Convert a JobOffer ORM instance to JobOfferSummaryRead with next_interview_at populated."""
+    item = JobOfferSummaryRead.model_validate(job)
+    item.next_interview_at = next_interview_at
+    return item
+
+
 def _to_job_offer_read(job: JobOffer, next_interview_at: datetime | None) -> JobOfferRead:
     """Convert a JobOffer ORM instance to JobOfferRead with next_interview_at populated."""
     item = JobOfferRead.model_validate(job)
@@ -72,7 +91,7 @@ def _to_job_offer_read(job: JobOffer, next_interview_at: datetime | None) -> Job
 
 @router.get(
     "",
-    response_model=list[JobOfferRead],
+    response_model=list[JobOfferSummaryRead],
     summary="List job offers with optional pipeline filters",
 )
 async def list_jobs(
@@ -88,11 +107,11 @@ async def list_jobs(
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     db: AsyncSession = Depends(get_db_session),
-) -> list[JobOfferRead]:
+) -> list[JobOfferSummaryRead]:
     """Retrieve tracked job offers filtered by status, work model, or salary."""
-    await auto_archive_expired_jobs(db)
-
-    stmt = select(JobOffer).order_by(JobOffer.created_at.desc())
+    stmt = (
+        select(JobOffer).options(defer(JobOffer.raw_payload)).order_by(JobOffer.created_at.desc())
+    )
 
     if status_filter:
         stmt = stmt.where(JobOffer.status == status_filter)
@@ -127,7 +146,7 @@ async def list_jobs(
     records = result.scalars().all()
     job_ids = [rec.id for rec in records]
     next_interviews = await _get_next_interviews_batch(job_ids, db)
-    return [_to_job_offer_read(rec, next_interviews.get(rec.id)) for rec in records]
+    return [_to_job_offer_summary_read(rec, next_interviews.get(rec.id)) for rec in records]
 
 
 @router.get(
@@ -155,27 +174,8 @@ async def batch_update_job_status(
     db: AsyncSession = Depends(get_db_session),
 ) -> JobBatchResult:
     """Batch update pipeline status for specified job offer UUIDs."""
-    pre_app_statuses = {"inbox", "parsing", "failed_parsing", "ready"}
-    if payload.status in pre_app_statuses:
-        today = datetime.now(UTC).date()
-        check_stmt = select(JobOffer.id).where(
-            JobOffer.id.in_(payload.job_ids),
-            JobOffer.status.in_(["archived", "rejected"]),
-            JobOffer.application_deadline.is_not(None),
-            JobOffer.application_deadline < today,
-            JobOffer.applied_at.is_(None),
-        )
-        invalid_res = await db.execute(check_stmt)
-        invalid_ids = list(invalid_res.scalars().all())
-        if invalid_ids:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=(
-                    "Nie można przywrócić oferty do etapu przygotowania (ready/inbox) po "
-                    "upływie terminu zgłoszeń, jeśli nie złożono aplikacji. Wybierz status "
-                    "'Zaaplikowano' lub dalszy."
-                ),
-            )
+    validate_manual_status(payload.status)
+    await validate_batch_restore_deadlines(db, payload.job_ids, payload.status)
 
     update_values = {"status": payload.status, "updated_at": func.now()}
     if payload.status == "applied":
@@ -189,15 +189,20 @@ async def batch_update_job_status(
     )
     result = await db.execute(stmt)
     updated_ids = list(result.scalars().all())
+    if payload.status == "applied":
+        await sync_batch_applied_events(db, updated_ids)
     await db.commit()
 
-    for job_id in updated_ids:
+    if payload.status == "inbox" and updated_ids:
+        job_parser_worker.notify()
+
+    if updated_ids:
         await events_broadcaster.broadcast(
-            "job_updated",
+            "jobs_batch_updated",
             RealtimeEventPayload(
-                job_id=job_id,
+                job_ids=updated_ids,
                 status=payload.status,
-                message="Masowo zaktualizowano status oferty",
+                message="Masowo zaktualizowano statusy ofert",
             ),
         )
 
@@ -219,12 +224,14 @@ async def batch_delete_jobs(
     deleted_ids = list(result.scalars().all())
     await db.commit()
 
-    for job_id in deleted_ids:
+    AttachmentService.cleanup_job_files(deleted_ids)
+
+    if deleted_ids:
         await events_broadcaster.broadcast(
-            "job_deleted",
+            "jobs_batch_deleted",
             RealtimeEventPayload(
-                job_id=job_id,
-                message="Masowo usunięto ofertę",
+                job_ids=deleted_ids,
+                message="Masowo usunięto oferty",
             ),
         )
 
@@ -278,25 +285,16 @@ async def update_job_by_id(
 
     update_dict = update_data.model_dump(exclude_unset=True)
 
-    # Business rule: block restoring to pre-application stage if deadline expired
+    # Business rules: reject transient 'parsing' status and expired unapplied restores
     target_status = update_dict.get("status")
     if target_status:
-        pre_app_statuses = {"inbox", "parsing", "failed_parsing", "ready"}
-        if job.status in ("archived", "rejected") and target_status in pre_app_statuses:
-            today = datetime.now(UTC).date()
-            if (
-                job.application_deadline is not None
-                and job.application_deadline < today
-                and job.applied_at is None
-            ):
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=(
-                        "Nie można przywrócić oferty do etapu przygotowania (ready/inbox) po "
-                        "upływie terminu zgłoszeń, jeśli nie złożono aplikacji. Wybierz status "
-                        "'Zaaplikowano' lub dalszy."
-                    ),
-                )
+        validate_manual_status(target_status)
+        validate_restore_deadline(
+            job.status,
+            target_status,
+            job.application_deadline,
+            job.applied_at,
+        )
 
     # Automatically set applied_at if transitioned to 'applied' and not previously set
     if (
@@ -309,38 +307,20 @@ async def update_job_by_id(
     for field, value in update_dict.items():
         setattr(job, field, value)
 
-    # Synchronize application_submitted event on timeline if applied_at is present
+    # Synchronize application_submitted event on timeline if applied_at is present/cleared
     if "applied_at" in update_dict or update_dict.get("status") == "applied":
-        target_applied_at = job.applied_at
-        if target_applied_at is not None:
-            stmt_ev = select(RecruitmentEvent).where(
-                RecruitmentEvent.job_offer_id == job.id,
-                RecruitmentEvent.event_type == "application_submitted",
-            )
-            res_ev = await db.execute(stmt_ev)
-            app_event = res_ev.scalar_one_or_none()
-            if app_event:
-                app_event.scheduled_at = target_applied_at
-            else:
-                new_event = RecruitmentEvent(
-                    job_offer_id=job.id,
-                    event_type="application_submitted",
-                    title="Wysłano aplikację",
-                    scheduled_at=target_applied_at,
-                    duration_minutes=0,
-                    is_completed=True,
-                )
-                db.add(new_event)
-        elif "applied_at" in update_dict and update_dict["applied_at"] is None:
-            # If applied_at explicitly set to None, remove application_submitted event
-            stmt_del = delete(RecruitmentEvent).where(
-                RecruitmentEvent.job_offer_id == job.id,
-                RecruitmentEvent.event_type == "application_submitted",
-            )
-            await db.execute(stmt_del)
+        await sync_job_application_event(
+            db,
+            job,
+            applied_at_explicitly_cleared=(
+                "applied_at" in update_dict and update_dict["applied_at"] is None
+            ),
+        )
 
     await db.commit()
     await db.refresh(job)
+    if job.status == "inbox":
+        job_parser_worker.notify()
     await events_broadcaster.broadcast(
         "job_updated",
         RealtimeEventPayload(
@@ -443,6 +423,8 @@ async def delete_job_by_id(
 
     await db.delete(job)
     await db.commit()
+
+    AttachmentService.cleanup_job_files([deleted_id])
 
     await events_broadcaster.broadcast(
         "job_deleted",

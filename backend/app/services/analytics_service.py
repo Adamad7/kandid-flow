@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import load_only
 
 from app.models.event import RecruitmentEvent
 from app.models.job import JobOffer
@@ -37,8 +38,20 @@ class AnalyticsService:
     @staticmethod
     async def get_overview(session: AsyncSession) -> AnalyticsOverviewResponse:
         """Calculate complete analytics breakdown."""
-        # Fetch all jobs
-        stmt = select(JobOffer)
+        # Fetch all jobs without loading large JSONB columns
+        stmt = select(JobOffer).options(
+            load_only(
+                JobOffer.id,
+                JobOffer.status,
+                JobOffer.source_portal,
+                JobOffer.work_model,
+                JobOffer.applied_at,
+                JobOffer.updated_at,
+                JobOffer.created_at,
+                JobOffer.role_title,
+                JobOffer.company_name,
+            )
+        )
         res = await session.execute(stmt)
         jobs = res.scalars().all()
 
@@ -65,17 +78,31 @@ class AnalyticsService:
         work_model_counts: dict[str, int] = {}
         stale_apps: list[StaleApplicationAlert] = []
 
-        # Job ID -> earliest interview event scheduled_at
+        # Job ID -> earliest non-submission event scheduled_at & interview tracking
         job_first_event: dict[str, datetime] = {}
+        jobs_with_interview_events: set[str] = set()
         for ev in events:
+            if ev.event_type == "application_submitted":
+                continue
             jid = str(ev.job_offer_id)
+            if ev.event_type in (
+                "hr_screening",
+                "technical_interview",
+                "manager_interview",
+                "task_deadline",
+            ):
+                jobs_with_interview_events.add(jid)
             if jid not in job_first_event or ev.scheduled_at < job_first_event[jid]:
                 job_first_event[jid] = ev.scheduled_at
 
+        total_applied = 0
+        c_prepared = 0
+        c_interview = 0
         diff_days_list: list[float] = []
 
         for job in jobs:
             st = job.status
+            jid = str(job.id)
             if st in ("inbox", "parsing", "failed_parsing"):
                 inbox_count += 1
             elif st == "ready":
@@ -91,14 +118,24 @@ class AnalyticsService:
             elif st == "archived":
                 archived_count += 1
 
+            was_applied = job.applied_at is not None or st in ("applied", "interview", "offer")
+            reached_interview = st in ("interview", "offer") or jid in jobs_with_interview_events
+
+            if was_applied:
+                total_applied += 1
+            if st == "ready" or was_applied:
+                c_prepared += 1
+            if reached_interview:
+                c_interview += 1
+
             # Portals
             p = job.source_portal or "generic"
             if p not in portal_stats:
                 portal_stats[p] = {"total": 0, "applied": 0, "interview": 0, "offer": 0}
             portal_stats[p]["total"] += 1
-            if st in ("applied", "interview", "offer", "rejected"):
+            if was_applied:
                 portal_stats[p]["applied"] += 1
-            if st in ("interview", "offer"):
+            if reached_interview:
                 portal_stats[p]["interview"] += 1
             if st == "offer":
                 portal_stats[p]["offer"] += 1
@@ -108,7 +145,6 @@ class AnalyticsService:
             work_model_counts[wm] = work_model_counts.get(wm, 0) + 1
 
             # Response time tracking
-            jid = str(job.id)
             if job.applied_at and jid in job_first_event:
                 applied_dt = job.applied_at
                 ev_dt = job_first_event[jid]
@@ -133,11 +169,8 @@ class AnalyticsService:
                     )
 
         # Response rates
-        total_applied = applied_count + interview_count + offer_count + rejected_count
         overall_response_rate = (
-            round(((interview_count + offer_count) / total_applied) * 100, 1)
-            if total_applied > 0
-            else 0.0
+            round((c_interview / total_applied) * 100, 1) if total_applied > 0 else 0.0
         )
         avg_response_days = (
             round(sum(diff_days_list) / len(diff_days_list), 1) if diff_days_list else None
@@ -145,14 +178,12 @@ class AnalyticsService:
 
         # Funnel
         # Stage 1: Zapisane (All)
-        # Stage 2: Gotowe do aplikacji (Ready + Applied + Interview + Offer)
-        # Stage 3: Wysłano aplikację (Applied + Interview + Offer)
-        # Stage 4: Rozmowy rekrutacyjne (Interview + Offer)
+        # Stage 2: Gotowe do aplikacji (Ready or Was Applied)
+        # Stage 3: Wysłano aplikację (Was Applied)
+        # Stage 4: Rozmowy rekrutacyjne (Reached Interview or Offer)
         # Stage 5: Oferta pracy (Offer)
         c_all = total_offers
-        c_prepared = ready_count + applied_count + interview_count + offer_count
-        c_sent = applied_count + interview_count + offer_count
-        c_interview = interview_count + offer_count
+        c_sent = total_applied
         c_offer = offer_count
 
         def calc_pct(c: int) -> float:
@@ -197,7 +228,7 @@ class AnalyticsService:
             app_cnt = stats["applied"]
             int_cnt = stats["interview"]
             off_cnt = stats["offer"]
-            resp_rate = round(((int_cnt + off_cnt) / app_cnt) * 100, 1) if app_cnt > 0 else 0.0
+            resp_rate = round((int_cnt / app_cnt) * 100, 1) if app_cnt > 0 else 0.0
             portals_list.append(
                 PortalPerformanceMetric(
                     portal=p,

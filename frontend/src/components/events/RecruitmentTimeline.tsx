@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Calendar,
   Clock,
@@ -21,6 +21,7 @@ import { api } from "../../lib/api";
 import type {
   EventType,
   JobOfferRead,
+  JobOfferSummaryRead,
   RecruitmentEventCreate,
   RecruitmentEventRead,
   RecruitmentEventUpdate,
@@ -37,9 +38,10 @@ import { StatusTransitionModal } from "../modals/StatusTransitionModal";
 
 interface RecruitmentTimelineProps {
   jobOfferId: string;
-  job?: JobOfferRead | null;
+  job?: JobOfferSummaryRead | JobOfferRead | null;
   onEventsCountChange?: (count: number) => void;
   onJobUpdated?: (updatedJob: JobOfferRead) => void;
+  refreshTrigger?: number;
 }
 
 export const RecruitmentTimeline: React.FC<RecruitmentTimelineProps> = ({
@@ -47,9 +49,12 @@ export const RecruitmentTimeline: React.FC<RecruitmentTimelineProps> = ({
   job,
   onEventsCountChange,
   onJobUpdated,
+  refreshTrigger,
 }) => {
   const [events, setEvents] = useState<RecruitmentEventRead[]>([]);
-  const [currentJob, setCurrentJob] = useState<JobOfferRead | null>(job || null);
+  const [currentJob, setCurrentJob] = useState<
+    JobOfferSummaryRead | JobOfferRead | null
+  >(job || null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -90,9 +95,13 @@ export const RecruitmentTimeline: React.FC<RecruitmentTimelineProps> = ({
     }
   }, [job, jobOfferId]);
 
-  const fetchEvents = async () => {
+  const prevJobOfferIdRef = useRef<string | null>(null);
+
+  const fetchEvents = async (silent: boolean = false) => {
     try {
-      setIsLoading(true);
+      if (!silent) {
+        setIsLoading(true);
+      }
       setError(null);
       const data = await api.events.list({ job_offer_id: jobOfferId });
       setEvents(data);
@@ -107,9 +116,11 @@ export const RecruitmentTimeline: React.FC<RecruitmentTimelineProps> = ({
 
   useEffect(() => {
     if (jobOfferId) {
-      fetchEvents();
+      const isSameJob = prevJobOfferIdRef.current === jobOfferId;
+      prevJobOfferIdRef.current = jobOfferId;
+      fetchEvents(isSameJob && events.length > 0);
     }
-  }, [jobOfferId]);
+  }, [jobOfferId, refreshTrigger]);
 
   const openAddModal = () => {
     const nextDate = new Date();
@@ -230,9 +241,10 @@ export const RecruitmentTimeline: React.FC<RecruitmentTimelineProps> = ({
   };
 
   const handleToggleComplete = async (ev: RecruitmentEventRead) => {
+    if (ev.event_type === "application_submitted") return;
     try {
       await api.events.update(ev.id, { is_completed: !ev.is_completed });
-      await fetchEvents();
+      await fetchEvents(true);
     } catch {
       alert("Błąd aktualizacji statusu etapu");
     }
@@ -271,7 +283,7 @@ export const RecruitmentTimeline: React.FC<RecruitmentTimelineProps> = ({
           <Button
             size="sm"
             variant="outline"
-            onClick={fetchEvents}
+            onClick={() => fetchEvents()}
             className="rounded-xl border-rose-300 hover:bg-rose-100 dark:border-rose-800 dark:hover:bg-rose-900/40 text-rose-700 dark:text-rose-300"
           >
             <RefreshCw className="h-3.5 w-3.5 mr-1.5" />
@@ -302,10 +314,17 @@ export const RecruitmentTimeline: React.FC<RecruitmentTimelineProps> = ({
                 {/* Dot */}
                 <button
                   type="button"
+                  disabled={isAppSubmitted}
                   onClick={() => handleToggleComplete(ev)}
-                  className="absolute -left-2.5 top-0.5 rounded-full bg-white dark:bg-neutral-900 transition-transform hover:scale-110"
+                  className={`absolute -left-2.5 top-0.5 rounded-full bg-white dark:bg-neutral-900 ${
+                    isAppSubmitted
+                      ? "cursor-default"
+                      : "transition-transform hover:scale-110"
+                  }`}
                   title={
-                    ev.is_completed
+                    isAppSubmitted
+                      ? "Aplikacja wysłana"
+                      : ev.is_completed
                       ? "Oznacz jako nieukończone"
                       : "Oznacz jako ukończone"
                   }
@@ -475,6 +494,7 @@ export const RecruitmentTimeline: React.FC<RecruitmentTimelineProps> = ({
             <option value="technical_interview">Rozmowa techniczna</option>
             <option value="task_deadline">Zadanie rekrutacyjne (termin)</option>
             <option value="manager_interview">Rozmowa z managerem</option>
+            <option value="offer_received">Otrzymanie oferty</option>
             <option value="other">Inne spotkanie</option>
           </Select>
 

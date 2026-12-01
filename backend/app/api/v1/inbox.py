@@ -2,10 +2,11 @@
 
 import logging
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from sqlalchemy import case, func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -53,6 +54,8 @@ async def find_duplicate_offer(
         func.lower(func.trim(JobOffer.company_name)) == func.lower(clean_company),
     ]
 
+    active_priority = case((JobOffer.status.in_(["archived", "rejected"]), 1), else_=0)
+
     if application_deadline is not None:
         conditions.append(
             or_(
@@ -61,11 +64,12 @@ async def find_duplicate_offer(
             )
         )
         order_clause = [
+            active_priority,
             case((JobOffer.application_deadline == application_deadline, 0), else_=1),
             JobOffer.created_at.desc(),
         ]
     else:
-        order_clause = [JobOffer.created_at.desc()]
+        order_clause = [active_priority, JobOffer.created_at.desc()]
 
     stmt = select(JobOffer).where(*conditions).order_by(*order_clause)
     result = await db.execute(stmt)
@@ -162,6 +166,93 @@ async def check_duplicate_url(
     )
 
 
+def _apply_reingest_update(
+    existing: JobOffer,
+    payload: ExtractedJobPayload,
+    raw_dict: dict[str, Any],
+) -> bool:
+    """Update an existing JobOffer with fresh extension payload data.
+
+    Returns True if parsing worker notification is required (e.g. failed_parsing reset).
+    """
+    if payload.application_deadline is not None:
+        existing.application_deadline = payload.application_deadline
+    if payload.salary_min is not None:
+        existing.salary_min = payload.salary_min
+    if payload.salary_max is not None:
+        existing.salary_max = payload.salary_max
+    if payload.salary_currency:
+        existing.salary_currency = payload.salary_currency
+    if payload.salary_period:
+        existing.salary_period = payload.salary_period
+    if payload.locations:
+        existing.locations = payload.locations
+    if payload.location_raw:
+        existing.location_raw = payload.location_raw
+    if payload.work_model:
+        existing.work_model = payload.work_model
+    if payload.work_model_details:
+        existing.work_model_details = sanitize_work_model_details(payload.work_model_details)
+    if payload.company and not existing.company_name:
+        existing.company_name = payload.company
+    if payload.title and not existing.role_title:
+        existing.role_title = payload.title
+    if payload.notes:
+        existing.notes = payload.notes
+    if payload.rating > 1 or existing.rating <= 1:
+        existing.rating = payload.rating
+
+    if not existing.contract_type:
+        detected_contract = detect_contract_type(
+            payload.contract_type_raw,
+            payload.salary_raw,
+            payload.description_text,
+        )
+        if detected_contract:
+            existing.contract_type = detected_contract
+
+    if payload.description_text and not existing.structured_data:
+        existing.language = detect_language(payload.description_text, payload.title)
+
+    existing.raw_payload = raw_dict
+
+    if existing.status == "failed_parsing":
+        existing.status = "inbox"
+        existing.error_message = None
+        return True
+    return False
+
+
+async def _finalize_reingest_update(
+    db: AsyncSession,
+    existing: JobOffer,
+    payload: ExtractedJobPayload,
+    raw_dict: dict[str, Any],
+) -> InboxResponse:
+    """Apply reingest update, commit, optionally notify worker, and broadcast update."""
+    should_notify_worker = _apply_reingest_update(existing, payload, raw_dict)
+    await db.commit()
+    await db.refresh(existing)
+    if should_notify_worker:
+        job_parser_worker.notify()
+    await events_broadcaster.broadcast(
+        "job_updated",
+        RealtimeEventPayload(
+            job_id=existing.id,
+            role_title=existing.role_title,
+            company_name=existing.company_name,
+            status=existing.status,
+            message="Oferta została zaktualizowana w bazie",
+        ),
+    )
+    return InboxResponse(
+        id=existing.id,
+        status=existing.status,
+        message="Oferta została zaktualizowana w bazie",
+        created_at=existing.created_at,
+    )
+
+
 @router.post(
     "",
     response_model=InboxResponse,
@@ -198,50 +289,7 @@ async def ingest_job_offer(
             "Job offer already exists (id=%s), updating with fresh extracted data",
             existing.id,
         )
-        if payload.application_deadline is not None:
-            existing.application_deadline = payload.application_deadline
-        if payload.salary_min is not None:
-            existing.salary_min = payload.salary_min
-        if payload.salary_max is not None:
-            existing.salary_max = payload.salary_max
-        if payload.salary_currency:
-            existing.salary_currency = payload.salary_currency
-        if payload.salary_period:
-            existing.salary_period = payload.salary_period
-        if payload.locations:
-            existing.locations = payload.locations
-        if payload.location_raw:
-            existing.location_raw = payload.location_raw
-        if payload.work_model:
-            existing.work_model = payload.work_model
-        if payload.work_model_details:
-            existing.work_model_details = sanitize_work_model_details(payload.work_model_details)
-        if payload.company and not existing.company_name:
-            existing.company_name = payload.company
-        if payload.title and not existing.role_title:
-            existing.role_title = payload.title
-        if payload.notes:
-            existing.notes = payload.notes
-        existing.rating = payload.rating
-        existing.raw_payload = raw_dict
-        await db.commit()
-        await db.refresh(existing)
-        await events_broadcaster.broadcast(
-            "job_updated",
-            RealtimeEventPayload(
-                job_id=existing.id,
-                role_title=existing.role_title,
-                company_name=existing.company_name,
-                status=existing.status,
-                message="Oferta została zaktualizowana w bazie",
-            ),
-        )
-        return InboxResponse(
-            id=existing.id,
-            status=existing.status,
-            message="Oferta została zaktualizowana w bazie",
-            created_at=existing.created_at,
-        )
+        return await _finalize_reingest_update(db, existing, payload, raw_dict)
 
     detected_language = detect_language(payload.description_text, payload.title)
     detected_contract = detect_contract_type(
@@ -273,7 +321,22 @@ async def ingest_job_offer(
     )
 
     db.add(job_offer)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        stmt = select(JobOffer).where(JobOffer.source_url == canonical_url)
+        res = await db.execute(stmt)
+        existing = res.scalar_one_or_none()
+        if existing is None:
+            raise
+        logger.info(
+            "Concurrent ingest detected for %s (id=%s), updating existing record",
+            canonical_url,
+            existing.id,
+        )
+        return await _finalize_reingest_update(db, existing, payload, raw_dict)
+
     await db.refresh(job_offer)
     job_parser_worker.notify()
 

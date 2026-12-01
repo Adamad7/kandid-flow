@@ -19,6 +19,7 @@ import type {
   CVVersionUpdate,
   CandidateContactInfo,
   JobOfferRead,
+  JobOfferSummaryRead,
   SummarySectionBlock,
   SkillsSectionBlock,
   ExperienceSectionBlock,
@@ -60,7 +61,7 @@ import {
 
 interface CVEditorProps {
   initialVersion: CVVersionRead;
-  job: JobOfferRead;
+  job: JobOfferSummaryRead | JobOfferRead;
   onBack: () => void;
 }
 

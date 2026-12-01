@@ -26,6 +26,7 @@ import type {
   CVSectionConfig,
   CVVersionRead,
   JobOfferRead,
+  JobOfferSummaryRead,
   LLMProviderType,
   SectionGenerationMode,
 } from "../../types";
@@ -36,10 +37,10 @@ import { Textarea } from "../ui/Textarea";
 import { Modal } from "../ui/Modal";
 
 interface CVGeneratorModalProps {
-  job: JobOfferRead | null;
+  job: JobOfferSummaryRead | JobOfferRead | null;
   isOpen: boolean;
   onClose: () => void;
-  onSuccess: (version: CVVersionRead, job: JobOfferRead) => void;
+  onSuccess: (version: CVVersionRead, job: JobOfferSummaryRead | JobOfferRead) => void;
 }
 
 interface SectionDefinition {

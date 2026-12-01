@@ -2,7 +2,7 @@
 
 import asyncio
 import logging
-from datetime import UTC, datetime
+from datetime import datetime
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 from uuid import UUID
 
@@ -10,6 +10,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import app.database as app_db
+from app.config import get_app_today
 from app.models.job import JobOffer
 from app.models.settings import AppSettings
 from app.schemas.job import (
@@ -45,12 +46,16 @@ __all__ = [
     "PAREN_REMARKS_REGEX",
     "TRANSITIONAL_HYBRID_REGEX",
     "JobParserWorker",
+    "POST_APP_STATUSES",
     "auto_archive_expired_jobs",
     "canonicalize_url",
     "job_parser_worker",
     "reparse_job_by_id",
     "sanitize_work_model_details",
 ]
+
+# Post-application statuses preserved across manual re-parsing
+POST_APP_STATUSES: set[str] = {"applied", "interview", "offer", "rejected", "archived"}
 
 # Query parameters to strip for canonical URL normalization
 TRACKING_PARAMS = {
@@ -165,9 +170,9 @@ def _build_language_rule(target_lang: str) -> str:
 
 async def auto_archive_expired_jobs(session: AsyncSession) -> list[UUID]:
     """Auto-archive expired job offers where application deadline has passed without submission."""
-    today = datetime.now(UTC).date()
+    today = get_app_today()
     stmt = select(JobOffer).where(
-        JobOffer.status.in_(["inbox", "parsing", "failed_parsing", "ready"]),
+        JobOffer.status.in_(["inbox", "failed_parsing", "ready"]),
         JobOffer.applied_at.is_(None),
         JobOffer.application_deadline.is_not(None),
         JobOffer.application_deadline < today,
@@ -209,8 +214,40 @@ class JobParserWorker:
         self.poll_interval = poll_interval_seconds
         self.is_running = False
         self._task: asyncio.Task[None] | None = None
-        self._parse_lock = asyncio.Lock()
-        self._wake_event = asyncio.Event()
+        self._lock_instance: asyncio.Lock | None = None
+        self._lock_loop: asyncio.AbstractEventLoop | None = None
+        self._wake_event_instance: asyncio.Event | None = None
+        self._wake_event_loop: asyncio.AbstractEventLoop | None = None
+
+    @property
+    def _parse_lock(self) -> asyncio.Lock:
+        """Return an asyncio.Lock bound to the currently running event loop."""
+        try:
+            current_loop = asyncio.get_running_loop()
+        except RuntimeError:
+            current_loop = None
+
+        if self._lock_instance is None or (
+            current_loop is not None and self._lock_loop is not current_loop
+        ):
+            self._lock_instance = asyncio.Lock()
+            self._lock_loop = current_loop
+        return self._lock_instance
+
+    @property
+    def _wake_event(self) -> asyncio.Event:
+        """Return an asyncio.Event bound to the currently running event loop."""
+        try:
+            current_loop = asyncio.get_running_loop()
+        except RuntimeError:
+            current_loop = None
+
+        if self._wake_event_instance is None or (
+            current_loop is not None and self._wake_event_loop is not current_loop
+        ):
+            self._wake_event_instance = asyncio.Event()
+            self._wake_event_loop = current_loop
+        return self._wake_event_instance
 
     def notify(self) -> None:
         """Wake the background worker immediately when a new inbox job arrives."""
@@ -347,6 +384,7 @@ class JobParserWorker:
         session: AsyncSession,
         job: JobOffer,
         mode: str = "hybrid",
+        original_status: str | None = None,
     ) -> None:
         """Extract structured data using traditional, hybrid, or full AI mode."""
         try:
@@ -572,7 +610,8 @@ class JobParserWorker:
                     pass
 
             job.structured_data = structured.model_dump(mode="json")
-            job.status = "ready"
+            target_status = original_status if original_status in POST_APP_STATUSES else "ready"
+            job.status = target_status
             job.error_message = None
 
             await session.commit()
@@ -588,8 +627,9 @@ class JobParserWorker:
                 ),
             )
             logger.info(
-                "Successfully normalized job offer %s to status 'ready' via %s mode",
+                "Successfully normalized job offer %s to status '%s' via %s mode",
                 job.id,
+                target_status,
                 mode,
             )
 
@@ -597,7 +637,9 @@ class JobParserWorker:
             logger.warning("Parsing job offer %s failed: %s", getattr(job, "id", "unknown"), err)
             try:
                 await session.rollback()
-                job.status = "failed_parsing"
+                job.status = (
+                    original_status if original_status in POST_APP_STATUSES else "failed_parsing"
+                )
                 job.error_message = str(err)
                 await session.commit()
                 await session.refresh(job)
@@ -638,9 +680,6 @@ async def reparse_job_by_id(
         raise ValueError(f"Job offer {job_id} not found")
 
     if job_parser_worker._parse_lock.locked():
-        job.status = "inbox"
-        job.error_message = None
-        await session.commit()
         await events_broadcaster.broadcast(
             "job_updated",
             RealtimeEventPayload(
@@ -653,13 +692,17 @@ async def reparse_job_by_id(
         )
 
     async with job_parser_worker._parse_lock:
-        stmt_refresh = select(JobOffer).where(JobOffer.id == job_id)
+        stmt_refresh = (
+            select(JobOffer).where(JobOffer.id == job_id).execution_options(populate_existing=True)
+        )
         res_refresh = await session.execute(stmt_refresh)
         job = res_refresh.scalar_one_or_none()
         if not job:
             raise ValueError(f"Job offer {job_id} not found")
 
-        job.status = "parsing"
+        original_status = job.status
+        if original_status not in POST_APP_STATUSES:
+            job.status = "parsing"
         job.error_message = None
         await session.commit()
         await events_broadcaster.broadcast(
@@ -673,5 +716,10 @@ async def reparse_job_by_id(
             ),
         )
 
-        await job_parser_worker.parse_job(session, job, mode=mode)
+        await job_parser_worker.parse_job(
+            session,
+            job,
+            mode=mode,
+            original_status=original_status,
+        )
         return job

@@ -1,7 +1,9 @@
 """Service for storing, retrieving, and managing job file attachments."""
 
+import logging
 import os
 import re
+import shutil
 import uuid
 from pathlib import Path
 from uuid import UUID
@@ -17,6 +19,8 @@ from app.schemas.attachment import (
     JobAttachmentCategory,
     JobAttachmentRead,
 )
+
+logger = logging.getLogger(__name__)
 
 STORAGE_ROOT = Path("/app/storage/attachments")
 MAX_FILE_SIZE_BYTES = 25 * 1024 * 1024  # 25 MB
@@ -159,3 +163,32 @@ class AttachmentService:
                 pass
 
         return True
+
+    @staticmethod
+    def cleanup_job_files(job_ids: list[UUID]) -> None:
+        """Remove attachment directories on disk for deleted job offers."""
+        if not job_ids:
+            return
+        resolved_root = STORAGE_ROOT.resolve()
+        for job_id in job_ids:
+            target_dir = (STORAGE_ROOT / str(job_id)).resolve()
+            if not target_dir.is_relative_to(resolved_root) or target_dir == resolved_root:
+                logger.warning(
+                    "Blocked unsafe attachment cleanup path outside STORAGE_ROOT: %s",
+                    target_dir,
+                )
+                continue
+            if not target_dir.exists():
+                continue
+            try:
+                shutil.rmtree(target_dir, ignore_errors=False)
+                logger.info("Cleaned up attachment directory for job %s", job_id)
+            except FileNotFoundError:
+                continue
+            except OSError as err:
+                logger.warning(
+                    "Failed to remove attachment directory %s for job %s: %s",
+                    target_dir,
+                    job_id,
+                    err,
+                )

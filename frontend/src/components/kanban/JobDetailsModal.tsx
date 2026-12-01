@@ -33,6 +33,7 @@ import { RatingStars } from "../ui/RatingStars";
 import type {
   CVVersionRead,
   JobOfferRead,
+  JobOfferSummaryRead,
   JobStatusType,
 } from "../../types";
 import type { JobRealtimeHint } from "../../hooks/useRealtime";
@@ -59,7 +60,9 @@ import { JobAttachmentsTab } from "../jobs/JobAttachmentsTab";
 import { StatusTransitionModal } from "../modals/StatusTransitionModal";
 import { FollowUpModal } from "../modals/FollowUpModal";
 
-function isDeadlineExpiredWithoutApplication(job: JobOfferRead): boolean {
+function isDeadlineExpiredWithoutApplication(
+  job: JobOfferSummaryRead | JobOfferRead
+): boolean {
   if (job.applied_at) return false;
   if (!job.application_deadline) return false;
   const trimmed = job.application_deadline.trim();
@@ -76,13 +79,17 @@ function isDeadlineExpiredWithoutApplication(job: JobOfferRead): boolean {
 }
 
 interface JobDetailsModalProps {
-  job: JobOfferRead | null;
+  job: JobOfferSummaryRead | JobOfferRead | null;
   isOpen: boolean;
   onClose: () => void;
-  onGenerateCV: (job: JobOfferRead) => void;
-  onOpenCVVersion: (version: CVVersionRead, job: JobOfferRead) => void;
+  onGenerateCV: (job: JobOfferSummaryRead | JobOfferRead) => void;
+  onOpenCVVersion: (
+    version: CVVersionRead,
+    job: JobOfferSummaryRead | JobOfferRead
+  ) => void;
   onJobUpdated: (updatedJob: JobOfferRead) => void;
   realtimeHint?: JobRealtimeHint | null;
+  refreshTrigger?: number;
 }
 
 export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
@@ -93,6 +100,7 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
   onOpenCVVersion,
   onJobUpdated,
   realtimeHint,
+  refreshTrigger,
 }) => {
   const [activeTab, setActiveTab] = useState<
     "structured" | "timeline" | "attachments" | "notes" | "raw" | "versions"
@@ -882,9 +890,11 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
 
                 {/* Tech Stack */}
                 {(() => {
+                  const rawPayload =
+                    "raw_payload" in job ? job.raw_payload : undefined;
                   const techStackList = structured?.tech_stack?.length
                     ? structured.tech_stack
-                    : job.raw_payload?.tech_stack_raw || [];
+                    : rawPayload?.tech_stack_raw || [];
                   if (!techStackList.length) return null;
                   return (
                     <div>
@@ -1006,6 +1016,7 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
             jobOfferId={job.id}
             job={job}
             onJobUpdated={onJobUpdated}
+            refreshTrigger={refreshTrigger}
           />
         )}
 

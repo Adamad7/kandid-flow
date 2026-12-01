@@ -1,4 +1,4 @@
-import type { JobOfferRead } from "../types";
+import type { JobOfferRead, JobOfferSummaryRead } from "../types";
 import { STATUS_COLORS } from "./constants";
 
 export function formatSalary(
@@ -319,7 +319,7 @@ export interface UnifiedJobStatusInfo {
 }
 
 export function getUnifiedJobStatus(
-  job: JobOfferRead,
+  job: JobOfferSummaryRead | JobOfferRead,
   isReparsing: boolean = false,
   realtimeMessage?: string | null
 ): UnifiedJobStatusInfo {

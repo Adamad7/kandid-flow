@@ -1,6 +1,8 @@
 """Application configuration using Pydantic Settings."""
 
 import os
+from datetime import UTC, date, datetime
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -11,6 +13,7 @@ class Settings(BaseSettings):
 
     ENVIRONMENT: str = "development"
     LOG_LEVEL: str = "info"
+    APP_TIMEZONE: str = "Europe/Warsaw"
 
     # Database
     DATABASE_URL: str = "postgresql+asyncpg://kandid_user:kandid_secret_change_me@db:5432/kandid_db"
@@ -48,3 +51,12 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+
+def get_app_today() -> date:
+    """Return current calendar date in configured APP_TIMEZONE, falling back to UTC."""
+    try:
+        tz = ZoneInfo(settings.APP_TIMEZONE)
+    except (ZoneInfoNotFoundError, ValueError, KeyError):
+        tz = UTC
+    return datetime.now(tz).date()

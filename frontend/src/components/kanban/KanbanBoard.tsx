@@ -12,6 +12,7 @@ import {
 import { api } from "../../lib/api";
 import type {
   JobOfferRead,
+  JobOfferSummaryRead,
   JobStatusType,
 } from "../../types";
 import type { JobRealtimeHint } from "../../hooks/useRealtime";
@@ -22,9 +23,10 @@ import { StatusTransitionModal } from "../modals/StatusTransitionModal";
 import { FollowUpModal } from "../modals/FollowUpModal";
 
 interface KanbanBoardProps {
-  onSelectJob: (job: JobOfferRead) => void;
-  onGenerateCV: (job: JobOfferRead) => void;
+  onSelectJob: (job: JobOfferSummaryRead | JobOfferRead) => void;
+  onGenerateCV: (job: JobOfferSummaryRead | JobOfferRead) => void;
   refreshTrigger?: number;
+  isActive?: boolean;
   jobRealtimeHints?: Record<string, JobRealtimeHint>;
   onSwitchView?: (view: "kanban" | "list") => void;
 }
@@ -79,12 +81,14 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   onSelectJob,
   onGenerateCV,
   refreshTrigger,
+  isActive = true,
   jobRealtimeHints,
 }) => {
-  const [jobs, setJobs] = useState<JobOfferRead[]>([]);
+  const [jobs, setJobs] = useState<(JobOfferSummaryRead | JobOfferRead)[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [reparsingIds, setReparsingIds] = useState<Set<string>>(new Set());
   const fetchSeqRef = useRef(0);
+  const lastFetchedTriggerRef = useRef<number | null>(null);
 
   // Filters State
   const [searchTerm, setSearchTerm] = useState("");
@@ -94,10 +98,15 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   const [showFilters, setShowFilters] = useState(false);
 
   // Status transition & Follow-up modal states
-  const [statusTransitionJob, setStatusTransitionJob] = useState<JobOfferRead | null>(null);
-  const [followUpJob, setFollowUpJob] = useState<JobOfferRead | null>(null);
+  const [statusTransitionJob, setStatusTransitionJob] = useState<
+    JobOfferSummaryRead | JobOfferRead | null
+  >(null);
+  const [followUpJob, setFollowUpJob] = useState<
+    JobOfferSummaryRead | JobOfferRead | null
+  >(null);
 
   const fetchJobs = async () => {
+    lastFetchedTriggerRef.current = refreshTrigger ?? 0;
     const requestId = ++fetchSeqRef.current;
     try {
       setIsLoading(true);
@@ -116,8 +125,16 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   };
 
   useEffect(() => {
+    if (!isActive) return;
+    const currentTrigger = refreshTrigger ?? 0;
+    if (
+      lastFetchedTriggerRef.current !== null &&
+      lastFetchedTriggerRef.current === currentTrigger
+    ) {
+      return;
+    }
     fetchJobs();
-  }, [refreshTrigger]);
+  }, [isActive, refreshTrigger]);
 
   useEffect(() => {
     if (!jobRealtimeHints) return;
@@ -143,7 +160,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   }, [jobRealtimeHints]);
 
   const handleStatusChange = async (
-    job: JobOfferRead,
+    job: JobOfferSummaryRead | JobOfferRead,
     newStatus: JobStatusType
   ) => {
     if (newStatus === "applied" && !job.applied_at) {
@@ -162,7 +179,10 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
     }
   };
 
-  const handleRatingChange = async (job: JobOfferRead, newRating: number) => {
+  const handleRatingChange = async (
+    job: JobOfferSummaryRead | JobOfferRead,
+    newRating: number
+  ) => {
     try {
       const updated = await api.jobs.update(job.id, { rating: newRating });
       setJobs((prev) => prev.map((j) => (j.id === updated.id ? updated : j)));
@@ -172,7 +192,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   };
 
   const handleReparse = async (
-    job: JobOfferRead,
+    job: JobOfferSummaryRead | JobOfferRead,
     mode: "ai" | "traditional" = "ai"
   ) => {
     try {
@@ -194,7 +214,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
     }
   };
 
-  const handleDelete = async (job: JobOfferRead) => {
+  const handleDelete = async (job: JobOfferSummaryRead | JobOfferRead) => {
     if (
       !window.confirm(
         `Czy na pewno chcesz usunąć ofertę "${
