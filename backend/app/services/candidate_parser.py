@@ -2,6 +2,7 @@
 
 import asyncio
 import copy
+import html
 import logging
 import re
 import uuid
@@ -47,6 +48,7 @@ from app.schemas.candidate import (
     TrainingItem,
     TrainingsSectionBlock,
     TrainingsSectionLLMOutput,
+    build_strict_llm_schema,
 )
 from app.services.llm_client import llm_client
 
@@ -456,6 +458,15 @@ NARRATIVE & FREE-FORM EXTRACTION INSTRUCTIONS:
     section (as tags in items and/or narrative in content).
   - Professional bio, career goals, and narrative summaries: MUST be extracted into the
     "summary" section ("O mnie").
+STRICT GROUNDING & COMPLETENESS:
+- Extract ONLY facts explicitly present in the input text. NEVER invent, brainstorm, or
+  extrapolate items not written in the text.
+- ALWAYS populate EVERY field in the JSON schema (use empty string '' or empty array []
+  ONLY when truly absent from the text).
+- Preserve full date precision in ISO format: convert DD.MM.YYYY (e.g. '3.09.2017',
+  '28.05.2021') to 'YYYY-MM-DD' ('2017-09-03', '2021-05-28'), MM.YYYY to 'YYYY-MM', YYYY
+  to 'YYYY', and ongoing/'obecnie' to 'present'. NEVER output timestamps like 'T00:00:00Z'.
+  ALWAYS fill BOTH start_date and end_date when a range is given.
 - Preserve technical keywords, library names, frameworks, and tools faithfully.
 - Return ONLY valid JSON, with NO surrounding explanations, conversational text,
   or markdown code fences.
@@ -544,6 +555,128 @@ DEFAULT_SECTION_SKELETONS: dict[str, dict[str, Any]] = {
         "content": "",
     },
 }
+
+
+_PRESENT_DATE_TOKENS = frozenset(
+    {
+        "obecnie",
+        "aktualnie",
+        "teraz",
+        "trwa",
+        "do dziś",
+        "do dzis",
+        "do teraz",
+        "ongoing",
+        "present",
+        "now",
+        "current",
+    }
+)
+
+
+def _preprocess_raw_text(text: str) -> str:
+    """Pre-clean HTML entities, Affine export artifacts, HR lines, and Markdown escapes."""
+    if not text or not isinstance(text, str):
+        return text
+
+    cleaned = html.unescape(text)
+    cleaned = re.sub(r"(?m)(^|[ \t])20;(?=\d{1,2}\.\d{1,2}\.\d{4}\b)", r"\1", cleaned)
+
+    out_lines: list[str] = []
+    in_fence = False
+    fence_char = ""
+
+    for line in cleaned.splitlines(keepends=True):
+        stripped = line.lstrip()
+        if not in_fence:
+            m_open = re.match(r"^(```+|~~~+)", stripped)
+            if m_open:
+                in_fence = True
+                fence_char = m_open.group(1)[0]
+                out_lines.append(line)
+                continue
+        else:
+            if stripped.startswith(fence_char * 3) and stripped.strip(fence_char + " \t\r\n") == "":
+                in_fence = False
+                fence_char = ""
+            out_lines.append(line)
+            continue
+
+        line_ending = ""
+        if line.endswith("\r\n"):
+            line_ending = "\r\n"
+        elif line.endswith("\n"):
+            line_ending = "\n"
+        body = line[: len(line) - len(line_ending)] if line_ending else line
+
+        if re.match(r"^[ \t]*(?:\*{3,}|-{3,}|_{3,})[ \t]*$", body):
+            out_lines.append(line_ending)
+            continue
+
+        body = body.replace(r"\_", "_").replace(r"\~", "~")
+        body = re.sub(
+            r"(^[ \t]*\\\*[ \t])|\\\*",
+            lambda m: m.group(1) if m.group(1) is not None else "*",
+            body,
+        )
+        out_lines.append(body + line_ending)
+
+    return "".join(out_lines)
+
+
+def _normalize_date_str(raw: Any) -> str:
+    """Normalize candidate date strings into ISO format (YYYY-MM-DD, YYYY-MM, YYYY, or present)."""
+    if raw is None:
+        return ""
+    s = str(raw).strip()
+    if not s:
+        return ""
+
+    s = re.sub(r"^20;(?=\d)", "", s).strip()
+    if not s:
+        return ""
+
+    if s.lower() in _PRESENT_DATE_TOKENS:
+        return "present"
+
+    m_iso_ts = re.match(r"^(\d{4}-\d{2}-\d{2})T.*$", s)
+    if m_iso_ts:
+        return m_iso_ts.group(1)
+
+    m_dmy = re.match(r"^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$", s)
+    if m_dmy:
+        day = int(m_dmy.group(1))
+        month = int(m_dmy.group(2))
+        year = int(m_dmy.group(3))
+        if 1 <= day <= 31 and 1 <= month <= 12:
+            return f"{year:04d}-{month:02d}-{day:02d}"
+
+    m_my = re.match(r"^(\d{1,2})[./-](\d{4})$", s)
+    if m_my:
+        month = int(m_my.group(1))
+        year = int(m_my.group(2))
+        if 1 <= month <= 12:
+            return f"{year:04d}-{month:02d}"
+
+    m_ymd = re.match(r"^(\d{4})-(\d{1,2})-(\d{1,2})$", s)
+    if m_ymd:
+        year = int(m_ymd.group(1))
+        month = int(m_ymd.group(2))
+        day = int(m_ymd.group(3))
+        if 1 <= month <= 12 and 1 <= day <= 31:
+            return f"{year:04d}-{month:02d}-{day:02d}"
+
+    m_ym = re.match(r"^(\d{4})-(\d{1,2})$", s)
+    if m_ym:
+        year = int(m_ym.group(1))
+        month = int(m_ym.group(2))
+        if 1 <= month <= 12:
+            return f"{year:04d}-{month:02d}"
+
+    if re.match(r"^\d{4}$", s):
+        return s
+
+    return s
 
 
 def _extract_raw_sections(parsed_data: dict[str, Any]) -> list[dict[str, Any]]:
@@ -673,12 +806,12 @@ def _sanitize_parsed_sections(raw_sections: list[dict[str, Any]]) -> list[dict[s
                         ).strip()
                         if not pos and not comp:
                             continue
-                        s_date = str(
+                        s_date = _normalize_date_str(
                             it.get("start_date") or it.get("startDate") or it.get("from") or ""
-                        ).strip()
-                        e_date = str(
-                            it.get("end_date") or it.get("endDate") or it.get("to") or "present"
-                        ).strip()
+                        )
+                        e_date = _normalize_date_str(
+                            it.get("end_date") or it.get("endDate") or it.get("to") or ""
+                        )
                         loc = str(it.get("location") or "").strip()
                         raw_hl = (
                             it.get("highlights")
@@ -722,12 +855,12 @@ def _sanitize_parsed_sections(raw_sections: list[dict[str, Any]]) -> list[dict[s
                             continue
                         role = str(it.get("role") or "").strip()
                         url = str(it.get("url") or it.get("link") or "").strip()
-                        s_date = str(
+                        s_date = _normalize_date_str(
                             it.get("start_date") or it.get("startDate") or it.get("from") or ""
-                        ).strip()
-                        e_date = str(
+                        )
+                        e_date = _normalize_date_str(
                             it.get("end_date") or it.get("endDate") or it.get("to") or ""
-                        ).strip()
+                        )
                         desc = str(it.get("description") or "").strip()
                         raw_tech = it.get("technologies") or it.get("tech") or it.get("stack") or []
                         if isinstance(raw_tech, str):
@@ -771,12 +904,12 @@ def _sanitize_parsed_sections(raw_sections: list[dict[str, Any]]) -> list[dict[s
                         fos = str(
                             it.get("field_of_study") or it.get("major") or it.get("field") or ""
                         ).strip()
-                        s_date = str(
+                        s_date = _normalize_date_str(
                             it.get("start_date") or it.get("startDate") or it.get("from") or ""
-                        ).strip()
-                        e_date = str(
+                        )
+                        e_date = _normalize_date_str(
                             it.get("end_date") or it.get("endDate") or it.get("to") or ""
-                        ).strip()
+                        )
                         edu_items.append(
                             EducationItem(
                                 institution=inst,
@@ -805,7 +938,9 @@ def _sanitize_parsed_sections(raw_sections: list[dict[str, Any]]) -> list[dict[s
                         if not name:
                             continue
                         issuer = str(it.get("issuer") or it.get("organization") or "").strip()
-                        issue_date = str(it.get("issue_date") or it.get("date") or "").strip()
+                        issue_date = _normalize_date_str(
+                            it.get("issue_date") or it.get("date") or ""
+                        )
                         cert_items.append(
                             CertificateItem(
                                 name=name,
@@ -855,7 +990,9 @@ def _sanitize_parsed_sections(raw_sections: list[dict[str, Any]]) -> list[dict[s
                         torg = str(
                             it.get("organizer") or it.get("provider") or it.get("issuer") or ""
                         ).strip()
-                        tdate = str(it.get("date") or it.get("completion_date") or "").strip()
+                        tdate = _normalize_date_str(
+                            it.get("date") or it.get("completion_date") or ""
+                        )
                         tdesc = str(it.get("description") or "").strip()
                         if tname:
                             train_items.append(
@@ -885,7 +1022,7 @@ def _sanitize_parsed_sections(raw_sections: list[dict[str, Any]]) -> list[dict[s
                     if isinstance(it, dict):
                         atitle = str(it.get("title") or it.get("name") or "").strip()
                         aissuer = str(it.get("issuer") or it.get("organization") or "").strip()
-                        adate = str(it.get("date") or "").strip()
+                        adate = _normalize_date_str(it.get("date") or "")
                         adesc = str(it.get("description") or "").strip()
                         if atitle:
                             ach_items.append(
@@ -932,7 +1069,7 @@ def _sanitize_parsed_sections(raw_sections: list[dict[str, Any]]) -> list[dict[s
                 id="interests",
                 type="interests",
                 title=sec.get("title") or "Zainteresowania",
-                items=items_list,
+                items=items_list[:30],
                 content=str(content_val).strip(),
             )
             sanitized.append(block.model_dump(mode="json"))
@@ -1444,66 +1581,117 @@ def _segment_raw_text(text: str) -> dict[str, str]:
     return result
 
 
+_STRICT_GROUNDING_RULE = (
+    "STRICT GROUNDING: Extract ONLY facts explicitly present in the input text. "
+    "NEVER invent, brainstorm, or extrapolate items not written in the text. "
+    "ALWAYS populate EVERY field in the JSON schema (use empty string '' or empty array [] "
+    "ONLY when truly absent from the text)."
+)
+
+_DATE_PRECISION_RULE = (
+    "Preserve full date precision in ISO format: convert DD.MM.YYYY "
+    "(e.g. '3.09.2017', '28.05.2021') to 'YYYY-MM-DD' ('2017-09-03', '2021-05-28'), "
+    "MM.YYYY to 'YYYY-MM', YYYY to 'YYYY', and ongoing/'obecnie' to 'present'. "
+    "NEVER output timestamps like 'T00:00:00Z'. "
+    "ALWAYS fill BOTH start_date and end_date when a range is given "
+    "(e.g. '27.01.2020 - 21.02.2020' -> start_date: '2020-01-27', end_date: '2020-02-21')."
+)
+
+SECTION_MAX_TOKENS: dict[str, int] = {
+    "summary": 1536,
+    "skills": 3072,
+    "experience": 3072,
+    "projects": 4096,
+    "education": 2048,
+    "certificates": 2560,
+    "languages": 512,
+    "trainings": 2560,
+    "achievements": 1536,
+    "interests": 1024,
+}
+
 SECTION_PROMPTS: dict[str, str] = {
-    "education": """You are an expert HR data parsing assistant.
+    "education": f"""You are an expert HR data parsing assistant.
 Extract ALL educational entries (universities, colleges, technical schools, degrees)
 from the text into valid JSON.
 There may be multiple schools or degrees - you MUST extract EVERY single one into the 'items' list.
 Do NOT stop after just 1 entry.
 
+{_STRICT_GROUNDING_RULE}
+{_DATE_PRECISION_RULE}
+
 JSON Structure:
-{
+{{
   "items": [
-    {
+    {{
       "institution": "University or school name",
       "degree": "Degree or title (e.g. Inżynier, Magister, Licencjat, Technik, BSc, MSc)",
       "field_of_study": "Major or field of study (or empty string)",
-      "start_date": "Start year (YYYY) or empty string",
-      "end_date": "End year (YYYY), 'present', or empty string"
-    }
+      "start_date": "Start date (YYYY-MM-DD, YYYY-MM, YYYY, or empty string)",
+      "end_date": "End date (YYYY-MM-DD, YYYY-MM, YYYY, 'present', or empty string)"
+    }}
   ]
-}
+}}
 Return ONLY valid JSON.
 """,
-    "experience": """You are an expert HR data parsing assistant.
+    "experience": f"""You are an expert HR data parsing assistant.
 Extract professional work experience, employment history, and internships from the text
 into valid JSON.
+ALWAYS extract 'Opis' / responsibilities / duties into the 'highlights' array
+(split multi-clause descriptions into 1-4 concise bullet points).
+ALWAYS extract 'end_date' when a date range is given (use '' if no end date is stated).
+
+{_STRICT_GROUNDING_RULE}
+{_DATE_PRECISION_RULE}
 
 JSON Structure:
-{
+{{
   "items": [
-    {
+    {{
       "position": "Job role / title (e.g. Software Engineer, Praktykant, DevOps Specialist)",
       "company": "Company / employer name",
       "location": "City or remote (or empty string)",
-      "start_date": "Start date (YYYY or YYYY-MM)",
-      "end_date": "End date (YYYY, YYYY-MM, or 'present')",
+      "start_date": "Start date (YYYY-MM-DD, YYYY-MM, YYYY, or empty string)",
+      "end_date": "End date (YYYY-MM-DD, YYYY-MM, YYYY, 'present', or empty string)",
       "highlights": ["Key responsibility or achievement"]
-    }
+    }}
   ]
-}
+}}
 Return ONLY valid JSON.
 """,
-    "projects": """You are an expert HR data parsing assistant.
+    "projects": f"""You are an expert HR data parsing assistant.
 Extract ALL technical projects (applications, open-source repositories, infrastructure,
 homelab, websites, systems) from the text into valid JSON.
-Each project heading (e.g. '### Project Name') MUST be extracted as an item in the 'items' list.
+Each project heading (e.g. '### Project Name' or '## Project Name') MUST be extracted
+as an item in the 'items' list.
 You MUST extract EVERY SINGLE project found in the text. Do NOT stop after just 1 project.
+For 'description', write a detailed, substantive technical description: for extensive
+multi-subsection specifications write 3-6 rich sentences covering purpose, architecture,
+key features, and concrete metrics; for 1-paragraph projects preserve all concrete technical
+facts faithfully (NEVER leave description empty or reduce it to a generic stub).
+Extract ALL technologies, programming languages, frameworks, databases, libraries, tools,
+and protocols mentioned in prose or tables into 'technologies' (NEVER leave empty if tools
+or technologies are mentioned).
+Extract any GitHub, repository, or demo URL into 'url', and infer 'role' faithfully
+(e.g. 'Twórca', 'Autor', 'Współtwórca').
+
+{_STRICT_GROUNDING_RULE}
+{_DATE_PRECISION_RULE}
 
 JSON Structure:
-{
+{{
   "items": [
-    {
+    {{
       "name": "Project name",
-      "role": "Role in project (e.g. Twórca, Współtwórca, Maintainer)",
+      "role": "Role in project (e.g. Twórca, Autor, Współtwórca, Maintainer)",
       "url": "Project or repository URL (or empty string)",
-      "start_date": "YYYY or empty string",
-      "end_date": "YYYY, 'present', or empty string",
-      "description": "Short project summary and purpose",
+      "start_date": "YYYY-MM-DD, YYYY-MM, YYYY, or empty string",
+      "end_date": "YYYY-MM-DD, YYYY-MM, YYYY, 'present', or empty string",
+      "description": "Comprehensive technical summary of purpose, architecture, and key features",
       "technologies": ["Tech 1", "Tech 2"]
-    }
+    }}
   ]
-}
+}}
 
 NEGATIVE CONSTRAINTS:
 - DO NOT extract schools, academic studies, or degrees as projects. They belong to education.
@@ -1513,100 +1701,125 @@ NEGATIVE CONSTRAINTS:
 
 Return ONLY valid JSON.
 """,
-    "skills": """You are an expert HR data parsing assistant.
+    "skills": f"""You are an expert HR data parsing assistant.
 Extract technical and professional skills grouped by category from the text into valid JSON.
 
+{_STRICT_GROUNDING_RULE}
+
 JSON Structure:
-{
+{{
   "items": [
-    {
+    {{
       "category": "Category name (e.g. Platform & Cloud, Backend, Programowanie, Narzędzia)",
       "skills": ["Skill 1", "Skill 2"]
-    }
+    }}
   ]
-}
+}}
 Return ONLY valid JSON.
 """,
-    "certificates": """You are an expert HR data parsing assistant.
+    "certificates": f"""You are an expert HR data parsing assistant.
 Extract ALL professional certificates, qualifications, and exams from the text into valid JSON.
 Extract EVERY single certificate into the 'items' list. Do NOT stop after the first certificate.
 
+{_STRICT_GROUNDING_RULE}
+{_DATE_PRECISION_RULE}
+
 JSON Structure:
-{
+{{
   "items": [
-    {
+    {{
       "name": "Certificate name",
       "issuer": "Issuing organization or authority",
-      "issue_date": "Issue date (YYYY or YYYY-MM) or empty string"
-    }
+      "issue_date": "Issue date (YYYY-MM-DD, YYYY-MM, YYYY) or empty string"
+    }}
   ]
-}
+}}
 Return ONLY valid JSON.
 """,
-    "languages": """You are an expert HR data parsing assistant.
+    "languages": f"""You are an expert HR data parsing assistant.
 Extract spoken/written language proficiencies from the text into valid JSON.
 
+{_STRICT_GROUNDING_RULE}
+
 JSON Structure:
-{
+{{
   "items": [
-    {
+    {{
       "name": "Language name (e.g. Polski, Angielski, Niemiecki)",
       "level": "Proficiency level (e.g. Ojczysty (Native), C1, B2, Średniozaawansowany)"
-    }
+    }}
   ]
-}
+}}
 Return ONLY valid JSON.
 """,
-    "trainings": """You are an expert HR data parsing assistant.
+    "trainings": f"""You are an expert HR data parsing assistant.
 Extract ALL professional trainings, courses, and workshops from the text into valid JSON.
 Extract EVERY single course or training into the 'items' list. Do NOT repeat text or loop.
+When multiple courses are grouped under a single organizer heading (e.g. '### Organizer'
+followed by a bullet list of courses with dates), assign that organizer to EVERY course under it
+and extract every course's exact 'date'.
+
+{_STRICT_GROUNDING_RULE}
+{_DATE_PRECISION_RULE}
 
 JSON Structure:
-{
+{{
   "items": [
-    {
+    {{
       "name": "Training or course name",
       "organizer": "Organizer, institution, or platform",
-      "date": "Date (YYYY or YYYY-MM) or empty string",
+      "date": "Completion date (YYYY-MM-DD, YYYY-MM, YYYY) or empty string",
       "description": "Short description or empty string"
-    }
+    }}
   ]
-}
+}}
 Return ONLY valid JSON.
 """,
-    "achievements": """You are an expert HR data parsing assistant.
-Extract awards, hackathons, competition results, and key honors from the text into valid JSON.
+    "achievements": f"""You are an expert HR data parsing assistant.
+Extract EVERY SINGLE award, laureate title, scholarship (stypendysta), competition result,
+hackathon prize, or honor in the text into valid JSON.
+Do NOT stop after the first entry.
+
+{_STRICT_GROUNDING_RULE}
+{_DATE_PRECISION_RULE}
 
 JSON Structure:
-{
+{{
   "items": [
-    {
+    {{
       "title": "Achievement or award title",
       "issuer": "Awarding body or organizer",
-      "date": "Date (YYYY) or empty string",
+      "date": "Achievement date (YYYY-MM-DD, YYYY-MM, YYYY) or empty string",
       "description": "Details of the achievement"
-    }
+    }}
   ]
-}
+}}
 Return ONLY valid JSON.
 """,
-    "interests": """You are an expert HR data parsing assistant.
-Extract interests, hobbies, and passions from the text into valid JSON.
+    "interests": f"""You are an expert HR data parsing assistant.
+Extract ONLY the interests explicitly written in the text (at most the number of
+bullets/topics in the input) into valid JSON.
+Put concise topic names in 'items' and combine any bullet explanations/details into 'content'.
+NEVER invent additional hobbies or related topics.
+
+{_STRICT_GROUNDING_RULE}
 
 JSON Structure:
-{
+{{
   "items": ["Interest 1", "Interest 2"],
   "content": "Short narrative or description (or empty string)"
-}
+}}
 Return ONLY valid JSON.
 """,
-    "summary": """You are an expert HR data parsing assistant.
+    "summary": f"""You are an expert HR data parsing assistant.
 Extract candidate bio, professional summary, or about me narrative into valid JSON.
 
+{_STRICT_GROUNDING_RULE}
+
 JSON Structure:
-{
+{{
   "content": "Clean narrative summary"
-}
+}}
 Return ONLY valid JSON.
 """,
 }
@@ -1662,6 +1875,9 @@ def _is_education_entry(it: dict[str, Any]) -> bool:
         "generator",
         "silnik",
         "engine",
+        "plan zajęć",
+        "zajęciach",
+        "projekt ",
     ]
     if any(term in name for term in software_terms):
         return False
@@ -1916,17 +2132,22 @@ def _enforce_cross_section_guardrails(
     sections: list[dict[str, Any]],
     contact_info: dict[str, Any],
     raw_text: str,
+    relocate_projects: bool = True,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Heuristic safety net enforcing section boundaries and backfilling contacts.
 
     Detects if any entry inside `projects` actually describes an education institution,
     certification, or employment internship, and safely relocates it to the
-    appropriate section. Also backfills missing contact information from regex extraction.
+    appropriate section when `relocate_projects` is True. Also backfills missing
+    contact information from regex extraction.
     """
     regex_contacts = _extract_contact_info_regex(raw_text)
     for key in ["email", "phone", "location", "github", "linkedin", "portfolio"]:
         if not contact_info.get(key) and regex_contacts.get(key):
             contact_info[key] = regex_contacts[key]
+
+    if not relocate_projects:
+        return _sanitize_parsed_sections(sections), contact_info
 
     sec_map: dict[str, dict[str, Any]] = {
         s["id"]: s for s in sections if isinstance(s, dict) and "id" in s
@@ -2153,6 +2374,191 @@ _MERGE_SECTION_SPECS: dict[str, tuple[tuple[str, ...], tuple[str, ...], tuple[st
 }
 
 
+def _split_individual_project_blocks(sec_text: str) -> list[str]:
+    """Split a projects section into individual project blocks by top-level Markdown heading."""
+    if not sec_text or not sec_text.strip():
+        return []
+
+    lines = sec_text.splitlines()
+    found_levels: set[int] = set()
+    in_fence = False
+    fence_char = ""
+
+    for line in lines:
+        stripped = line.lstrip()
+        if not in_fence:
+            m_open = re.match(r"^(```+|~~~+)", stripped)
+            if m_open:
+                in_fence = True
+                fence_char = m_open.group(1)[0]
+                continue
+        else:
+            if stripped.startswith(fence_char * 3) and stripped.strip(fence_char + " \t\r\n") == "":
+                in_fence = False
+                fence_char = ""
+            continue
+
+        m_hdr = re.match(r"^(#{1,3})\s+.+$", line.strip())
+        if m_hdr:
+            found_levels.add(len(m_hdr.group(1)))
+
+    if 2 in found_levels:
+        top_level = 2
+    elif 3 in found_levels:
+        top_level = 3
+    elif 1 in found_levels:
+        top_level = 1
+    else:
+        return [sec_text.strip()]
+
+    heading_re = re.compile(rf"^#{{{top_level}}}\s+.+$")
+    preamble: list[str] = []
+    blocks: list[list[str]] = []
+    in_fence = False
+    fence_char = ""
+
+    for line in lines:
+        stripped = line.lstrip()
+        if not in_fence:
+            m_open = re.match(r"^(```+|~~~+)", stripped)
+            if m_open:
+                in_fence = True
+                fence_char = m_open.group(1)[0]
+                if blocks:
+                    blocks[-1].append(line)
+                else:
+                    preamble.append(line)
+                continue
+        else:
+            if stripped.startswith(fence_char * 3) and stripped.strip(fence_char + " \t\r\n") == "":
+                in_fence = False
+                fence_char = ""
+            if blocks:
+                blocks[-1].append(line)
+            else:
+                preamble.append(line)
+            continue
+
+        if heading_re.match(line.strip()):
+            blocks.append([line])
+        elif blocks:
+            blocks[-1].append(line)
+        else:
+            preamble.append(line)
+
+    if not blocks:
+        return [sec_text.strip()]
+
+    preamble_text = "\n".join(preamble).strip()
+    result_blocks = ["\n".join(b).strip() for b in blocks if "\n".join(b).strip()]
+    if preamble_text and result_blocks:
+        result_blocks[0] = f"{preamble_text}\n\n{result_blocks[0]}"
+    return result_blocks
+
+
+def _split_projects_into_chunks(sec_text: str) -> list[str]:
+    """Group individual project blocks into ordered batches for large projects sections."""
+    if not sec_text or not sec_text.strip():
+        return []
+
+    blocks = _split_individual_project_blocks(sec_text)
+    if len(blocks) < 2 or (len(sec_text) <= 2500 and len(blocks) <= 3):
+        return [sec_text]
+
+    batches: list[list[str]] = []
+    current_batch: list[str] = []
+    current_len = 0
+
+    for block in blocks:
+        block_len = len(block)
+        if block_len > 1500:
+            if current_batch:
+                batches.append(current_batch)
+                current_batch = []
+                current_len = 0
+            batches.append([block])
+            continue
+
+        projected_len = current_len + (2 if current_batch else 0) + block_len
+        if current_batch and (len(current_batch) >= 3 or projected_len > 3000):
+            batches.append(current_batch)
+            current_batch = [block]
+            current_len = block_len
+        else:
+            current_batch.append(block)
+            current_len = projected_len
+
+    if current_batch:
+        batches.append(current_batch)
+
+    return ["\n\n".join(batch) for batch in batches]
+
+
+def _extract_project_url_from_block(block_text: str) -> str | None:
+    """Extract an explicit repository or live demo URL from a project markdown block."""
+    raw_urls = re.findall(r"https?://[^\s)\]>\"'`]+", block_text)
+    cleaned_urls = [u.rstrip(".,;*_`") for u in raw_urls if u.rstrip(".,;*_`")]
+    if not cleaned_urls:
+        return None
+    preferred_hosts = (
+        "github.com",
+        "gitlab.com",
+        "bitbucket.org",
+        "play.google.com",
+        "apps.apple.com",
+    )
+    for url in cleaned_urls:
+        if any(host in url.lower() for host in preferred_hosts):
+            return url
+    return cleaned_urls[0]
+
+
+def _backfill_project_urls(chunk_text: str, items: list[Any]) -> None:
+    """Deterministically backfill missing project URLs from source markdown blocks."""
+    dict_items = [it for it in items if isinstance(it, dict)]
+    if not dict_items:
+        return
+
+    sub_blocks = _split_individual_project_blocks(chunk_text)
+    if len(sub_blocks) <= 1:
+        url = _extract_project_url_from_block(chunk_text)
+        if url and not str(dict_items[0].get("url") or "").strip():
+            dict_items[0]["url"] = url
+        return
+
+    for idx, sub_block in enumerate(sub_blocks):
+        url = _extract_project_url_from_block(sub_block)
+        if not url:
+            continue
+
+        heading_title = ""
+        for line in sub_block.splitlines():
+            m_hdr = re.match(r"^#{1,3}\s+(.+)$", line.strip())
+            if m_hdr:
+                heading_title = _clean_heading_candidate(m_hdr.group(1))
+                break
+
+        matched_item: dict[str, Any] | None = None
+        if heading_title:
+            for it in dict_items:
+                item_name = str(it.get("name") or "").strip().lower()
+                if not item_name:
+                    continue
+                if (
+                    item_name == heading_title
+                    or item_name in heading_title
+                    or heading_title in item_name
+                ):
+                    matched_item = it
+                    break
+
+        if matched_item is None and len(sub_blocks) == len(dict_items):
+            matched_item = dict_items[idx]
+
+        if matched_item is not None and not str(matched_item.get("url") or "").strip():
+            matched_item["url"] = url
+
+
 class CandidateParser:
     """Service handling candidate profile reset and AI extraction / merging."""
 
@@ -2283,11 +2689,18 @@ class CandidateParser:
         ]
         failed_sections: dict[str, str] = {}
 
-        async def _call_section_llm(sec_id: str) -> dict[str, Any] | None:
-            sec_text = segments[sec_id]
+        async def _call_section_llm(
+            sec_id: str,
+            sec_text: str,
+            failure_key: str,
+        ) -> dict[str, Any] | None:
             prompt = SECTION_PROMPTS[sec_id]
             output_model = SECTION_OUTPUT_MODELS.get(sec_id)
-            response_schema = output_model.model_json_schema() if output_model is not None else None
+            response_schema = (
+                build_strict_llm_schema(output_model) if output_model is not None else None
+            )
+            section_max_tokens = SECTION_MAX_TOKENS.get(sec_id, 4096)
+            section_timeout = 90.0 if request.enable_thinking is not True else None
 
             last_err: Exception | None = None
             for attempt in range(2):
@@ -2300,6 +2713,8 @@ class CandidateParser:
                         api_key=request.api_key,
                         enable_thinking=request.enable_thinking,
                         context_window=request.context_window,
+                        max_tokens=section_max_tokens,
+                        timeout=section_timeout,
                         task="knowledge_base_parsing",
                         response_schema=response_schema,
                     )
@@ -2318,17 +2733,17 @@ class CandidateParser:
                     if attempt == 0:
                         logger.warning(
                             "LLM extraction failed for section '%s' (attempt 1), retrying once: %s",
-                            sec_id,
+                            failure_key,
                             err,
                         )
                     else:
                         logger.warning(
                             "LLM extraction failed for section '%s' after retry: %s",
-                            sec_id,
+                            failure_key,
                             err,
                         )
 
-            failed_sections[sec_id] = str(last_err) if last_err else "Nieznany błąd ekstrakcji"
+            failed_sections[failure_key] = str(last_err) if last_err else "Nieznany błąd ekstrakcji"
             return None
 
         if sections_to_query:
@@ -2344,20 +2759,67 @@ class CandidateParser:
 
             sem = asyncio.Semaphore(concurrency_limit)
 
-            async def _throttled_call(s_id: str) -> dict[str, Any] | None:
-                async with sem:
-                    return await _call_section_llm(s_id)
+            call_specs: list[tuple[str, int | None, str, str]] = []
+            for sec_id in sections_to_query:
+                if sec_id == "projects":
+                    project_chunks = _split_projects_into_chunks(segments["projects"])
+                    if len(project_chunks) > 1:
+                        for idx, chunk_text in enumerate(project_chunks):
+                            call_specs.append(
+                                ("projects", idx, f"projects_chunk_{idx + 1}", chunk_text)
+                            )
+                    elif len(project_chunks) == 1:
+                        call_specs.append(("projects", None, "projects", project_chunks[0]))
+                else:
+                    call_specs.append((sec_id, None, sec_id, segments[sec_id]))
 
-            tasks = [_throttled_call(sec_id) for sec_id in sections_to_query]
+            async def _throttled_call(
+                s_id: str,
+                text_payload: str,
+                failure_key: str,
+            ) -> dict[str, Any] | None:
+                async with sem:
+                    return await _call_section_llm(s_id, text_payload, failure_key)
+
+            tasks = [
+                _throttled_call(sec_id, text_payload, failure_key)
+                for sec_id, _chunk_idx, failure_key, text_payload in call_specs
+            ]
             results = await asyncio.gather(*tasks, return_exceptions=True)
-            for sec_id, res in zip(sections_to_query, results, strict=True):
+
+            chunked_project_results: list[tuple[int, str, dict[str, Any]]] = []
+            for (sec_id, chunk_idx, failure_key, text_payload), res in zip(
+                call_specs, results, strict=True
+            ):
                 if isinstance(res, dict) and "id" in res:
+                    if sec_id == "projects":
+                        items = res.get("items")
+                        if isinstance(items, list):
+                            _backfill_project_urls(text_payload, items)
+                        if chunk_idx is not None:
+                            chunked_project_results.append((chunk_idx, text_payload, res))
+                            continue
                     raw_sections.append(res)
                 elif isinstance(res, Exception):
-                    logger.warning("Section extraction task error for '%s': %s", sec_id, res)
-                    failed_sections.setdefault(sec_id, str(res))
+                    logger.warning("Section extraction task error for '%s': %s", failure_key, res)
+                    failed_sections.setdefault(failure_key, str(res))
 
-            if len(failed_sections) == len(sections_to_query):
+            if chunked_project_results:
+                chunked_project_results.sort(key=lambda entry: entry[0])
+                combined_project_items: list[Any] = []
+                for _idx, _text, chunk_res in chunked_project_results:
+                    chunk_items = chunk_res.get("items")
+                    if isinstance(chunk_items, list):
+                        combined_project_items.extend(chunk_items)
+                raw_sections.append(
+                    {
+                        "id": "projects",
+                        "type": "projects",
+                        "items": combined_project_items,
+                    }
+                )
+
+            if call_specs and len(failed_sections) == len(call_specs):
                 details = "; ".join(f"{k}: {v}" for k, v in failed_sections.items())
                 raise RuntimeError(
                     f"Wszystkie wywołania AI dla segmentów profilu zakończyły się błędem: {details}"
@@ -2379,11 +2841,13 @@ class CandidateParser:
         """Parse raw text via LLM and apply extracted data in replace or merge mode."""
         candidate = await cls.get_or_create_candidate(db)
 
+        cleaned_text = _preprocess_raw_text(request.text)
+
         # 1. Deterministic regex extraction of contact info & name
-        regex_contact = _extract_contact_info_regex(request.text)
+        regex_contact = _extract_contact_info_regex(cleaned_text)
 
         # 2. Text pre-segmentation
-        segments = _segment_raw_text(request.text)
+        segments = _segment_raw_text(cleaned_text)
         recognized_standard_sections = [
             sec_id for sec_id in segments if sec_id in STANDARD_SECTION_ORDER
         ]
@@ -2393,7 +2857,8 @@ class CandidateParser:
             k: v for k, v in regex_contact.items() if k != "full_name" and v is not None
         }
 
-        if len(recognized_standard_sections) >= 2:
+        was_segmented = len(recognized_standard_sections) >= 2
+        if was_segmented:
             raw_sections, seg_name = await cls._parse_segmented_sections(
                 segments=segments,
                 request=request,
@@ -2404,14 +2869,14 @@ class CandidateParser:
             provider_arg = None if request.llm_provider == "default" else request.llm_provider
             parsed_data = await llm_client.generate_json(
                 system_prompt=CANDIDATE_PARSER_SYSTEM_PROMPT,
-                user_prompt=request.text,
+                user_prompt=cleaned_text,
                 provider=provider_arg,
                 model=request.llm_model,
                 api_key=request.api_key,
                 enable_thinking=request.enable_thinking,
                 context_window=request.context_window,
                 task="knowledge_base_parsing",
-                response_schema=CandidateFullLLMOutput.model_json_schema(),
+                response_schema=build_strict_llm_schema(CandidateFullLLMOutput),
             )
 
             if not isinstance(parsed_data, dict):
@@ -2433,7 +2898,8 @@ class CandidateParser:
         sanitized_sections, raw_contact = _enforce_cross_section_guardrails(
             sections=sanitized_sections,
             contact_info=raw_contact,
-            raw_text=request.text,
+            raw_text=cleaned_text,
+            relocate_projects=not (was_segmented and "projects" in segments),
         )
 
         if request.mode == "replace":

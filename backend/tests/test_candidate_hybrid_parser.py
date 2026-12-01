@@ -1,17 +1,35 @@
 """Comprehensive tests for Candidate Knowledge Base Hybrid Parser and Guardrails."""
 
+import re
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import httpx
 import pytest
 
-from app.schemas.candidate import CandidateAIFillRequest
+from app.schemas.candidate import (
+    AchievementsSectionLLMOutput,
+    CandidateAIFillRequest,
+    CandidateFullLLMOutput,
+    CertificatesSectionLLMOutput,
+    EducationSectionLLMOutput,
+    ExperienceSectionLLMOutput,
+    InterestsSectionLLMOutput,
+    ProjectsSectionLLMOutput,
+    TrainingsSectionLLMOutput,
+    build_strict_llm_schema,
+)
 from app.services.candidate_parser import (
+    SECTION_MAX_TOKENS,
+    SECTION_OUTPUT_MODELS,
     CandidateParser,
     _enforce_cross_section_guardrails,
     _extract_contact_info_regex,
+    _normalize_date_str,
+    _preprocess_raw_text,
+    _sanitize_parsed_sections,
     _segment_raw_text,
+    _split_projects_into_chunks,
 )
 from tests.conftest import test_session_factory as db_session_factory
 
@@ -598,3 +616,319 @@ async def test_direct_service_parse_and_apply_user_scenario() -> None:
             assert candidate.full_name == "Jan Kowalski"
             assert candidate.contact_info["email"] == "jan.kowalski@example.com"
             assert len(candidate.sections) == 11
+
+
+def _assert_strict_schema_tree(node: Any) -> None:
+    """Recursively verify schema has no forbidden keys and sets required on objects."""
+    if isinstance(node, list):
+        for item in node:
+            _assert_strict_schema_tree(item)
+        return
+    if not isinstance(node, dict):
+        return
+
+    for forbidden in ("$defs", "$ref", "default", "title", "additionalProperties"):
+        assert forbidden not in node, f"Forbidden key '{forbidden}' found in schema node: {node}"
+
+    if node.get("type") == "object" and isinstance(node.get("properties"), dict):
+        assert node.get("required") == list(node["properties"].keys())
+
+    for key, val in node.items():
+        if key == "properties" and isinstance(val, dict):
+            for prop_schema in val.values():
+                _assert_strict_schema_tree(prop_schema)
+        else:
+            _assert_strict_schema_tree(val)
+
+
+def test_build_strict_llm_schema_for_all_models() -> None:
+    """Verify build_strict_llm_schema strips forbidden keys and marks all props required."""
+    target_models = [
+        ProjectsSectionLLMOutput,
+        EducationSectionLLMOutput,
+        ExperienceSectionLLMOutput,
+        CertificatesSectionLLMOutput,
+        TrainingsSectionLLMOutput,
+        AchievementsSectionLLMOutput,
+        InterestsSectionLLMOutput,
+        CandidateFullLLMOutput,
+        *SECTION_OUTPUT_MODELS.values(),
+    ]
+    for model_cls in target_models:
+        schema = build_strict_llm_schema(model_cls)
+        assert isinstance(schema, dict)
+        assert schema.get("type") == "object"
+        _assert_strict_schema_tree(schema)
+
+
+def test_preprocess_raw_text_entities_affine_hr_and_escapes() -> None:
+    """Verify HTML unescaping, 20; stripping, HR removal, and Markdown unescaping."""
+    raw = (
+        "# Jan Kowalski\n"
+        "***\n"
+        "Opis: &#x4C;ekki &#x41;gent &#x4F;dporność&#x20;na awarie.\n"
+        "Data wydania: 20;16.12.2025\n"
+        "Technologie: CYBER\\_MIL, fl\\_chart, rozmiar \\~10–15 MB, 2 \\* 3 = 6.\n"
+        "\\* dosłowna gwiazdka na początku\n"
+        "```bash\n"
+        "echo '---'\n"
+        "echo 'keep\\_escape'\n"
+        "```\n"
+        "# Klauzula RODO\n"
+        "***\n\n"
+        "Wyrażam zgodę na przetwarzanie moich danych osobowych.\n"
+    )
+    cleaned = _preprocess_raw_text(raw)
+    assert "Lekki Agent Odporność na awarie." in cleaned
+    assert "Data wydania: 16.12.2025" in cleaned
+    assert "20;16.12.2025" not in cleaned
+    assert "CYBER_MIL, fl_chart, rozmiar ~10–15 MB, 2 * 3 = 6." in cleaned
+    assert r"\* dosłowna gwiazdka" in cleaned
+    assert "echo '---'" in cleaned
+    assert r"echo 'keep\_escape'" in cleaned
+    assert "***" not in cleaned
+
+
+def test_normalize_date_str_and_sanitize_edge_cases() -> None:
+    """Verify deterministic date normalization, experience end_date default, and interests cap."""
+    assert _normalize_date_str("3.09.2017") == "2017-09-03"
+    assert _normalize_date_str("28.05.2021") == "2021-05-28"
+    assert _normalize_date_str("2017-09-03T00:00:00Z") == "2017-09-03"
+    assert _normalize_date_str("20;16.12.2025") == "2025-12-16"
+    assert _normalize_date_str("05.2024") == "2024-05"
+    assert _normalize_date_str("obecnie") == "present"
+    assert _normalize_date_str("DO DZIŚ") == "present"
+    assert _normalize_date_str("") == ""
+
+    raw_sections = [
+        {
+            "id": "experience",
+            "type": "experience",
+            "items": [
+                {
+                    "position": "Praktykant",
+                    "company": "TechPol Sp. z o.o.",
+                    "start_date": "27.01.2020",
+                    "end_date": "",
+                    "highlights": ["Utrzymanie systemów Linux"],
+                },
+                {
+                    "position": "Developer",
+                    "company": "InnoDev",
+                    "start_date": "2022-03-01T00:00:00Z",
+                    "end_date": "obecnie",
+                    "highlights": ["FastAPI"],
+                },
+            ],
+        },
+        {
+            "id": "education",
+            "type": "education",
+            "items": [
+                {
+                    "institution": "Politechnika Warszawska",
+                    "degree": "Inżynier",
+                    "start_date": "3.09.2017",
+                    "end_date": "28.05.2021",
+                }
+            ],
+        },
+        {
+            "id": "certificates",
+            "type": "certificates",
+            "items": [
+                {
+                    "name": "Cert X",
+                    "issuer": "Org",
+                    "issue_date": "20;16.12.2025",
+                }
+            ],
+        },
+        {
+            "id": "interests",
+            "type": "interests",
+            "items": [f"Hobby {i}" for i in range(120)],
+            "content": "Opis zainteresowań.",
+        },
+    ]
+    sanitized = _sanitize_parsed_sections(raw_sections)
+    sec_map = {s["id"]: s for s in sanitized}
+
+    exp_items = sec_map["experience"]["items"]
+    assert exp_items[0]["start_date"] == "2020-01-27"
+    assert exp_items[0]["end_date"] == ""
+    assert exp_items[1]["start_date"] == "2022-03-01"
+    assert exp_items[1]["end_date"] == "present"
+
+    edu_items = sec_map["education"]["items"]
+    assert edu_items[0]["start_date"] == "2017-09-03"
+    assert edu_items[0]["end_date"] == "2021-05-28"
+
+    cert_items = sec_map["certificates"]["items"]
+    assert cert_items[0]["issue_date"] == "2025-12-16"
+
+    int_items = sec_map["interests"]["items"]
+    assert len(int_items) == 30
+    assert int_items[0] == "Hobby 0"
+    assert int_items[-1] == "Hobby 29"
+
+
+def test_split_projects_into_chunks_ordered_batches() -> None:
+    """Verify splitting 9 projects (2 huge + 7 short) preserves subheadings and batch order."""
+    huge_a = (
+        "### MegaSystem Alpha\n"
+        "#### Architektura\n"
+        + ("Szczegółowy opis architektury mikroserwisowej w Python i FastAPI. " * 25)
+        + "\nhttps://github.com/jankowalski/megasystem-alpha\n"
+    )
+    huge_b = (
+        "### MegaPlatform Beta\n"
+        "#### Moduły\n"
+        + ("Kompleksowy system analityczny z kolejką Redis i bazą PostgreSQL. " * 25)
+        + "\nhttps://github.com/jankowalski/megaplatform-beta\n"
+    )
+    shorts = [
+        f"### ShortProject {i}\nKrótki opis narzędzia {i}.\nhttps://github.com/jankowalski/short-{i}"
+        for i in range(1, 8)
+    ]
+    sec_text = "\n\n".join([huge_a, huge_b, *shorts])
+
+    chunks = _split_projects_into_chunks(sec_text)
+    assert len(chunks) == 5
+    assert "MegaSystem Alpha" in chunks[0]
+    assert "#### Architektura" in chunks[0]
+    assert "MegaPlatform Beta" not in chunks[0]
+
+    assert "MegaPlatform Beta" in chunks[1]
+    assert "ShortProject 1" in chunks[2]
+    assert "ShortProject 3" in chunks[2]
+    assert "ShortProject 4" in chunks[3]
+    assert "ShortProject 6" in chunks[3]
+    assert "ShortProject 7" in chunks[4]
+
+
+@pytest.mark.asyncio
+async def test_segmented_projects_chunking_url_backfill_and_scoped_guardrails(
+    async_client: httpx.AsyncClient,
+) -> None:
+    """Verify 9-project chunking, URL backfill, RODO HR cleanup, and no false project relocation."""
+    huge_a = (
+        "### MegaSystem Alpha\n"
+        "#### Architektura\n"
+        + ("Opis systemu rozproszonego z FastAPI i PostgreSQL. " * 35)
+        + "\nRepozytorium: https://github.com/jankowalski/megasystem-alpha\n"
+    )
+    huge_b = (
+        "### MegaPlatform Beta\n"
+        "#### Funkcje\n"
+        + ("Platforma obserwowalności w Docker i Prometheus. " * 35)
+        + "\nRepozytorium: https://github.com/jankowalski/megaplatform-beta\n"
+    )
+    shorts = [
+        f"### ShortProject {i}\nOpis projektu {i}.\nhttps://github.com/jankowalski/short-{i}"
+        for i in range(1, 7)
+    ]
+    plan_project = (
+        "### Plan Zajęć Politechniki\n"
+        "Aplikacja mobilna wspierająca organizację planu zajęć dla studentów.\n"
+        "https://github.com/jankowalski/plan-zajec"
+    )
+    full_doc = (
+        "# Jan Kowalski\n"
+        "Email: jan.kowalski@example.com\n"
+        "Telefon: +48 500 123 456\n\n"
+        "# Edukacja\n"
+        "- Politechnika Warszawska, Inżynier (3.09.2017 - 28.05.2021)\n\n"
+        "# Projekty\n"
+        + "\n\n".join([huge_a, huge_b, *shorts, plan_project])
+        + "\n\n# Klauzula RODO\n"
+        "***\n\n"
+        "Wyrażam zgodę na przetwarzanie moich danych osobowych.\n"
+    )
+
+    captured_project_calls: list[dict[str, Any]] = []
+
+    async def mock_generate_json(system_prompt: str, user_prompt: str, **kwargs: Any) -> Any:
+        sys_lower = system_prompt.lower()
+        if "educational" in sys_lower:
+            assert kwargs.get("max_tokens") == SECTION_MAX_TOKENS["education"]
+            assert kwargs.get("timeout") == 90.0
+            return {
+                "items": [
+                    {
+                        "institution": "Politechnika Warszawska",
+                        "degree": "Inżynier",
+                        "field_of_study": "Informatyka",
+                        "start_date": "3.09.2017",
+                        "end_date": "28.05.2021",
+                    }
+                ]
+            }
+        if "technical project" in sys_lower:
+            assert kwargs.get("max_tokens") == SECTION_MAX_TOKENS["projects"]
+            assert kwargs.get("timeout") == 90.0
+            captured_project_calls.append({"user_prompt": user_prompt, "kwargs": kwargs})
+            items: list[dict[str, Any]] = []
+            for hdr in re.findall(r"^###\s+(.+)$", user_prompt, flags=re.MULTILINE):
+                items.append(
+                    {
+                        "name": hdr.strip(),
+                        "role": "Twórca",
+                        "url": "",  # Intentionally empty to verify deterministic backfill
+                        "start_date": "",
+                        "end_date": "",
+                        "description": f"Opis techniczny dla {hdr.strip()}",
+                        "technologies": [],  # Intentionally empty even for Plan Zajęć Politechniki
+                    }
+                )
+            return {"items": items}
+        return {"items": []}
+
+    try:
+        with patch(
+            "app.services.candidate_parser.llm_client.generate_json",
+            new_callable=AsyncMock,
+            side_effect=mock_generate_json,
+        ):
+            res = await async_client.post(
+                "/api/v1/candidate/ai-fill",
+                json={"text": full_doc, "mode": "replace"},
+            )
+            assert res.status_code == 200
+            data = res.json()
+
+        # Verify 5 project chunks were invoked
+        assert len(captured_project_calls) == 5
+
+        sec_map = {s["id"]: s for s in data["sections"]}
+        proj_items = sec_map["projects"]["items"]
+        assert len(proj_items) == 9
+        assert [p["name"] for p in proj_items] == [
+            "MegaSystem Alpha",
+            "MegaPlatform Beta",
+            "ShortProject 1",
+            "ShortProject 2",
+            "ShortProject 3",
+            "ShortProject 4",
+            "ShortProject 5",
+            "ShortProject 6",
+            "Plan Zajęć Politechniki",
+        ]
+        # Verify deterministic URL backfill across single- and multi-project batches
+        assert proj_items[0]["url"] == "https://github.com/jankowalski/megasystem-alpha"
+        assert proj_items[1]["url"] == "https://github.com/jankowalski/megaplatform-beta"
+        assert proj_items[2]["url"] == "https://github.com/jankowalski/short-1"
+        assert proj_items[8]["url"] == "https://github.com/jankowalski/plan-zajec"
+
+        # Verify Plan Zajęć Politechniki was NOT relocated to education
+        edu_items = sec_map["education"]["items"]
+        assert len(edu_items) == 1
+        assert edu_items[0]["start_date"] == "2017-09-03"
+        assert edu_items[0]["end_date"] == "2021-05-28"
+
+        # Verify RODO clause has no leading '**'
+        assert (
+            sec_map["clause"]["content"] == "Wyrażam zgodę na przetwarzanie moich danych osobowych."
+        )
+    finally:
+        await async_client.post("/api/v1/candidate/reset-default")

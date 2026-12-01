@@ -182,24 +182,27 @@ class LLMClient:
         response_format: dict[str, Any],
         max_tokens: int,
         timeout: float,
-        temperature: float,
+        temperature: float | None = 0.2,
         extra_kwargs: dict[str, Any],
     ) -> Any:
         """Execute litellm.acompletion with a single short retry on transient 503 spikes."""
         import litellm
 
+        completion_kwargs: dict[str, Any] = {
+            "model": litellm_model,
+            "api_key": api_key,
+            "messages": messages,
+            "response_format": response_format,
+            "max_tokens": max_tokens,
+            "timeout": timeout,
+            **extra_kwargs,
+        }
+        if temperature is not None:
+            completion_kwargs["temperature"] = temperature
+
         for attempt in range(2):
             try:
-                response = await litellm.acompletion(
-                    model=litellm_model,
-                    api_key=api_key,
-                    messages=messages,
-                    response_format=response_format,
-                    max_tokens=max_tokens,
-                    temperature=temperature,
-                    timeout=timeout,
-                    **extra_kwargs,
-                )
+                response = await litellm.acompletion(**completion_kwargs)
                 content = response.choices[0].message.content
                 return _extract_json_data(content)
             except Exception as err:
@@ -226,7 +229,7 @@ class LLMClient:
         user_prompt: str,
         max_tokens: int,
         timeout: float,
-        temperature: float,
+        temperature: float | None = 0.2,
         response_schema: dict[str, Any] | None,
         extra_kwargs: dict[str, Any],
     ) -> Any:
@@ -409,7 +412,7 @@ class LLMClient:
         max_tokens: int | None = None,
         task: str | None = None,
         response_schema: dict[str, Any] | None = None,
-        temperature: float = 0.2,
+        temperature: float | None = 0.2,
     ) -> Any:
         """Attempt local Ollama or specified provider; fall back to cloud API or fallback data."""
         runtime_cfg = await self._resolve_runtime_config(task=task)
@@ -505,7 +508,7 @@ class LLMClient:
                 options_payload: dict[str, Any] = {
                     "num_ctx": eff_context_window,
                     "num_predict": eff_max_tokens,
-                    "temperature": temperature,
+                    "temperature": temperature if temperature is not None else 0.2,
                     "repeat_penalty": 1.15,
                 }
                 try:
@@ -609,7 +612,7 @@ class LLMClient:
             else bool(enable_thinking)
         )
         cloud_timeout = (
-            timeout if timeout is not None else (120.0 if eff_cloud_enable_thinking else 30.0)
+            timeout if timeout is not None else (120.0 if eff_cloud_enable_thinking else 60.0)
         )
         eff_cloud_context_window = (
             context_window or runtime_cfg.get("cloud_context_window") or 32768
@@ -660,6 +663,10 @@ class LLMClient:
                         if eff_cloud_thinking_budget is not None and eff_cloud_thinking_budget > 0:
                             gemini_kwargs["thinking_budget"] = eff_cloud_thinking_budget
 
+                    effective_temperature: float | None = (
+                        None if re.search(r"gemini-[3-9]", litellm_model.lower()) else temperature
+                    )
+
                     return await self._call_litellm_json(
                         litellm_model=litellm_model,
                         api_key=gemini_key or "",
@@ -667,7 +674,7 @@ class LLMClient:
                         user_prompt=user_prompt,
                         max_tokens=eff_cloud_max_tokens,
                         timeout=cloud_timeout,
-                        temperature=temperature,
+                        temperature=effective_temperature,
                         response_schema=response_schema,
                         extra_kwargs=gemini_kwargs,
                     )

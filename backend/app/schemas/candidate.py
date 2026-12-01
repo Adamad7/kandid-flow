@@ -1,7 +1,7 @@
 """Pydantic schemas for Candidate Knowledge Base and Profile."""
 
 from datetime import datetime
-from typing import Literal, cast
+from typing import Any, Literal, cast
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -37,11 +37,11 @@ class ExperienceItem(BaseModel):
     location: str = Field(default="", description="Location or Remote")
     start_date: str = Field(
         default="",
-        description="Flexible start date: YYYY, YYYY-MM, or YYYY-MM-DD",
+        description="Start date: YYYY-MM-DD, YYYY-MM, YYYY, or 'present'",
     )
     end_date: str = Field(
         default="present",
-        description="Flexible end date: YYYY, YYYY-MM, YYYY-MM-DD, or 'present'",
+        description="End date: YYYY-MM-DD, YYYY-MM, YYYY, or 'present'",
     )
     highlights: list[str] = Field(
         default_factory=list, description="Key accomplishments and responsibilities"
@@ -56,9 +56,18 @@ class ProjectItem(BaseModel):
     name: str = Field(..., description="Project name")
     role: str = Field(default="", description="Candidate's role in the project")
     url: str = Field(default="", description="Repository or live demonstration URL")
-    start_date: str = Field(default="", description="Flexible start date")
-    end_date: str = Field(default="", description="Flexible end date")
-    description: str = Field(default="", description="Overview of project purpose and architecture")
+    start_date: str = Field(
+        default="",
+        description="Start date: YYYY-MM-DD, YYYY-MM, YYYY, or 'present'",
+    )
+    end_date: str = Field(
+        default="",
+        description="End date: YYYY-MM-DD, YYYY-MM, YYYY, or 'present'",
+    )
+    description: str = Field(
+        default="",
+        description="Comprehensive technical summary of purpose, architecture, and key features",
+    )
     technologies: list[str] = Field(
         default_factory=list, description="Stack of technologies utilized"
     )
@@ -72,8 +81,14 @@ class EducationItem(BaseModel):
     institution: str = Field(..., description="University, college, or academy name")
     degree: str = Field(..., description="Degree obtained (e.g. Inżynier, Magister, BSc)")
     field_of_study: str = Field(default="", description="Major or area of specialization")
-    start_date: str = Field(default="", description="Start year or date")
-    end_date: str = Field(default="", description="Graduation year or date")
+    start_date: str = Field(
+        default="",
+        description="Start date: YYYY-MM-DD, YYYY-MM, YYYY, or 'present'",
+    )
+    end_date: str = Field(
+        default="",
+        description="Graduation or end date: YYYY-MM-DD, YYYY-MM, YYYY, or 'present'",
+    )
 
     model_config = ConfigDict(extra="ignore")
 
@@ -83,7 +98,10 @@ class CertificateItem(BaseModel):
 
     name: str = Field(..., description="Certification or course name")
     issuer: str = Field(default="", description="Issuing organization (e.g. AWS, CNCF)")
-    issue_date: str = Field(default="", description="Issue date or year")
+    issue_date: str = Field(
+        default="",
+        description="Issue date: YYYY-MM-DD, YYYY-MM, YYYY, or 'present'",
+    )
 
     model_config = ConfigDict(extra="ignore")
 
@@ -107,7 +125,10 @@ class TrainingItem(BaseModel):
 
     name: str = Field(..., description="Training or course title")
     organizer: str = Field(default="", description="Training provider, academy, or platform")
-    date: str = Field(default="", description="Date or year of completion")
+    date: str = Field(
+        default="",
+        description="Completion date: YYYY-MM-DD, YYYY-MM, YYYY, or 'present'",
+    )
     description: str = Field(default="", description="Brief description or covered skills")
 
     model_config = ConfigDict(extra="ignore")
@@ -118,7 +139,10 @@ class AchievementItem(BaseModel):
 
     title: str = Field(..., description="Achievement or award title")
     issuer: str = Field(default="", description="Granting institution, competition, or context")
-    date: str = Field(default="", description="Date or year of achievement")
+    date: str = Field(
+        default="",
+        description="Achievement date: YYYY-MM-DD, YYYY-MM, YYYY, or 'present'",
+    )
     description: str = Field(default="", description="Description and impact of the achievement")
 
     model_config = ConfigDict(extra="ignore")
@@ -424,7 +448,11 @@ class AchievementsSectionLLMOutput(BaseModel):
 class InterestsSectionLLMOutput(BaseModel):
     """Structured LLM output for interests section extraction."""
 
-    items: list[str] = Field(default_factory=list, description="Interest tags")
+    items: list[str] = Field(
+        default_factory=list,
+        max_length=30,
+        description="Concise interest tags explicitly mentioned in input (max 30)",
+    )
     content: str = Field(default="", description="Optional interests narrative")
 
     model_config = ConfigDict(extra="ignore")
@@ -444,6 +472,60 @@ class CandidateFullLLMOutput(BaseModel):
     )
 
     model_config = ConfigDict(extra="ignore")
+
+
+def build_strict_llm_schema(model: type[BaseModel]) -> dict[str, Any]:
+    """Build an inlined strict JSON schema without $defs/$ref/title/default for LLM outputs."""
+    raw_schema = model.model_json_schema()
+    defs = raw_schema.get("$defs")
+    defs_map: dict[str, Any] = defs if isinstance(defs, dict) else {}
+
+    def _resolve(node: Any, seen_refs: frozenset[str]) -> Any:
+        if isinstance(node, list):
+            return [_resolve(item, seen_refs) for item in node]
+        if not isinstance(node, dict):
+            return node
+
+        working = dict(node)
+        ref = working.pop("$ref", None)
+        if isinstance(ref, str) and ref.startswith("#/$defs/"):
+            def_name = ref[len("#/$defs/") :]
+            if def_name in defs_map and def_name not in seen_refs:
+                target = _resolve(defs_map[def_name], seen_refs | {def_name})
+                if isinstance(target, dict):
+                    merged = dict(target)
+                    for k, v in working.items():
+                        if k not in ("$defs", "title", "default"):
+                            merged[k] = _resolve(v, seen_refs)
+                    if merged.get("type") == "object" and isinstance(
+                        merged.get("properties"), dict
+                    ):
+                        merged["required"] = list(merged["properties"].keys())
+                    return merged
+
+        cleaned: dict[str, Any] = {}
+        for k, v in working.items():
+            if k in ("$defs", "title", "default"):
+                continue
+            if k == "properties" and isinstance(v, dict):
+                cleaned["properties"] = {
+                    prop_name: _resolve(prop_schema, seen_refs)
+                    for prop_name, prop_schema in v.items()
+                }
+            elif k in ("anyOf", "oneOf", "allOf") and isinstance(v, list):
+                cleaned[k] = [_resolve(sub, seen_refs) for sub in v]
+            elif k == "items":
+                cleaned["items"] = _resolve(v, seen_refs)
+            else:
+                cleaned[k] = _resolve(v, seen_refs)
+
+        if cleaned.get("type") == "object" and isinstance(cleaned.get("properties"), dict):
+            cleaned["required"] = list(cleaned["properties"].keys())
+
+        return cleaned
+
+    resolved = _resolve(raw_schema, frozenset())
+    return resolved if isinstance(resolved, dict) else {}
 
 
 def _normalize_default_section_items(v: object) -> list[object]:

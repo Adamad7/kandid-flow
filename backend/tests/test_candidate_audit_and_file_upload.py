@@ -12,6 +12,7 @@ from app.schemas.candidate import (
     DEFAULT_SECTION_CONFIGS,
     CandidateFullLLMOutput,
     ExperienceSectionLLMOutput,
+    build_strict_llm_schema,
 )
 from app.services.candidate_parser import (
     _detect_dominant_heading_level,
@@ -244,7 +245,7 @@ async def test_ai_fill_replace_preserves_default_sections_and_passes_response_sc
         body = res.json()
         assert body["default_sections"] == custom_defaults
         assert len(captured_schemas) == 1
-        assert captured_schemas[0] == CandidateFullLLMOutput.model_json_schema()
+        assert captured_schemas[0] == build_strict_llm_schema(CandidateFullLLMOutput)
     finally:
         await async_client.post("/api/v1/candidate/reset-default")
 
@@ -341,7 +342,7 @@ async def test_segmented_llm_failure_in_replace_mode_preserves_db_and_returns_50
             )
             assert res_ok.status_code == 200
             assert exp_attempts == 2
-            assert ExperienceSectionLLMOutput.model_json_schema() in captured_schemas
+            assert build_strict_llm_schema(ExperienceSectionLLMOutput) in captured_schemas
     finally:
         await async_client.post("/api/v1/candidate/reset-default")
 
@@ -616,3 +617,65 @@ async def test_llm_client_enable_thinking_tri_state(monkeypatch: pytest.MonkeyPa
     assert "reasoning_effort" in captured_cloud_kwargs[0]
     assert "reasoning_effort" not in captured_cloud_kwargs[1]
     assert "reasoning_effort" in captured_cloud_kwargs[2]
+
+
+@pytest.mark.asyncio
+async def test_llm_client_omits_temperature_for_gemini_3_and_4_and_uses_60s_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify Gemini 3/4 omits temperature, Gemini 2.5/OpenAI keeps it, and cloud timeout is 60s."""
+    import litellm
+
+    client = LLMClient()
+    monkeypatch.setenv("PYTEST_CURRENT_TEST", "")
+    client.gemini_api_key = "AIzaSyTestFakeKeyLongEnough12345"
+    client.openai_api_key = "sk-TestFakeOpenAIKeyLongEnough12345"
+
+    captured_calls: list[dict[str, Any]] = []
+
+    async def fake_acompletion(**kwargs: Any) -> MagicMock:
+        captured_calls.append(kwargs)
+        msg = MagicMock()
+        msg.content = '{"ok": true}'
+        choice = MagicMock()
+        choice.message = msg
+        resp = MagicMock()
+        resp.choices = [choice]
+        return resp
+
+    monkeypatch.setattr(litellm, "acompletion", fake_acompletion)
+    monkeypatch.setattr(
+        client,
+        "_resolve_runtime_config",
+        AsyncMock(
+            return_value={
+                "auto_parse_mode": "auto_api_only",
+                "ollama_base_url": "",
+                "ollama_model": "",
+                "api_provider": "gemini",
+                "api_model": "gemini-4-hydrogen",
+                "routing_mode": "cloud",
+                "local_context_window": 32768,
+                "local_enable_thinking": False,
+                "cloud_context_window": 32768,
+                "cloud_enable_thinking": False,
+                "cloud_reasoning_effort": "medium",
+                "cloud_thinking_budget": None,
+            }
+        ),
+    )
+
+    await client.generate_json("sys", "usr", provider="gemini", model="gemini-4-hydrogen")
+    await client.generate_json("sys", "usr", provider="gemini", model="gemini-3-flash")
+    await client.generate_json("sys", "usr", provider="gemini", model="gemini-2.5-flash")
+    await client.generate_json("sys", "usr", provider="openai", model="gpt-4o")
+
+    assert len(captured_calls) == 4
+    # Gemini 4 & Gemini 3: temperature omitted, default non-thinking cloud timeout is 60.0
+    assert "temperature" not in captured_calls[0]
+    assert captured_calls[0]["timeout"] == 60.0
+    assert "temperature" not in captured_calls[1]
+    assert captured_calls[1]["timeout"] == 60.0
+    # Gemini 2.5 & OpenAI: temperature passed
+    assert captured_calls[2]["temperature"] == 0.2
+    assert captured_calls[3]["temperature"] == 0.2

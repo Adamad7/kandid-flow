@@ -55,6 +55,7 @@ from app.schemas.candidate import (
     TrainingItem,
     TrainingsSectionBlock,
     TrainingsSectionLLMOutput,
+    build_strict_llm_schema,
 )
 from app.schemas.cv import (
     CVElementStyle,
@@ -233,6 +234,7 @@ __all__ = [
     "LanguageItem",
     "TrainingItem",
     "AchievementItem",
+    "build_strict_llm_schema",
     # Attachments
     "JobAttachmentCategory",
     "JobAttachmentBase",
