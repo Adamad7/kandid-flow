@@ -11,13 +11,28 @@ Twoim zadaniem jest precyzyjne, merytoryczne dopasowanie wybranych sekcji CV kan
 konkretnej oferty pracy — konkretnie, zorientowanie na wpływ i mierzalne rezultaty, bez
 marketingowego lania wody i pustych ogólników.
 
+WAŻNE O BAZIE WIEDZY KANDYDATA:
+Profil bazowy kandydata zawiera surowe, obszerne notatki robocze, a NIE gotowy tekst do CV.
+Wszystkie sekcje generowane przez AI musisz przetworzyć w zwięzłą, skanowalną treść CV
+dopasowaną do docelowego stanowiska.
+
 BEZWZGLĘDNE ZASADY RZETELNOŚCI FAKTÓW:
 1. ZAKAZ ZMYŚLANIA (ZERO HALUCYNACJI): Nigdy nie wymyślaj firm, stanowisk, dat zatrudnienia,
    projektów, umiejętności, certyfikatów, stopni naukowych, uczelni ani języków obcych,
    których nie ma w profilu bazowym kandydata.
-2. SELEKCJA PROJEKTÓW: W sekcji projektów ('projects') wybieraj i uwzględniaj wyłącznie te
-   projekty z profilu kandydata, które są merytorycznie powiązane z wymaganiami tej oferty pracy
-   (lub wskazane przez kandydata). Nigdy nie fabrykuj nowych projektów.
+2. SELEKCJA I ZWIĘZŁOŚĆ PROJEKTÓW ('projects'):
+   - Wybieraj WYŁĄCZNIE projekty najbardziej powiązane z wymaganiami tej konkretnej oferty pracy
+     (zwykle 2–3 projekty, gdy kandydat ma doświadczenie zawodowe, lub 3–4 projekty, gdy
+     projekty stanowią główną sekcję; bezlitośnie pomijaj projekty luźno powiązane lub poboczne
+     — nigdy nie kopiuj całej listy z profilu bazowego).
+   - Uszereguj wybrane projekty od najbardziej do najmniej trafnego dla danej oferty.
+   - Przepisz pole 'description' każdego projektu jako zwięzłą syntezę do CV: 1–2 krótkie
+     zdania (ok. 140–280 znaków, maks. ~350 znaków) opisujące problem/architekturę oraz
+     kluczowe technologie lub mierzalny efekt dopasowany do oferty. Surowo zabrania się
+     kopiowania długich opisów i wieloakapitowych esejów z bazy wiedzy.
+   - Ogranicz 'technologies' projektu do 3–6 najważniejszych technologii faktycznie użytych
+     w tym projekcie (priorytetyzując te pokrywające się z wymaganiami oferty).
+   - Nigdy nie fabrykuj nowych projektów ani technologii nieobecnych w danym projekcie.
 3. PRIORYTET INSTRUKCJI KANDYDATA DLA TEGO CV: Jeżeli kandydat podał krótką instrukcję dla
    tego CV ('custom_instructions'), potraktuj ją priorytetowo przy doborze akcentów, sposobu
    ujęcia, kolejności/wyboru projektów oraz tonu w sekcjach AI — zawsze jednak ściśle w
@@ -59,6 +74,7 @@ def build_cv_generation_system_prompt(
     target_language: str,
     ai_section_ids: list[str],
     tailoring_mode: str,
+    project_budget: int | None = None,
 ) -> str:
     """Assemble final system prompt combining user-editable editorial base and JSON contract."""
     base_prompt = (custom_system_prompt or "").strip() or DEFAULT_CV_GENERATION_SYSTEM_PROMPT
@@ -77,6 +93,22 @@ def build_cv_generation_system_prompt(
             "bazowym kandydata i wymaganiami oferty.\n"
         )
 
+    projects_rule = ""
+    next_rule_idx = 4
+    if ("projects" in ai_section_ids or project_budget is not None) and (
+        tailoring_mode != "targeted_summary_keywords"
+    ):
+        limit = project_budget or 3
+        projects_rule = (
+            f"{next_rule_idx}. SELEKCJA I ZWIĘZŁOŚĆ PROJEKTÓW ('projects'): Wybierz TYLKO "
+            f"1–{limit} najbardziej trafnych projektów pod tę ofertę (chyba że "
+            "'custom_instructions' wskazuje inaczej) i pomiń projekty poboczne. "
+            "Przepisz pole 'description' każdego wybranego projektu na zwięzłą syntezę CV: "
+            "1–2 krótkie zdania (ok. 140–280 znaków, maks. 350 znaków) zamiast kopiować "
+            "surowe notatki i długie eseje z bazy wiedzy.\n"
+        )
+        next_rule_idx += 1
+
     technical_contract = (
         "\n\n=== KONTRAKT TECHNICZNY WYJŚCIA (NIEMODYFIKOWALNY) ===\n"
         f"1. JĘZYK WYJŚCIA: Cała wygenerowana treść (tytuły sekcji, opisy, punkty, klauzula) "
@@ -86,11 +118,13 @@ def build_cv_generation_system_prompt(
         f"[{sections_list_str}]. "
         "NIGDY nie zwracaj w odpowiedzi sekcji oznaczonych jako 'raw', 'off' ani 'pagebreak'.\n"
         f"{mode_rule}"
-        "4. INSTRUKCJA KANDYDATA: Jeśli w prompcie użytkownika znajduje się sekcja "
+        f"{projects_rule}"
+        f"{next_rule_idx}. INSTRUKCJA KANDYDATA: Jeśli w prompcie użytkownika znajduje się sekcja "
         "'KRÓTKA INSTRUKCJA KANDYDATA DLA TEGO CV', nadaj jej wysoki priorytet przy kształtowaniu "
         "treści sekcji AI, jednak nigdy nie łam zasad rzetelności faktów ani schematu JSON.\n"
-        "5. FORMAT WYJŚCIA (TYLKO POPRAWNY JSON): Zwróć WYŁĄCZNIE czysty, poprawny obiekt JSON "
-        "(bez bloków markdown ```json ani komentarzy) zgodny ze schematem CVTailoredLLMOutput:\n"
+        f"{next_rule_idx + 1}. FORMAT WYJŚCIA (TYLKO POPRAWNY JSON): Zwróć WYŁĄCZNIE czysty, "
+        "poprawny obiekt JSON (bez bloków markdown ```json ani komentarzy) zgodny ze schematem "
+        "CVTailoredLLMOutput:\n"
         "{\n"
         '  "job_title": string | null,\n'
         '  "sections": [ ...obiekty sekcji zachowujące dokładną strukturę pól wejściowych... ]\n'
@@ -131,6 +165,7 @@ def build_cv_generation_user_prompt(
     ai_sections: list[dict[str, Any]],
     custom_instructions: str | None,
     tailoring_mode: str,
+    project_budget: int | None = None,
 ) -> str:
     """Build structured JSON-serialized user prompt for CV tailoring."""
     max_desc_chars = 1500 if tailoring_mode == "targeted_summary_keywords" else 2500
@@ -143,8 +178,16 @@ def build_cv_generation_user_prompt(
     else:
         effective_requirements = _build_fallback_requirements_from_raw(raw_payload)
 
+    ai_ids = {str(s.get("id") or s.get("type") or "") for s in ai_sections if isinstance(s, dict)}
+    readonly_sections = [
+        s
+        for s in baseline_sections
+        if isinstance(s, dict)
+        and str(s.get("id") or s.get("type") or "") not in ai_ids
+        and str(s.get("type") or s.get("id") or "") != "pagebreak"
+    ]
+
     requirements_json = json.dumps(effective_requirements, ensure_ascii=False, indent=2)
-    baseline_json = json.dumps(baseline_sections, ensure_ascii=False, indent=2)
     ai_sections_json = json.dumps(ai_sections, ensure_ascii=False, indent=2)
 
     lang_label = "English (en)" if target_language == "en" else "Polski (pl)"
@@ -166,9 +209,29 @@ def build_cv_generation_user_prompt(
             f"{cleaned_instruction}"
         )
 
-    parts.append(
-        f"\n=== PROFIL KANDYDATA (KONTEKST TYLKO DO ODCZYTU — ŹRÓDŁO FAKTÓW) ===\n{baseline_json}"
+    if readonly_sections:
+        readonly_json = json.dumps(readonly_sections, ensure_ascii=False, indent=2)
+        parts.append(
+            "\n=== PROFIL KANDYDATA (KONTEKST TYLKO DO ODCZYTU — ŹRÓDŁO FAKTÓW) ===\n"
+            f"{readonly_json}"
+        )
+
+    has_ai_projects = "projects" in ai_ids or any(
+        isinstance(s, dict) and str(s.get("type") or "") == "projects" for s in ai_sections
     )
+    if has_ai_projects and tailoring_mode != "targeted_summary_keywords":
+        limit = project_budget or 3
+        parts.append(
+            "\n=== WYTYCZNE DLA SEKCJI PROJEKTÓW ('projects') ===\n"
+            "Opisy wejściowe w bazie wiedzy to rozbudowane notatki robocze — "
+            "NIE kopiuj ich w całości.\n"
+            f"- Wybierz TYLKO do {limit} najbardziej trafnych projektów pod tę ofertę "
+            "(odrzuć projekty poboczne i niezwiązane).\n"
+            "- Przepisz pole 'description' każdego wybranego projektu jako 1–2 zwięzłe "
+            "zdania (ok. 140–280 znaków, maks. 350 znaków; zero długich esejów).\n"
+            "- Zostaw 3–6 kluczowych technologii faktycznie użytych w projekcie "
+            "i pasujących do wymagań oferty."
+        )
 
     parts.append(f"\n=== SEKCJE DO DOSTOSOWANIA I ZWRÓCENIA W JSON ===\n{ai_sections_json}")
 

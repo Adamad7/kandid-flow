@@ -923,3 +923,615 @@ async def test_enable_thinking_none_uses_settings_timeout_and_targeted_mode_lock
     finally:
         await async_client.patch("/api/v1/settings", json={"tasks_config": original_tasks})
         await async_client.delete(f"/api/v1/presets/{preset_id}")
+
+
+def _make_six_sample_projects() -> list[dict[str, Any]]:
+    """Build 6 sample projects with varying relevance to sample_job_offer."""
+    long_essay = (
+        "Architektura systemu została zaprojektowana jako zestaw niezależnych mikroserwisów "
+        "komunikujących się asynchronicznie przez kolejkę zdarzeń oraz API REST w FastAPI. "
+        "W warstwie danych wykorzystano PostgreSQL z partycjonowaniem tabel oraz migracjami "
+        "Alembic, natomiast środowisko skonteneryzowano w Docker i wdrożono na Kubernetes.\n\n"
+        "Dodatkowo zaimplementowano rozbudowany moduł audytu, metryk Prometheus, panel admina, "
+        "mechanizmy cache Redis, testy obciążeniowe Locust oraz automatyczne raportowanie błędów. "
+        "Całość została udokumentowana w Confluence wraz z podręcznikiem wdrożeniowym dla zespołu "
+        "utrzymaniowego oraz szczegółową analizą kosztów infrastruktury w chmurze."
+    )
+    return [
+        {
+            "name": "StaticLanding",
+            "role": "Frontend Developer",
+            "description": "Prosta strona wizytówkowa z formularzem kontaktowym.",
+            "technologies": ["HTML", "CSS", "jQuery"],
+        },
+        {
+            "name": "LegacyDesktopTool",
+            "role": "Developer",
+            "description": "Aplikacja okienkowa do konwersji plików CSV na XML.",
+            "technologies": ["C#", "WPF", "SQLite"],
+        },
+        {
+            "name": "CloudFastAPIHub",
+            "role": "Backend Architect",
+            "description": long_essay,
+            "technologies": [
+                "YAML",
+                "FastAPI",
+                "Redis",
+                "Python",
+                "PostgreSQL",
+                "Docker",
+                "Kubernetes",
+                "Pytest",
+            ],
+        },
+        {
+            "name": "GameModEngine",
+            "role": "Hobbyist",
+            "description": "Modyfikacja silnika gry 2D w języku Lua.",
+            "technologies": ["Lua", "OpenGL"],
+        },
+        {
+            "name": "DataPipelineAPI",
+            "role": "Python Engineer",
+            "description": "Wysokowydajne API w Python i FastAPI przetwarzające dane w PostgreSQL.",
+            "technologies": ["Git", "Python", "FastAPI", "PostgreSQL", "Docker"],
+        },
+        {
+            "name": "MicroBilling",
+            "role": "Backend Developer",
+            "description": "Serwis fakturowy w Python z konteneryzacją Docker.",
+            "technologies": ["Python", "Docker", "Celery"],
+        },
+    ]
+
+
+@pytest.mark.asyncio
+async def test_prompt_deduplication_guidelines_and_project_preranking(
+    async_client: httpx.AsyncClient,
+    sample_job_offer: JobOffer,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """Verify projects are deduplicated in prompt, guidelines exist, and items are pre-ranked."""
+    captured: dict[str, Any] = {}
+
+    async def mock_generate_json(**kwargs: Any) -> Any:
+        captured.update(kwargs)
+        return {
+            "job_title": "Senior Python Engineer",
+            "sections": [
+                {
+                    "id": "projects",
+                    "type": "projects",
+                    "title": "Projekty",
+                    "items": [
+                        {
+                            "name": "CloudFastAPIHub",
+                            "description": "Zwięzły opis architektury FastAPI i PostgreSQL.",
+                            "technologies": ["Python", "FastAPI", "PostgreSQL"],
+                        }
+                    ],
+                }
+            ],
+        }
+
+    monkeypatch.setattr(llm_client, "generate_json", mock_generate_json)
+
+    preset_res = await async_client.post(
+        "/api/v1/presets",
+        json={
+            "title": "Prompt Dedup & Prerank Preset",
+            "language": "pl",
+            "layout_schema": [
+                {
+                    "id": "experience",
+                    "type": "experience",
+                    "title": "Doświadczenie",
+                    "items": [
+                        {
+                            "position": "Python Dev",
+                            "company": "Acme",
+                            "start_date": "2022",
+                            "end_date": "present",
+                            "highlights": ["Built services"],
+                        }
+                    ],
+                },
+                {
+                    "id": "projects",
+                    "type": "projects",
+                    "title": "Projekty",
+                    "items": _make_six_sample_projects(),
+                },
+            ],
+        },
+    )
+    assert preset_res.status_code == 201
+    preset_id = preset_res.json()["id"]
+
+    try:
+        # Case A: experience=raw (in read-only context), projects=ai (ONLY in ai_sections)
+        gen_res = await async_client.post(
+            "/api/v1/cv/generate",
+            json={
+                "job_offer_id": str(sample_job_offer.id),
+                "preset_id": preset_id,
+                "language": "pl",
+                "sections": [
+                    {"id": "experience", "mode": "raw"},
+                    {"id": "projects", "mode": "ai"},
+                ],
+            },
+        )
+        assert gen_res.status_code == 201
+
+        sys_prompt = captured["system_prompt"]
+        user_prompt = captured["user_prompt"]
+
+        assert "SELEKCJA I ZWIĘZŁOŚĆ PROJEKTÓW ('projects'):" in sys_prompt
+        assert "1–3 najbardziej trafnych projektów" in sys_prompt
+        assert "=== WYTYCZNE DLA SEKCJI PROJEKTÓW ('projects') ===" in user_prompt
+        assert "do 3 najbardziej trafnych projektów" in user_prompt
+
+        readonly_marker = "=== PROFIL KANDYDATA (KONTEKST TYLKO DO ODCZYTU — ŹRÓDŁO FAKTÓW) ===\n"
+        ai_marker = "\n=== SEKCJE DO DOSTOSOWANIA I ZWRÓCENIA W JSON ===\n"
+        proj_guidelines_marker = "\n=== WYTYCZNE DLA SEKCJI PROJEKTÓW ('projects') ==="
+        assert readonly_marker in user_prompt
+        _, rest = user_prompt.split(readonly_marker, 1)
+        assert proj_guidelines_marker.strip() in rest
+
+        readonly_json = rest.split(proj_guidelines_marker, 1)[0].strip()
+        parsed_readonly = json.loads(readonly_json)
+        assert [s["id"] for s in parsed_readonly] == ["experience"]
+        assert "CloudFastAPIHub" not in readonly_json
+
+        ai_json = user_prompt.split(ai_marker, 1)[1]
+        parsed_ai = json.loads(ai_json)
+        assert [s["id"] for s in parsed_ai] == ["projects"]
+        ai_proj_names = [p["name"] for p in parsed_ai[0]["items"]]
+        # Most relevant projects (CloudFastAPIHub, DataPipelineAPI) must precede unrelated ones
+        assert ai_proj_names[0] == "CloudFastAPIHub"
+        assert ai_proj_names.index("DataPipelineAPI") < ai_proj_names.index("StaticLanding")
+        assert ai_proj_names.index("MicroBilling") < ai_proj_names.index("GameModEngine")
+
+        # Case B: only AI section -> read-only context block omitted completely
+        captured.clear()
+        gen_res_no_readonly = await async_client.post(
+            "/api/v1/cv/generate",
+            json={
+                "job_offer_id": str(sample_job_offer.id),
+                "preset_id": preset_id,
+                "language": "pl",
+                "sections": [
+                    {"id": "experience", "mode": "off"},
+                    {"id": "projects", "mode": "ai"},
+                ],
+            },
+        )
+        assert gen_res_no_readonly.status_code == 201
+        assert readonly_marker.strip() not in captured["user_prompt"]
+        assert "1–4 najbardziej trafnych projektów" in captured["system_prompt"]
+    finally:
+        await async_client.delete(f"/api/v1/presets/{preset_id}")
+
+
+@pytest.mark.asyncio
+async def test_project_cap_enforcement_with_without_experience_and_custom_count(
+    async_client: httpx.AsyncClient,
+    sample_job_offer: JobOffer,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """Verify max_projects cap (3 with experience, 4 without, or explicit custom count)."""
+    six_projects = _make_six_sample_projects()
+
+    async def mock_greedy_llm(**kwargs: Any) -> Any:
+        # Greedily return all 6 projects with unrelated ones placed first to test relevance+cap
+        return {
+            "job_title": "Senior Python Engineer",
+            "sections": [
+                {
+                    "id": "projects",
+                    "type": "projects",
+                    "title": "Projekty",
+                    "items": [
+                        {
+                            "name": p["name"],
+                            "description": "Krótki opis projektu.",
+                            "technologies": p["technologies"],
+                        }
+                        for p in six_projects
+                    ],
+                }
+            ],
+        }
+
+    monkeypatch.setattr(llm_client, "generate_json", mock_greedy_llm)
+
+    preset_res = await async_client.post(
+        "/api/v1/presets",
+        json={
+            "title": "Project Cap Preset",
+            "language": "pl",
+            "layout_schema": [
+                {
+                    "id": "experience",
+                    "type": "experience",
+                    "title": "Doświadczenie",
+                    "items": [
+                        {
+                            "position": "Python Dev",
+                            "company": "Acme",
+                            "start_date": "2022",
+                            "end_date": "present",
+                            "highlights": ["Built APIs"],
+                        }
+                    ],
+                },
+                {
+                    "id": "projects",
+                    "type": "projects",
+                    "title": "Projekty",
+                    "items": six_projects,
+                },
+            ],
+        },
+    )
+    assert preset_res.status_code == 201
+    preset_id = preset_res.json()["id"]
+
+    try:
+        # 1. With active experience -> trimmed to 3 most relevant
+        res_with_exp = await async_client.post(
+            "/api/v1/cv/generate",
+            json={
+                "job_offer_id": str(sample_job_offer.id),
+                "preset_id": preset_id,
+                "language": "pl",
+            },
+        )
+        assert res_with_exp.status_code == 201
+        secs_exp = {s["id"]: s for s in res_with_exp.json()["layout_schema"]["sections"]}
+        kept_exp = [p["name"] for p in secs_exp["projects"]["items"]]
+        assert len(kept_exp) == 3
+        assert set(kept_exp) == {"CloudFastAPIHub", "DataPipelineAPI", "MicroBilling"}
+
+        # 2. Without experience -> trimmed to 4 most relevant
+        res_no_exp = await async_client.post(
+            "/api/v1/cv/generate",
+            json={
+                "job_offer_id": str(sample_job_offer.id),
+                "preset_id": preset_id,
+                "language": "pl",
+                "sections": [
+                    {"id": "experience", "mode": "off"},
+                    {"id": "projects", "mode": "ai"},
+                ],
+            },
+        )
+        assert res_no_exp.status_code == 201
+        secs_no_exp = {s["id"]: s for s in res_no_exp.json()["layout_schema"]["sections"]}
+        kept_no_exp = [p["name"] for p in secs_no_exp["projects"]["items"]]
+        assert len(kept_no_exp) == 4
+        assert {"CloudFastAPIHub", "DataPipelineAPI", "MicroBilling"}.issubset(set(kept_no_exp))
+
+        # 3. Explicit count in custom_instructions -> trimmed to 2
+        res_custom = await async_client.post(
+            "/api/v1/cv/generate",
+            json={
+                "job_offer_id": str(sample_job_offer.id),
+                "preset_id": preset_id,
+                "language": "pl",
+                "custom_instructions": "Wybierz 2 projekty najlepiej pasujące do oferty.",
+            },
+        )
+        assert res_custom.status_code == 201
+        secs_custom = {s["id"]: s for s in res_custom.json()["layout_schema"]["sections"]}
+        kept_custom = [p["name"] for p in secs_custom["projects"]["items"]]
+        assert len(kept_custom) == 2
+        assert set(kept_custom) == {"CloudFastAPIHub", "DataPipelineAPI"}
+    finally:
+        await async_client.delete(f"/api/v1/presets/{preset_id}")
+
+
+@pytest.mark.asyncio
+async def test_anti_essay_description_condensation_and_concise_preservation(
+    async_client: httpx.AsyncClient,
+    sample_job_offer: JobOffer,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """Verify 900-char essays condense cleanly <= 380 chars; concise stays verbatim."""
+    from app.services.cv_generator import PROJECT_DESC_HARD_MAX_CHARS
+
+    essay_900 = (
+        "Platforma analityczna przetwarzająca strumienie danych w czasie rzeczywistym za pomocą "
+        "FastAPI oraz PostgreSQL z partycjonowaniem czasowym i kolejkami Redis dla dużej skali. "
+        "Zespół wdrożył automatyczne testy integracyjne, monitorowanie Prometheus i Grafana, "
+        "konteneryzację Docker oraz pełne wdrożenie w klastrze Kubernetes na produkcji w chmurze. "
+        + ("Dodatkowy akapit opisujący szczegóły utrzymania i dokumentacji dla zespołu. " * 7)
+    )
+    assert len(essay_900) > 850
+
+    single_mega_sentence = (
+        "Rozbudowany system rozproszony do przetwarzania zdarzeń finansowych w czasie "
+        "rzeczywistym wykorzystujący architekturę mikroserwisową w języku Python, framework "
+        "FastAPI, bazę danych PostgreSQL z replikacją, kolejkowanie zadań w Redis i Celery, "
+        "konteneryzację Docker oraz orkiestrację w klastrze Kubernetes wraz z pełnym "
+        "monitoringiem metryk Prometheus, alertami Grafana i automatycznym skalowaniem "
+        "usług w chmurze produkcyjnej"
+    )
+    assert len(single_mega_sentence) > 380
+
+    concise_desc = "Zwięzłe API w Python i FastAPI z bazą PostgreSQL."
+
+    async def mock_essay_llm(**kwargs: Any) -> Any:
+        # Omit PinnedEssayProj so pinning fallback must condense its raw baseline essay too
+        return {
+            "job_title": "Senior Python Engineer",
+            "sections": [
+                {
+                    "id": "projects",
+                    "type": "projects",
+                    "title": "Projekty",
+                    "items": [
+                        {
+                            "name": "EssayLLMProj",
+                            "description": essay_900,
+                            "technologies": ["Python", "FastAPI"],
+                        },
+                        {
+                            "name": "MegaSentenceProj",
+                            "description": single_mega_sentence,
+                            "technologies": ["Python", "Docker"],
+                        },
+                        {
+                            "name": "ConciseProj",
+                            "description": concise_desc,
+                            "technologies": ["Python"],
+                        },
+                    ],
+                }
+            ],
+        }
+
+    monkeypatch.setattr(llm_client, "generate_json", mock_essay_llm)
+
+    preset_res = await async_client.post(
+        "/api/v1/presets",
+        json={
+            "title": "Essay Condensation Preset",
+            "language": "pl",
+            "layout_schema": [
+                {
+                    "id": "projects",
+                    "type": "projects",
+                    "title": "Projekty",
+                    "items": [
+                        {
+                            "name": "EssayLLMProj",
+                            "description": "Base.",
+                            "technologies": ["Python", "FastAPI"],
+                        },
+                        {
+                            "name": "MegaSentenceProj",
+                            "description": "Base.",
+                            "technologies": ["Python", "Docker"],
+                        },
+                        {
+                            "name": "ConciseProj",
+                            "description": "Base.",
+                            "technologies": ["Python"],
+                        },
+                        {
+                            "name": "PinnedEssayProj",
+                            "description": essay_900,
+                            "technologies": ["Python", "PostgreSQL"],
+                        },
+                    ],
+                }
+            ],
+        },
+    )
+    assert preset_res.status_code == 201
+    preset_id = preset_res.json()["id"]
+
+    try:
+        gen_res = await async_client.post(
+            "/api/v1/cv/generate",
+            json={
+                "job_offer_id": str(sample_job_offer.id),
+                "preset_id": preset_id,
+                "language": "pl",
+                "custom_instructions": "Uwzględnij PinnedEssayProj.",
+            },
+        )
+        assert gen_res.status_code == 201
+        items = {p["name"]: p for p in gen_res.json()["layout_schema"]["sections"][0]["items"]}
+
+        for name in ("PinnedEssayProj", "EssayLLMProj", "MegaSentenceProj"):
+            desc = items[name]["description"]
+            assert len(desc) <= PROJECT_DESC_HARD_MAX_CHARS
+            assert "\n" not in desc
+
+        # Sentence boundary condensation ends with period for multi-sentence essays
+        assert items["EssayLLMProj"]["description"].endswith(".")
+        assert items["PinnedEssayProj"]["description"].endswith(".")
+
+        # Single mega-sentence cuts cleanly at word boundary + ellipsis (no mid-word cut)
+        mega_out = items["MegaSentenceProj"]["description"]
+        assert mega_out.endswith("…")
+        last_word = mega_out[:-1].split()[-1]
+        assert f" {last_word} " in f" {single_mega_sentence} "
+
+        # Concise description preserved verbatim
+        assert items["ConciseProj"]["description"] == concise_desc
+    finally:
+        await async_client.delete(f"/api/v1/presets/{preset_id}")
+
+
+@pytest.mark.asyncio
+async def test_project_technology_grounding_prioritization_and_cap(
+    async_client: httpx.AsyncClient,
+    sample_job_offer: JobOffer,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """Verify hallucinated project tech is stripped, job matches come first, and list caps at 6."""
+    from app.services.cv_generator import PROJECT_MAX_TECHNOLOGIES
+
+    async def mock_tech_llm(**kwargs: Any) -> Any:
+        return {
+            "job_title": "Senior Python Engineer",
+            "sections": [
+                {
+                    "id": "projects",
+                    "type": "projects",
+                    "title": "Projekty",
+                    "items": [
+                        {
+                            "name": "StackProj",
+                            "description": "API z wykorzystaniem Alembic oraz Python i FastAPI.",
+                            "technologies": [
+                                "Rust",  # Hallucinated: not in baseline tech or baseline name/desc
+                                "YAML",
+                                "Redis",
+                                "Kubernetes",
+                                "PostgreSQL",
+                                "Docker",
+                                "FastAPI",
+                                "Python",
+                                "Alembic",  # Evidence in baseline description -> allowed
+                            ],
+                        }
+                    ],
+                }
+            ],
+        }
+
+    monkeypatch.setattr(llm_client, "generate_json", mock_tech_llm)
+
+    preset_res = await async_client.post(
+        "/api/v1/presets",
+        json={
+            "title": "Tech Grounding Preset",
+            "language": "pl",
+            "layout_schema": [
+                {
+                    "id": "projects",
+                    "type": "projects",
+                    "title": "Projekty",
+                    "items": [
+                        {
+                            "name": "StackProj",
+                            "description": "Platforma backendowa wspierana przez migracje Alembic.",
+                            "technologies": [
+                                "YAML",
+                                "Redis",
+                                "Python",
+                                "FastAPI",
+                                "PostgreSQL",
+                                "Docker",
+                                "Kubernetes",
+                            ],
+                        }
+                    ],
+                }
+            ],
+        },
+    )
+    assert preset_res.status_code == 201
+    preset_id = preset_res.json()["id"]
+
+    try:
+        gen_res = await async_client.post(
+            "/api/v1/cv/generate",
+            json={
+                "job_offer_id": str(sample_job_offer.id),
+                "preset_id": preset_id,
+                "language": "pl",
+            },
+        )
+        assert gen_res.status_code == 201
+        techs = gen_res.json()["layout_schema"]["sections"][0]["items"][0]["technologies"]
+
+        assert "Rust" not in techs
+        assert len(techs) <= PROJECT_MAX_TECHNOLOGIES
+        assert len(techs) == 6
+        # High-priority job keywords appear before nice_to_have (Kubernetes) and unrelated
+        assert set(techs[:4]) == {"PostgreSQL", "Docker", "FastAPI", "Python"}
+        assert techs[4] == "Kubernetes"
+    finally:
+        await async_client.delete(f"/api/v1/presets/{preset_id}")
+
+
+@pytest.mark.asyncio
+async def test_deterministic_fallback_selects_top_projects_and_condenses_essays(
+    async_client: httpx.AsyncClient,
+    sample_job_offer: JobOffer,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """Verify deterministic fallback ranks & caps projects and condenses long baseline essays."""
+    from app.services.cv_generator import PROJECT_DESC_HARD_MAX_CHARS, PROJECT_MAX_TECHNOLOGIES
+
+    async def mock_failing_llm(**kwargs: Any) -> Any:
+        raise RuntimeError("Simulated LLM outage")
+
+    monkeypatch.setattr(llm_client, "generate_json", mock_failing_llm)
+
+    preset_res = await async_client.post(
+        "/api/v1/presets",
+        json={
+            "title": "Fallback Projects Preset",
+            "language": "pl",
+            "layout_schema": [
+                {
+                    "id": "experience",
+                    "type": "experience",
+                    "title": "Doświadczenie",
+                    "items": [
+                        {
+                            "position": "Python Dev",
+                            "company": "Acme",
+                            "start_date": "2022",
+                            "end_date": "present",
+                            "highlights": ["API development"],
+                        }
+                    ],
+                },
+                {
+                    "id": "projects",
+                    "type": "projects",
+                    "title": "Projekty",
+                    "items": _make_six_sample_projects(),
+                },
+            ],
+        },
+    )
+    assert preset_res.status_code == 201
+    preset_id = preset_res.json()["id"]
+
+    try:
+        gen_res = await async_client.post(
+            "/api/v1/cv/generate",
+            json={
+                "job_offer_id": str(sample_job_offer.id),
+                "preset_id": preset_id,
+                "language": "pl",
+            },
+        )
+        assert gen_res.status_code == 201
+        cv = gen_res.json()
+        assert "[Tryb awaryjny — bez AI]" in cv["change_summary"]
+
+        secs = {s["id"]: s for s in cv["layout_schema"]["sections"]}
+        proj_items = secs["projects"]["items"]
+        assert len(proj_items) == 3
+        assert [p["name"] for p in proj_items][:2] == ["CloudFastAPIHub", "DataPipelineAPI"]
+        assert proj_items[2]["name"] == "MicroBilling"
+
+        # Long essay in CloudFastAPIHub must be condensed and its techs prioritized & capped
+        hub = proj_items[0]
+        assert len(hub["description"]) <= PROJECT_DESC_HARD_MAX_CHARS
+        assert "\n" not in hub["description"]
+        assert len(hub["technologies"]) <= PROJECT_MAX_TECHNOLOGIES
+        assert set(hub["technologies"][:4]) == {"FastAPI", "Python", "PostgreSQL", "Docker"}
+    finally:
+        await async_client.delete(f"/api/v1/presets/{preset_id}")

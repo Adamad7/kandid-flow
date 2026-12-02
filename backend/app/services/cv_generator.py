@@ -50,6 +50,31 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+DEFAULT_MAX_PROJECTS_WITH_EXPERIENCE = 3
+DEFAULT_MAX_PROJECTS_WITHOUT_EXPERIENCE = 4
+PROJECT_DESC_HARD_MAX_CHARS = 380
+PROJECT_MAX_TECHNOLOGIES = 6
+
+_PROJECT_COUNT_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(
+        r"(?:wybierz|maksymalnie|maks\.?|max\.?|tylko|poka[żz]|do|uwzgl[ęe]dnij|zostaw|"
+        r"ogranicz\s+do|co\s+najwy[żz]ej|select|choose|pick|top|max(?:imum)?|only|"
+        r"up\s+to|show|include|keep|limit(?:\s+to)?)\s+(\d+)\s+"
+        r"(?:najlepsz\w+\s+|najwa[żz]niejsz\w+\s+|kluczow\w+\s+|most\s+relevant\s+|"
+        r"relevant\s+|top\s+|key\s+)?projekt(?:y|[óo]w)?\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"(?:select|choose|pick|top|max(?:imum)?|only|up\s+to|show|include|keep|"
+        r"limit(?:\s+to)?)\s+(\d+)\s+(?:most\s+relevant\s+|relevant\s+|top\s+|key\s+)?projects?\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"(?:liczba\s+)?(?:projekt(?:y|[óo]w)?|projects?)\s*[:=]\s*(\d+)\b",
+        re.IGNORECASE,
+    ),
+)
+
 _SECTION_TITLE_ALIASES: dict[str, dict[str, set[str]]] = {
     "summary": {
         "pl": {"o mnie", "podsumowanie zawodowe", "podsumowanie", "profil zawodowy"},
@@ -198,6 +223,269 @@ def _skill_matches_job(skill: str, job_keywords_lower: list[str]) -> bool:
         ):
             return True
     return False
+
+
+def _is_project_pinned(project: dict[str, Any], custom_instructions: str | None) -> bool:
+    """Return True when a project's name (>= 3 chars) is explicitly mentioned in instructions."""
+    if not custom_instructions or not custom_instructions.strip():
+        return False
+    project_name = str(project.get("name") or "").strip()
+    if len(project_name) < 3:
+        return False
+    return project_name.lower() in custom_instructions.lower()
+
+
+def _resolve_project_budget(
+    active_sections: list[dict[str, Any]],
+    base_projects: list[dict[str, Any]],
+    custom_instructions: str | None,
+) -> int:
+    """Determine maximum number of projects to include based on profile and instructions."""
+    explicit_count: int | None = None
+    if custom_instructions and custom_instructions.strip():
+        for pattern in _PROJECT_COUNT_PATTERNS:
+            match = pattern.search(custom_instructions)
+            if match:
+                explicit_count = max(1, min(8, int(match.group(1))))
+                break
+
+    if explicit_count is not None:
+        budget = explicit_count
+    else:
+        has_experience = any(
+            isinstance(sec, dict)
+            and str(sec.get("type") or sec.get("id") or "") == "experience"
+            and any(isinstance(item, dict) for item in (sec.get("items") or []))
+            for sec in active_sections
+        )
+        budget = (
+            DEFAULT_MAX_PROJECTS_WITH_EXPERIENCE
+            if has_experience
+            else DEFAULT_MAX_PROJECTS_WITHOUT_EXPERIENCE
+        )
+
+    pinned_names = {
+        str(proj.get("name") or "").strip().lower()
+        for proj in base_projects
+        if isinstance(proj, dict) and _is_project_pinned(proj, custom_instructions)
+    }
+    budget = max(budget, len(pinned_names))
+    if base_projects:
+        budget = min(budget, max(1, len(base_projects)))
+    return budget
+
+
+def _extract_weighted_job_signals(job: JobOffer | None) -> tuple[list[str], list[str], str]:
+    """Extract tiered lowercase job keywords and context excerpt for project relevance scoring."""
+    if job is None:
+        return ([], [], "")
+
+    structured = job.structured_data if isinstance(job.structured_data, dict) else {}
+    raw = job.raw_payload if isinstance(job.raw_payload, dict) else {}
+
+    high_raw: list[str] = []
+    for key in ("tech_stack", "must_have"):
+        val = structured.get(key)
+        if isinstance(val, list):
+            high_raw.extend(str(item).strip() for item in val if str(item).strip())
+    if not high_raw:
+        for key in ("tech_stack_raw", "must_have_raw"):
+            val = raw.get(key)
+            if isinstance(val, list):
+                high_raw.extend(str(item).strip() for item in val if str(item).strip())
+
+    medium_raw: list[str] = []
+    nice_val = structured.get("nice_to_have")
+    if isinstance(nice_val, list):
+        medium_raw.extend(str(item).strip() for item in nice_val if str(item).strip())
+    if not medium_raw:
+        for key in ("nice_to_have_raw", "requirements_raw"):
+            val = raw.get(key)
+            if isinstance(val, list):
+                medium_raw.extend(str(item).strip() for item in val if str(item).strip())
+
+    high_keywords: list[str] = []
+    seen_high: set[str] = set()
+    for kw in high_raw:
+        low = kw.lower()
+        if low and low not in seen_high:
+            seen_high.add(low)
+            high_keywords.append(low)
+
+    medium_keywords: list[str] = []
+    seen_med: set[str] = set()
+    for kw in medium_raw:
+        low = kw.lower()
+        if low and low not in seen_high and low not in seen_med:
+            seen_med.add(low)
+            medium_keywords.append(low)
+
+    role_title = str(job.role_title or "").strip()
+    role_summary = str(structured.get("role_summary") or "").strip()
+    raw_desc = str(raw.get("description_text") or "")
+    desc_excerpt = prepare_description_for_llm(raw_desc, max_chars=1500)
+    job_context_lower = " ".join(
+        part for part in (role_title, role_summary, desc_excerpt) if part
+    ).lower()
+
+    return (high_keywords, medium_keywords, job_context_lower)
+
+
+def _score_project_relevance(
+    project: dict[str, Any],
+    high_keywords: list[str],
+    medium_keywords: list[str],
+    job_context_lower: str,
+    custom_instructions: str | None,
+) -> float:
+    """Score project relevance to target job using set-based unique keyword matching."""
+    score = 0.0
+    if _is_project_pinned(project, custom_instructions):
+        score += 1000.0
+
+    seen_tech: set[str] = set()
+    for raw_t in project.get("technologies") or []:
+        if not isinstance(raw_t, str | int | float):
+            continue
+        tech = str(raw_t).strip()
+        tech_low = tech.lower()
+        if not tech_low or tech_low in seen_tech:
+            continue
+        seen_tech.add(tech_low)
+        if high_keywords and _skill_matches_job(tech, high_keywords):
+            score += 6.0
+        elif medium_keywords and _skill_matches_job(tech, medium_keywords):
+            score += 3.0
+        elif (
+            len(tech_low) >= 2
+            and job_context_lower
+            and re.search(
+                rf"(?<![A-Za-z0-9_]){re.escape(tech_low)}(?![A-Za-z0-9_])",
+                job_context_lower,
+            )
+        ):
+            score += 1.5
+
+    text_blob = " ".join(
+        str(project.get(field) or "").strip() for field in ("name", "role", "description")
+    ).lower()
+    if text_blob:
+        high_matches = 0
+        for kw in high_keywords:
+            if len(kw) < 2:
+                continue
+            if re.search(rf"(?<![A-Za-z0-9_]){re.escape(kw)}(?![A-Za-z0-9_])", text_blob):
+                high_matches += 1
+                if high_matches >= 5:
+                    break
+        score += high_matches * 3.0
+
+        med_matches = 0
+        for kw in medium_keywords:
+            if len(kw) < 2:
+                continue
+            if re.search(rf"(?<![A-Za-z0-9_]){re.escape(kw)}(?![A-Za-z0-9_])", text_blob):
+                med_matches += 1
+                if med_matches >= 4:
+                    break
+        score += med_matches * 1.5
+
+    return score
+
+
+def _condense_project_description(
+    text: str,
+    *,
+    max_chars: int = PROJECT_DESC_HARD_MAX_CHARS,
+) -> str:
+    """Condense overly long project essay descriptions cleanly at sentence or word boundaries."""
+    cleaned = re.sub(r"\s+", " ", text or "").strip()
+    if len(cleaned) <= max_chars:
+        return cleaned
+
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", cleaned) if s.strip()]
+    selected: list[str] = []
+    for sent in sentences[:3]:
+        candidate = f"{' '.join(selected)} {sent}".strip() if selected else sent
+        if len(candidate) <= max_chars:
+            selected.append(sent)
+        else:
+            break
+    if selected:
+        return " ".join(selected)
+
+    limit = max(1, max_chars - 1)
+    prefix = cleaned[:limit]
+    if limit < len(cleaned) and cleaned[limit].isspace():
+        truncated = prefix.rstrip(" ,;:")
+        if truncated:
+            return f"{truncated}…"
+
+    min_keep = max_chars // 2
+    best_cut = max(prefix.rfind(";"), prefix.rfind(","), prefix.rfind(" "))
+    if best_cut >= min_keep or best_cut > 0:
+        truncated = prefix[:best_cut].rstrip(" ,;:")
+    else:
+        truncated = prefix.rstrip(" ,;:")
+    if not truncated:
+        truncated = prefix.rstrip()
+    return f"{truncated}…"
+
+
+def _ground_project_technologies(
+    base_item: dict[str, Any],
+    llm_tech: Any,
+    high_keywords: list[str],
+    medium_keywords: list[str],
+) -> list[str]:
+    """Validate project technologies against baseline evidence, prioritize job matches, and cap."""
+    base_tech_clean: list[str] = []
+    base_tech_map: dict[str, str] = {}
+    seen_base: set[str] = set()
+    for raw_t in base_item.get("technologies") or []:
+        if not isinstance(raw_t, str | int | float):
+            continue
+        cleaned = str(raw_t).strip()
+        low = cleaned.lower()
+        if cleaned and low not in seen_base:
+            seen_base.add(low)
+            base_tech_clean.append(cleaned)
+            base_tech_map[low] = cleaned
+
+    evidence_text = f"{base_item.get('name') or ''} {base_item.get('description') or ''}".lower()
+
+    grounded: list[str] = []
+    seen_grounded: set[str] = set()
+    if isinstance(llm_tech, list):
+        for raw_t in llm_tech:
+            if not isinstance(raw_t, str | int | float):
+                continue
+            cand = str(raw_t).strip()
+            cand_low = cand.lower()
+            if not cand or cand_low in seen_grounded:
+                continue
+            if cand_low in base_tech_map:
+                seen_grounded.add(cand_low)
+                grounded.append(base_tech_map[cand_low])
+            elif len(cand_low) >= 2 and re.search(
+                rf"(?<![A-Za-z0-9_]){re.escape(cand_low)}(?![A-Za-z0-9_])",
+                evidence_text,
+            ):
+                seen_grounded.add(cand_low)
+                grounded.append(cand)
+
+    if not grounded:
+        grounded = list(base_tech_clean)
+
+    def _tech_tier(tech: str) -> int:
+        if high_keywords and _skill_matches_job(tech, high_keywords):
+            return 0
+        if medium_keywords and _skill_matches_job(tech, medium_keywords):
+            return 1
+        return 2
+
+    grounded.sort(key=_tech_tier)
+    return grounded[:PROJECT_MAX_TECHNOLOGIES]
 
 
 def _ground_summary_or_clause(
@@ -413,11 +701,15 @@ def _ground_projects(
     base_sec: dict[str, Any],
     matching_tailored: dict[str, Any],
     target_language: str,
+    *,
     custom_instructions: str | None = None,
+    job: JobOffer | None = None,
+    max_projects: int | None = None,
 ) -> dict[str, Any]:
-    """Ground selected projects against baseline and enforce custom_instructions pinning."""
+    """Ground selected projects against baseline, enforce pinning, cap, and conciseness."""
     base_items = [x for x in (base_sec.get("items") or []) if isinstance(x, dict)]
     t_items = [x for x in (matching_tailored.get("items") or []) if isinstance(x, dict)]
+    high_keywords, medium_keywords, job_context_lower = _extract_weighted_job_signals(job)
     used_base_indices: set[int] = set()
     grounded_projects: list[dict[str, Any]] = []
 
@@ -459,7 +751,8 @@ def _ground_projects(
 
         if matched_idx is not None:
             used_base_indices.add(matched_idx)
-            grounded_proj = copy.deepcopy(base_items[matched_idx])
+            base_item = base_items[matched_idx]
+            grounded_proj = copy.deepcopy(base_item)
 
             cand_role = candidate_t.get("role")
             if target_language == "en" and isinstance(cand_role, str) and cand_role.strip():
@@ -467,35 +760,98 @@ def _ground_projects(
 
             cand_desc = candidate_t.get("description")
             if isinstance(cand_desc, str) and cand_desc.strip():
-                grounded_proj["description"] = cand_desc.strip()
+                grounded_proj["description"] = _condense_project_description(cand_desc.strip())
+            else:
+                grounded_proj["description"] = _condense_project_description(
+                    str(grounded_proj.get("description") or "")
+                )
 
-            raw_tech = candidate_t.get("technologies")
-            if isinstance(raw_tech, list):
-                clean_tech = [
-                    str(t).strip()
-                    for t in raw_tech
-                    if isinstance(t, str | int | float) and str(t).strip()
-                ]
-                if clean_tech:
-                    grounded_proj["technologies"] = clean_tech
+            grounded_proj["technologies"] = _ground_project_technologies(
+                base_item,
+                candidate_t.get("technologies"),
+                high_keywords,
+                medium_keywords,
+            )
 
             grounded_projects.append(grounded_proj)
 
     # Pin baseline projects explicitly mentioned in custom_instructions (placed first if omitted)
     if custom_instructions:
-        instr_lower = custom_instructions.lower()
         pinned_to_prepend: list[dict[str, Any]] = []
         for b_idx, base_item in enumerate(base_items):
-            base_name = str(base_item.get("name") or "").strip()
-            if len(base_name) >= 3 and base_name.lower() in instr_lower:
-                if b_idx not in used_base_indices:
-                    used_base_indices.add(b_idx)
-                    pinned_to_prepend.append(copy.deepcopy(base_item))
+            if (
+                _is_project_pinned(base_item, custom_instructions)
+                and b_idx not in used_base_indices
+            ):
+                used_base_indices.add(b_idx)
+                pinned_proj = copy.deepcopy(base_item)
+                pinned_proj["description"] = _condense_project_description(
+                    str(pinned_proj.get("description") or "")
+                )
+                pinned_proj["technologies"] = _ground_project_technologies(
+                    base_item,
+                    None,
+                    high_keywords,
+                    medium_keywords,
+                )
+                pinned_to_prepend.append(pinned_proj)
         if pinned_to_prepend:
             grounded_projects = pinned_to_prepend + grounded_projects
 
-    if not grounded_projects:
-        grounded_projects = copy.deepcopy(base_items)
+    if max_projects is not None and len(grounded_projects) > max_projects:
+        pinned_items = [
+            item for item in grounded_projects if _is_project_pinned(item, custom_instructions)
+        ]
+        non_pinned_indexed = [
+            (idx, item)
+            for idx, item in enumerate(grounded_projects)
+            if not _is_project_pinned(item, custom_instructions)
+        ]
+        kept_pinned = pinned_items[:max_projects]
+        remaining_slots = max(0, max_projects - len(kept_pinned))
+        ranked_non_pinned = sorted(
+            non_pinned_indexed,
+            key=lambda pair: (
+                _score_project_relevance(
+                    pair[1],
+                    high_keywords,
+                    medium_keywords,
+                    job_context_lower,
+                    custom_instructions,
+                )
+                + max(0.0, 2.0 - pair[0] * 0.25)
+            ),
+            reverse=True,
+        )
+        chosen_non_pinned = [item for _, item in ranked_non_pinned[:remaining_slots]]
+        grounded_projects = kept_pinned + chosen_non_pinned
+
+    if not grounded_projects and base_items:
+        ranked_base = sorted(
+            base_items,
+            key=lambda item: _score_project_relevance(
+                item,
+                high_keywords,
+                medium_keywords,
+                job_context_lower,
+                custom_instructions,
+            ),
+            reverse=True,
+        )
+        selected_base = ranked_base[: max_projects or len(ranked_base)]
+        grounded_projects = []
+        for base_item in selected_base:
+            fallback_proj = copy.deepcopy(base_item)
+            fallback_proj["description"] = _condense_project_description(
+                str(fallback_proj.get("description") or "")
+            )
+            fallback_proj["technologies"] = _ground_project_technologies(
+                base_item,
+                None,
+                high_keywords,
+                medium_keywords,
+            )
+            grounded_projects.append(fallback_proj)
 
     title = _localize_section_title(
         matching_tailored.get("title") or base_sec.get("title"),
@@ -832,6 +1188,8 @@ class CVGeneratorService:
         job: JobOffer,
         tailoring_mode: str,
         section_mode_map: dict[str, str] | None = None,
+        custom_instructions: str | None = None,
+        max_projects: int | None = None,
     ) -> dict[str, Any]:
         """Deterministic tailoring fallback without fabricating skills or appending sections."""
         result = copy.deepcopy(baseline)
@@ -845,6 +1203,7 @@ class CVGeneratorService:
         mode_map = section_mode_map or {}
 
         job_keywords_lower = [kw.lower() for kw in _extract_job_keywords(job)]
+        high_keywords, medium_keywords, job_context_lower = _extract_weighted_job_signals(job)
 
         for sec in sections:
             if not isinstance(sec, dict):
@@ -887,6 +1246,34 @@ class CVGeneratorService:
                         ]
                         cat["skills"] = matched + rest
 
+            elif sec_type == "projects":
+                proj_items = [
+                    copy.deepcopy(x) for x in (sec.get("items") or []) if isinstance(x, dict)
+                ]
+                proj_items.sort(
+                    key=lambda item: _score_project_relevance(
+                        item,
+                        high_keywords,
+                        medium_keywords,
+                        job_context_lower,
+                        custom_instructions,
+                    ),
+                    reverse=True,
+                )
+                if max_projects is not None:
+                    proj_items = proj_items[:max_projects]
+                for proj in proj_items:
+                    proj["description"] = _condense_project_description(
+                        str(proj.get("description") or "")
+                    )
+                    proj["technologies"] = _ground_project_technologies(
+                        proj,
+                        None,
+                        high_keywords,
+                        medium_keywords,
+                    )
+                sec["items"] = proj_items
+
             elif sec_type == "clause":
                 sec["content"] = _localized_gdpr_clause(company, lang)
 
@@ -902,6 +1289,7 @@ class CVGeneratorService:
         section_mode_map: dict[str, str] | None = None,
         target_language: str = "pl",
         custom_instructions: str | None = None,
+        max_projects: int | None = None,
     ) -> list[dict[str, Any]]:
         """Ground tailored sections in baseline factual data to eliminate hallucinations."""
         sanitized_sections: list[dict[str, Any]] = []
@@ -932,6 +1320,18 @@ class CVGeneratorService:
                     break
 
             if not matching_tailored:
+                if sec_type == "projects":
+                    sanitized_sections.append(
+                        _ground_projects(
+                            base_sec,
+                            {},
+                            target_language,
+                            custom_instructions=custom_instructions,
+                            job=job,
+                            max_projects=max_projects,
+                        )
+                    )
+                    continue
                 fallback_sec = copy.deepcopy(base_sec)
                 if sec_type in SECTION_DEFAULT_TITLES:
                     fallback_sec["title"] = _localize_section_title(
@@ -961,6 +1361,8 @@ class CVGeneratorService:
                         matching_tailored,
                         target_language,
                         custom_instructions=custom_instructions,
+                        job=job,
+                        max_projects=max_projects,
                     )
                 )
             elif sec_type == "education":
@@ -1061,6 +1463,33 @@ class CVGeneratorService:
 
         ai_section_ids = [str(s.get("id") or s.get("type") or "") for s in ai_sections]
 
+        project_budget: int | None = None
+        if request.tailoring_mode != "targeted_summary_keywords":
+            high_keywords, medium_keywords, job_context_lower = _extract_weighted_job_signals(job)
+            for sec in ai_sections:
+                sec_id = str(sec.get("id") or sec.get("type") or "")
+                sec_type = str(sec.get("type") or sec_id)
+                if sec_type == "projects":
+                    base_proj_items = [x for x in (sec.get("items") or []) if isinstance(x, dict)]
+                    project_budget = _resolve_project_budget(
+                        active_sections,
+                        base_proj_items,
+                        request.custom_instructions,
+                    )
+                    if isinstance(sec.get("items"), list):
+                        dict_items = [x for x in sec["items"] if isinstance(x, dict)]
+                        dict_items.sort(
+                            key=lambda item: _score_project_relevance(
+                                item,
+                                high_keywords,
+                                medium_keywords,
+                                job_context_lower,
+                                request.custom_instructions,
+                            ),
+                            reverse=True,
+                        )
+                        sec["items"] = dict_items
+
         # 4. Load task settings and custom system prompt from AppSettings
         from app.schemas.settings import AITasksConfig
 
@@ -1084,6 +1513,8 @@ class CVGeneratorService:
             job,
             request.tailoring_mode,
             section_mode_map=section_mode_map,
+            custom_instructions=request.custom_instructions,
+            max_projects=project_budget,
         )
 
         # 5. Invoke LLM when AI sections are present, with resilient deterministic fallback
@@ -1096,6 +1527,7 @@ class CVGeneratorService:
                 target_language=request.language,
                 ai_section_ids=ai_section_ids,
                 tailoring_mode=request.tailoring_mode,
+                project_budget=project_budget,
             )
             user_prompt = build_cv_generation_user_prompt(
                 role=role,
@@ -1109,6 +1541,7 @@ class CVGeneratorService:
                 ai_sections=ai_sections,
                 custom_instructions=request.custom_instructions,
                 tailoring_mode=request.tailoring_mode,
+                project_budget=project_budget,
             )
             try:
                 llm_res = await llm_client.generate_json(
@@ -1152,6 +1585,7 @@ class CVGeneratorService:
             section_mode_map=section_mode_map,
             target_language=request.language,
             custom_instructions=request.custom_instructions,
+            max_projects=project_budget,
         )
 
         llm_job_title = tailored_data.get("job_title")
@@ -1186,6 +1620,7 @@ class CVGeneratorService:
                 section_mode_map=section_mode_map,
                 target_language=request.language,
                 custom_instructions=request.custom_instructions,
+                max_projects=project_budget,
             )
             fallback_copy["full_name"] = full_name
             fallback_copy["job_title"] = baseline_payload.get("job_title") or job.role_title
