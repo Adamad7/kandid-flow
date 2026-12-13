@@ -108,7 +108,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   const DEFAULT_BACKEND_URL = "http://localhost:8000";
   const DEFAULT_API_TOKEN = "kandid_dev_secret_token_replace_in_production_32chars";
-  const CURRENT_EXTRACTOR_VERSION = "1.3.2";
+  const CURRENT_EXTRACTOR_VERSION = "1.4.1";
 
   /**
    * Updates rating UI elements (active star classes, container data-active-color, aria tags, and hint text).
@@ -353,6 +353,10 @@ document.addEventListener("DOMContentLoaded", async () => {
 
       setRating(1);
       renderExtractedOffer(currentPayload);
+      if (currentPayload.custom_metadata && currentPayload.custom_metadata.extra_info === "no_offer_detected") {
+        await checkBackendConnection();
+        return;
+      }
       await checkDuplicateOffer(currentPayload);
     } catch (error) {
       console.error("[KandidFlow] Error during extraction init:", error);
@@ -365,6 +369,27 @@ document.addEventListener("DOMContentLoaded", async () => {
    */
   function renderExtractedOffer(payload) {
     if (!payload) return;
+
+    // Handle supported LinkedIn pages without an active job offer (e.g. /feed/, /messaging/)
+    if (payload.custom_metadata && payload.custom_metadata.extra_info === "no_offer_detected") {
+      portalBadge.textContent = getPortalDisplayName(portal);
+      portalBadge.className = `badge portal-${portal}`;
+      workModelBadge.classList.add("hidden");
+      salaryBadge.classList.add("hidden");
+      deadlineBadge.classList.add("hidden");
+      jobTitleEl.textContent = "Nie wykryto otwartej oferty pracy";
+      jobCompanyEl.textContent = "Otwórz konkretną ofertę pracy na LinkedIn";
+      jobLocationEl.textContent = "—";
+      canonicalUrlEl.textContent = payload.source_url || "—";
+      canonicalUrlEl.title = payload.source_url || "";
+      duplicateBanner.className = "alert-banner warning";
+      duplicateBanner.classList.remove("hidden");
+      duplicateIcon.textContent = "ℹ️";
+      duplicateTitle.textContent = "Otwórz szczegóły oferty pracy";
+      duplicateDesc.textContent = "Przejdź do widoku oferty lub wybierz ogłoszenie z listy na LinkedIn.";
+      saveJobBtn.disabled = true;
+      return;
+    }
 
     // Portal Badge
     const portal = payload.source_portal || "generic";

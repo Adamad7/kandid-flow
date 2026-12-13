@@ -1555,6 +1555,7 @@ class CVGeneratorService:
                     api_key=request.api_key,
                     task="cv_generation",
                     response_schema=CVTailoredLLMOutput.model_json_schema(),
+                    ai_model_id=request.ai_model_id,
                 )
                 if not isinstance(llm_res, dict) or not isinstance(llm_res.get("sections"), list):
                     logger.warning(
@@ -1697,6 +1698,7 @@ class CVGeneratorService:
         llm_provider: str = "default",
         llm_model: str | None = None,
         enable_thinking: bool = True,
+        ai_model_id: UUID | None = None,
     ) -> tuple[dict[str, Any], CVVersion]:
         """Use LLM to refine an individual block in a CV version with full context and persist."""
         stmt = select(CVVersion).where(CVVersion.id == cv_version_id)
@@ -1817,6 +1819,7 @@ class CVGeneratorService:
                 timeout=60.0,
                 task="cv_refinement",
                 response_schema=block_schema,
+                ai_model_id=ai_model_id,
             )
         except Exception as e:
             logger.warning("LLM block refinement failed, falling back to deterministic: %s", e)

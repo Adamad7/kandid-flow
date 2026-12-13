@@ -2,8 +2,9 @@
 
 from datetime import datetime
 from typing import Literal
+from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.services.cv_prompts import DEFAULT_CV_GENERATION_SYSTEM_PROMPT
 
@@ -19,6 +20,197 @@ AITaskType = Literal[
     "cv_refinement",
     "knowledge_base_parsing",
 ]
+AIModelKindType = Literal["local", "cloud"]
+AIModelProviderType = Literal["ollama", "gemini", "openai"]
+
+
+def _validate_kind_provider_and_context(
+    kind: AIModelKindType,
+    provider: AIModelProviderType,
+    context_window: int,
+) -> None:
+    """Validate kind/provider pairing and context window bounds."""
+    if kind == "local" and provider != "ollama":
+        raise ValueError("Model lokalny musi używać dostawcy 'ollama'.")
+    if kind == "cloud" and provider not in ("gemini", "openai"):
+        raise ValueError("Model chmurowy musi używać dostawcy 'gemini' lub 'openai'.")
+    if kind == "local" and context_window > 131072:
+        raise ValueError("Maksymalne okno kontekstu dla modelu lokalnego to 131072 tokenów.")
+
+
+class AIModelBase(BaseModel):
+    """Base schema for a registered AI model in the model database."""
+
+    name: str | None = Field(
+        default=None,
+        max_length=100,
+        description="Własna nazwa modelu (maks. 100 znaków; domyślnie nazwa modelu)",
+    )
+    kind: AIModelKindType = Field(..., description="Rodzaj modelu: local lub cloud")
+    provider: AIModelProviderType = Field(
+        ..., description="Dostawca modelu: ollama, gemini lub openai"
+    )
+    model_id: str = Field(
+        ...,
+        min_length=1,
+        max_length=150,
+        description="Techniczny identyfikator modelu (np. gemini-3.8-flash, qwen2.5:14b)",
+    )
+    base_url: str | None = Field(
+        default=None,
+        description="Opcjonalny adres URL instancji Ollama dla tego modelu",
+    )
+    context_window: int = Field(
+        default=32768,
+        ge=2048,
+        le=2000000,
+        description="Rozmiar okna kontekstowego w tokenach",
+    )
+    enable_thinking: bool = Field(
+        default=False,
+        description="Włącz tryb namysłu (reasoning / thinking) jeśli obsługiwany",
+    )
+    reasoning_effort: ReasoningEffortType = Field(
+        default="medium",
+        description="Poziom wysiłku rozumowania (low, medium, high)",
+    )
+    thinking_budget: int | None = Field(
+        default=None,
+        ge=0,
+        description="Opcjonalny budżet tokenów rozumowania",
+    )
+
+    @field_validator("name", "base_url", mode="before")
+    @classmethod
+    def normalize_optional_str(cls, v: object) -> str | None:
+        if v is None:
+            return None
+        s = str(v).strip()
+        return s if s else None
+
+    @field_validator("model_id", mode="before")
+    @classmethod
+    def normalize_model_id(cls, v: object) -> str:
+        if v is None:
+            raise ValueError("Identyfikator modelu nie może być pusty.")
+        s = str(v).strip()
+        if not s:
+            raise ValueError("Identyfikator modelu nie może być pusty.")
+        return s
+
+    @model_validator(mode="after")
+    def validate_model_consistency(self) -> "AIModelBase":
+        _validate_kind_provider_and_context(self.kind, self.provider, self.context_window)
+        if not self.name:
+            self.name = self.model_id[:100]
+        return self
+
+
+class AIModelCreate(AIModelBase):
+    """Schema for creating a new AI model entry in the model database."""
+
+    is_verified: bool = Field(
+        default=False,
+        description="Czy model przeszedł pomyślny test komunikacji przed zapisem",
+    )
+    verification_message: str | None = Field(
+        default=None,
+        description="Opcjonalny komunikat z testu weryfikacyjnego",
+    )
+
+
+class AIModelUpdate(BaseModel):
+    """Schema for updating an existing AI model entry."""
+
+    name: str | None = Field(default=None, max_length=100)
+    kind: AIModelKindType | None = None
+    provider: AIModelProviderType | None = None
+    model_id: str | None = Field(default=None, min_length=1, max_length=150)
+    base_url: str | None = None
+    context_window: int | None = Field(default=None, ge=2048, le=2000000)
+    enable_thinking: bool | None = None
+    reasoning_effort: ReasoningEffortType | None = None
+    thinking_budget: int | None = Field(default=None, ge=0)
+    is_verified: bool | None = None
+    verification_message: str | None = None
+
+    @field_validator("name", "base_url", "verification_message", mode="before")
+    @classmethod
+    def normalize_optional_str(cls, v: object) -> str | None:
+        if v is None:
+            return None
+        s = str(v).strip()
+        return s if s else None
+
+    @field_validator("model_id", mode="before")
+    @classmethod
+    def normalize_model_id(cls, v: object) -> str | None:
+        if v is None:
+            return None
+        s = str(v).strip()
+        if not s:
+            raise ValueError("Identyfikator modelu nie może być pusty.")
+        return s
+
+
+class AIModelRead(BaseModel):
+    """Schema for reading an AI model entry from the model database."""
+
+    id: UUID
+    name: str
+    kind: AIModelKindType
+    provider: AIModelProviderType
+    model_id: str
+    base_url: str | None = None
+    context_window: int
+    enable_thinking: bool
+    reasoning_effort: ReasoningEffortType
+    thinking_budget: int | None = None
+    is_verified: bool
+    verification_message: str | None = None
+    verified_at: datetime | None = None
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class AIModelTestRequest(BaseModel):
+    """Request payload to test communication with a local or cloud AI model."""
+
+    kind: AIModelKindType
+    provider: AIModelProviderType
+    model_id: str = Field(..., min_length=1, max_length=150)
+    base_url: str | None = None
+    context_window: int | None = Field(default=None, ge=2048, le=2000000)
+    enable_thinking: bool = False
+    reasoning_effort: ReasoningEffortType | None = None
+    thinking_budget: int | None = Field(default=None, ge=0)
+
+    @field_validator("model_id", mode="before")
+    @classmethod
+    def normalize_model_id(cls, v: object) -> str:
+        s = str(v or "").strip()
+        if not s:
+            raise ValueError("Identyfikator modelu nie może być pusty.")
+        return s
+
+    @field_validator("base_url", mode="before")
+    @classmethod
+    def normalize_base_url(cls, v: object) -> str | None:
+        if v is None:
+            return None
+        s = str(v).strip()
+        return s if s else None
+
+    @model_validator(mode="after")
+    def validate_pair(self) -> "AIModelTestRequest":
+        _validate_kind_provider_and_context(
+            self.kind,
+            self.provider,
+            self.context_window or 32768,
+        )
+        return self
 
 
 class LocalModelConfig(BaseModel):
@@ -69,8 +261,16 @@ class CloudModelConfig(BaseModel):
 
 
 class TaskModelConfig(BaseModel):
-    """Configuration and connectivity status for an individual AI task."""
+    """Configuration and model assignment for an individual AI task."""
 
+    primary_model_id: UUID | None = Field(
+        default=None,
+        description="Główny model z bazy modeli AI przypisany do tej akcji",
+    )
+    fallback_model_id: UUID | None = Field(
+        default=None,
+        description="Opcjonalny zapasowy model z bazy modeli AI dla tej akcji",
+    )
     routing_mode: RoutingModeType = Field(
         default="fallback",
         description="Execution routing strategy: fallback (local then cloud), local, or cloud",
@@ -94,6 +294,19 @@ class TaskModelConfig(BaseModel):
         max_length=12000,
         description="Optional custom system prompt override for this AI task (None uses default)",
     )
+
+    @field_validator("primary_model_id", "fallback_model_id", mode="before")
+    @classmethod
+    def normalize_optional_uuid(cls, v: object) -> object:
+        if v is None or v == "":
+            return None
+        return v
+
+    @model_validator(mode="after")
+    def deduplicate_fallback(self) -> "TaskModelConfig":
+        if self.fallback_model_id is not None and self.fallback_model_id == self.primary_model_id:
+            self.fallback_model_id = None
+        return self
 
     @field_validator("system_prompt", mode="before")
     @classmethod
@@ -206,6 +419,10 @@ class AppSettingsRead(AppSettingsBase):
         default=DEFAULT_CV_GENERATION_SYSTEM_PROMPT,
         description="Built-in default system prompt for CV generation",
     )
+    models: list[AIModelRead] = Field(
+        default_factory=list,
+        description="Lista modeli AI zarejestrowanych w bazie modeli",
+    )
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -270,6 +487,15 @@ class SettingsConnectionTestResponse(BaseModel):
     )
     latency_ms: float | None = Field(
         default=None, description="Round-trip response latency in milliseconds"
+    )
+
+
+class AIModelTestResponse(SettingsConnectionTestResponse):
+    """Response payload for testing an AI model, optionally including persisted model state."""
+
+    model: AIModelRead | None = Field(
+        default=None,
+        description="Zaktualizowany rekord modelu (przy teście zapisanego modelu)",
     )
 
 

@@ -48,12 +48,24 @@ function formatBytes(bytes: number): string {
 }
 
 function getActiveModelConfig(
+  settingsData: AppSettingsRead | null | undefined,
   taskConfig: TaskModelConfig | undefined,
-  engine: "default" | "local" | "api"
-) {
+  engine: string
+): { enable_thinking: boolean; context_window: number } | undefined {
+  const models = settingsData?.models || [];
+  if (engine.startsWith("model:")) {
+    const found = models.find((m) => m.id === engine.slice("model:".length));
+    if (found) return found;
+  }
+  if (engine === "local") return taskConfig?.local_model;
+  if (engine === "api") return taskConfig?.cloud_model;
+
+  if (taskConfig?.primary_model_id) {
+    const primary = models.find((m) => m.id === taskConfig.primary_model_id);
+    if (primary) return primary;
+  }
+  if (models.length === 1) return models[0];
   if (!taskConfig) return undefined;
-  if (engine === "local") return taskConfig.local_model;
-  if (engine === "api") return taskConfig.cloud_model;
   return taskConfig.routing_mode === "cloud"
     ? taskConfig.cloud_model
     : taskConfig.local_model;
@@ -75,7 +87,7 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
   const [loadedFileText, setLoadedFileText] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
 
-  const [llmEngine, setLlmEngine] = useState<"default" | "local" | "api">("default");
+  const [llmEngine, setLlmEngine] = useState<string>("default");
   const [useDefaultApiKey, setUseDefaultApiKey] = useState(true);
   const [customApiKey, setCustomApiKey] = useState("");
   const [customModel, setCustomModel] = useState("");
@@ -106,7 +118,7 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
         if (cancelled) return;
         setSettings(data);
         const taskConfig = data.tasks_config?.knowledge_base_parsing;
-        const activeConfig = getActiveModelConfig(taskConfig, llmEngineRef.current);
+        const activeConfig = getActiveModelConfig(data, taskConfig, llmEngineRef.current);
         if (activeConfig) {
           if (!hasModifiedThinkingRef.current) {
             setEnableThinking(activeConfig.enable_thinking);
@@ -143,10 +155,10 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
     }
   };
 
-  const handleEngineChange = (nextEngine: "default" | "local" | "api") => {
+  const handleEngineChange = (nextEngine: string) => {
     setLlmEngine(nextEngine);
     const taskConfig = settings?.tasks_config?.knowledge_base_parsing;
-    const nextConfig = getActiveModelConfig(taskConfig, nextEngine);
+    const nextConfig = getActiveModelConfig(settings, taskConfig, nextEngine);
     if (nextConfig) {
       if (!hasModifiedThinkingRef.current) {
         setEnableThinking(nextConfig.enable_thinking);
@@ -274,7 +286,10 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
       setErrorMessage(null);
 
       let providerValue: LLMProviderType = "default";
-      if (llmEngine === "local") {
+      let selectedAiModelId: string | null = null;
+      if (llmEngine.startsWith("model:")) {
+        selectedAiModelId = llmEngine.slice("model:".length);
+      } else if (llmEngine === "local") {
         providerValue = "ollama";
       } else if (llmEngine === "api") {
         const trimmedKey = customApiKey.trim();
@@ -288,7 +303,9 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
       const commonOptions: CandidateAIFillFileOptions = {
         llm_provider: providerValue,
         llm_model:
-          llmEngine !== "default" && customModel.trim() ? customModel.trim() : null,
+          (llmEngine === "local" || llmEngine === "api") && customModel.trim()
+            ? customModel.trim()
+            : null,
         api_key:
           llmEngine === "api" && !useDefaultApiKey && customApiKey.trim()
             ? customApiKey.trim()
@@ -296,6 +313,7 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
         enable_thinking: enableThinking,
         context_window: contextWindow,
         mode,
+        ai_model_id: selectedAiModelId,
       };
 
       const isUnmodifiedFile =
@@ -323,6 +341,10 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
   };
 
   const taskConfig = settings?.tasks_config?.knowledge_base_parsing;
+  const registryModels = settings?.models || [];
+  const defaultAssignedModel =
+    registryModels.find((m) => m.id === taskConfig?.primary_model_id) ||
+    (registryModels.length === 1 ? registryModels[0] : undefined);
   const localModelName =
     taskConfig?.local_model?.model || settings?.ollama_model || "gemma4:12b";
   const cloudModelName =
@@ -549,13 +571,21 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
             </label>
             <Select
               value={llmEngine}
-              onChange={(e) =>
-                handleEngineChange(e.target.value as "default" | "local" | "api")
-              }
+              onChange={(e) => handleEngineChange(e.target.value)}
             >
-              <option value="default">Domyślnie (zgodnie z konfiguracją systemu)</option>
-              <option value="local">Lokalny model (Ollama na Twoim sprzęcie)</option>
-              <option value="api">API w chmurze (Gemini / OpenAI)</option>
+              <option value="default">
+                {defaultAssignedModel
+                  ? `Domyślny dla akcji (${defaultAssignedModel.name})`
+                  : "Domyślnie (zgodnie z konfiguracją systemu)"}
+              </option>
+              {registryModels.map((m) => (
+                <option key={m.id} value={`model:${m.id}`}>
+                  {m.name} ({m.kind === "local" ? "Lokalny" : "Chmura"} •{" "}
+                  {m.is_verified ? "Zweryfikowany" : "Niezweryfikowany"})
+                </option>
+              ))}
+              <option value="local">Własny model lokalny (Ollama)...</option>
+              <option value="api">Własne API w chmurze / inny klucz...</option>
             </Select>
 
             {/* API Options */}
@@ -592,7 +622,7 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
             )}
 
             {/* Optional Model Override */}
-            {llmEngine !== "default" && (
+            {(llmEngine === "local" || llmEngine === "api") && (
               <Input
                 label="Niestandardowa nazwa modelu (Opcjonalnie)"
                 placeholder={

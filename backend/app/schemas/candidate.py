@@ -648,3 +648,7 @@ class CandidateAIFillRequest(BaseModel):
         default="merge",
         description="Tryb: 'merge' (scalenie) lub 'replace' (zastąpienie)",
     )
+    ai_model_id: UUID | None = Field(
+        default=None,
+        description="Opcjonalne ID modelu z bazy modeli AI wybranego jednorazowo do parsowania",
+    )

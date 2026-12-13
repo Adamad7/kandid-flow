@@ -4,6 +4,11 @@
  */
 
 import type {
+  AIModelCreate,
+  AIModelRead,
+  AIModelTestRequest,
+  AIModelTestResponse,
+  AIModelUpdate,
   AnalyticsOverviewResponse,
   AppSettingsRead,
   AppSettingsUpdate,
@@ -285,6 +290,9 @@ export const api = {
       ) {
         formData.append("context_window", String(options.context_window));
       }
+      if (options.ai_model_id) {
+        formData.append("ai_model_id", options.ai_model_id);
+      }
 
       return request<CandidateProfileRead>("/api/v1/candidate/ai-fill-file", {
         method: "POST",
@@ -413,6 +421,51 @@ export const api = {
     getOllamaModels: (baseUrl?: string): Promise<OllamaModelsResponse> => {
       const query = baseUrl ? `?base_url=${encodeURIComponent(baseUrl)}` : "";
       return request<OllamaModelsResponse>(`/api/v1/settings/ollama/models${query}`);
+    },
+
+    models: {
+      list: (): Promise<AIModelRead[]> => {
+        return request<AIModelRead[]>("/api/v1/settings/models");
+      },
+
+      create: (data: AIModelCreate): Promise<AIModelRead> => {
+        return request<AIModelRead>("/api/v1/settings/models", {
+          method: "POST",
+          body: JSON.stringify(data),
+        });
+      },
+
+      update: (modelId: string, data: AIModelUpdate): Promise<AIModelRead> => {
+        return request<AIModelRead>(`/api/v1/settings/models/${modelId}`, {
+          method: "PUT",
+          body: JSON.stringify(data),
+        });
+      },
+
+      duplicate: (modelId: string): Promise<AIModelRead> => {
+        return request<AIModelRead>(`/api/v1/settings/models/${modelId}/duplicate`, {
+          method: "POST",
+        });
+      },
+
+      delete: (modelId: string): Promise<void> => {
+        return request<void>(`/api/v1/settings/models/${modelId}`, {
+          method: "DELETE",
+        });
+      },
+
+      test: (data: AIModelTestRequest): Promise<AIModelTestResponse> => {
+        return request<AIModelTestResponse>("/api/v1/settings/models/test", {
+          method: "POST",
+          body: JSON.stringify(data),
+        });
+      },
+
+      testSaved: (modelId: string): Promise<AIModelTestResponse> => {
+        return request<AIModelTestResponse>(`/api/v1/settings/models/${modelId}/test`, {
+          method: "POST",
+        });
+      },
     },
   },
 

@@ -129,17 +129,34 @@ Versioned historical records of generated and tailored CVs.
 * `created_at`: `TIMESTAMPTZ DEFAULT NOW()`
 
 ### 3.6. Table: `app_settings`
-Runtime application configuration (Single source of truth for runtime AI models and parsing modes; all API keys and secrets are injected strictly from `.env`). Initial defaults seeded once from `INITIAL_*` environment variables during first startup.
+Runtime application configuration (Single source of truth for runtime AI task assignments and parsing modes; all API keys and secrets are injected strictly from `.env`). Initial defaults seeded once from `INITIAL_*` environment variables during first startup.
 * `id`: `INTEGER PRIMARY KEY DEFAULT 1`
 * `auto_parse_mode`: `VARCHAR(50) DEFAULT 'auto_ollama_fallback_api'` (`auto_ollama_fallback_api`, `auto_ollama_only`, `auto_api_only`, `manual`)
 * `ollama_base_url`: `TEXT DEFAULT 'http://host.docker.internal:11434'`
-* `ollama_model`: `VARCHAR(100) DEFAULT 'qwen2.5:14b'`
-* `api_provider`: `VARCHAR(50) DEFAULT 'gemini'`
-* `api_model`: `VARCHAR(100) DEFAULT 'gemini-3.8-flash'`
-* `tasks_config`: `JSONB NOT NULL DEFAULT '{}'::jsonb` (Granular AI configuration validated via `AITasksConfig` for 4 distinct tasks: `job_parsing`, `cv_generation`, `cv_refinement`, `knowledge_base_parsing`. Each task maintains separate `local_model`, `cloud_model`, context window, thinking/reasoning effort parameters, optional `system_prompt` override, test statuses, and routing mode: `fallback`, `local`, `cloud`).
+* `ollama_model`: `VARCHAR(100) DEFAULT 'qwen2.5:14b'` *(legacy fallback mirror)*
+* `api_provider`: `VARCHAR(50) DEFAULT 'gemini'` *(legacy fallback mirror)*
+* `api_model`: `VARCHAR(100) DEFAULT 'gemini-3.8-flash'` *(legacy fallback mirror)*
+* `tasks_config`: `JSONB NOT NULL DEFAULT '{}'::jsonb` (Granular AI task assignment validated via `AITasksConfig` for 4 distinct actions: `job_parsing`, `cv_generation`, `cv_refinement`, `knowledge_base_parsing`. Each action stores `primary_model_id` and optional `fallback_model_id` referencing `ai_models.id`, optional `system_prompt` override, plus legacy model fields kept in sync for backward compatibility).
 * `updated_at`: `TIMESTAMPTZ DEFAULT NOW()`
-* *DTO Flags & Diagnostics (Computed at API level via `AppSettingsRead`)*: `has_gemini_api_key: bool`, `has_openai_api_key: bool`, `default_cv_generation_system_prompt: str`.
-* *Discovery & Test Endpoints*: `GET /api/v1/settings/ollama/models` (detects and lists installed Ollama models with sizes/quantization), `POST /api/v1/settings/test-ollama` (tags inspection, parameters test & latency) and `POST /api/v1/settings/test-cloud` (minimal model ping, reasoning verification & latency).
+* *DTO Flags & Diagnostics (Computed at API level via `AppSettingsRead`)*: `models: list[AIModelRead]` (ordered list of registered models from `ai_models`), `has_gemini_api_key: bool`, `has_openai_api_key: bool`, `default_cv_generation_system_prompt: str`.
+* *Discovery & Legacy Test Endpoints*: `GET /api/v1/settings/ollama/models` (detects and lists installed Ollama models with sizes/quantization), `POST /api/v1/settings/test-ollama` and `POST /api/v1/settings/test-cloud`.
+
+### 3.7. Table: `ai_models`
+Central registry of local (`ollama`) and cloud (`gemini`, `openai`) AI models managed by the user.
+* `id`: `UUID PRIMARY KEY`
+* `name`: `VARCHAR(100) NOT NULL` (User-editable display name; defaults to `model_id[:100]`, max 100 chars)
+* `kind`: `VARCHAR(20) NOT NULL` (`local` or `cloud`)
+* `provider`: `VARCHAR(50) NOT NULL` (`ollama`, `gemini`, or `openai`)
+* `model_id`: `VARCHAR(100) NOT NULL` (Technical identifier sent to provider, e.g. `qwen2.5:14b`, `gemini-2.5-flash`)
+* `base_url`: `TEXT NULL` (Optional per-model Ollama base URL; falls back to `app_settings.ollama_base_url`)
+* `context_window`: `INTEGER NOT NULL DEFAULT 8192` (`>= 2048`)
+* `enable_thinking`: `BOOLEAN NOT NULL DEFAULT FALSE`
+* `reasoning_effort`: `VARCHAR(20) NOT NULL DEFAULT 'medium'` (`low`, `medium`, `high`)
+* `thinking_budget`: `INTEGER NULL`
+* `is_verified`: `BOOLEAN NOT NULL DEFAULT FALSE` (`true` = `Zweryfikowany` via connectivity probe; `false` = `Niezweryfikowany`)
+* `verified_at`: `TIMESTAMPTZ NULL`, `verification_message`: `TEXT NULL`
+* `created_at`: `TIMESTAMPTZ DEFAULT NOW()`, `updated_at`: `TIMESTAMPTZ DEFAULT NOW()`
+* *Model Registry Endpoints & Single-Model Rule*: `GET /api/v1/settings/models`, `POST /api/v1/settings/models`, `POST /api/v1/settings/models/test` (unsaved probe), `PUT /api/v1/settings/models/{model_id}`, `POST /api/v1/settings/models/{model_id}/duplicate`, `POST /api/v1/settings/models/{model_id}/test` (saved probe updating verification status), `DELETE /api/v1/settings/models/{model_id}`. Whenever `ai_models` contains exactly 1 model (after adding the first model or deleting down to 1 remaining model), that model is automatically assigned as `primary_model_id` for all 4 actions in `tasks_config`.
 
 ---
 
@@ -154,7 +171,7 @@ Runtime application configuration (Single source of truth for runtime AI models 
   * `extractors/justjoin.js`: separated `tech_stack_raw` from requirements, PL/EN section heading classification (`must_have_raw`, `nice_to_have_raw`, `benefits_raw`), salary ranges, location list, experience level & contract type extraction.
   * `extractors/pracuj.js`: targeted sections (`section-requirements-expected`/`optional`, `section-technologies`, `section-benefits`) + Next.js `__NEXT_DATA__` extraction for `tech_stack_raw`, `must_have_raw`, `nice_to_have_raw`, `benefits_raw`, `experience_level_raw`, `contract_type_raw`, `salary_period`, and office cities.
   * `extractors/nofluffjobs.js`: separated `must_have_raw`, `nice_to_have_raw`, `tech_stack_raw`, `benefits_raw`, `experience_level_raw`, `contract_type_raw`, `salary_period`, locations, and header metadata.
-  * `extractors/linkedin.js`: main description container excluding sidebar widgets, `/jobs/search/?currentJobId=...` canonicalization, `job-insight` seniority/contract/salary period extraction, and parenthetical work model parsing.
+  * `extractors/linkedin.js`: supports both full-screen (`/jobs/view/<id>`) and split-view/list (`/jobs/search/`, `/jobs/search-results/`, `/jobs/collections/`) LinkedIn views across 2025/2026 SDUI (`[data-sdui-screen*="JobDetails"]`, `[data-testid="expandable-text-box"]`), legacy Ember, and public guest SSR layouts; isolates active detail panel from left job list and Premium/ad sidebars, auto-expands collapsed descriptions, canonicalizes slugged and `currentJobId` URLs, strips administrative region tokens from `locations`, and classifies PL/EN requirement/benefit sections.
   * `extractors/theprotocol.js`: hybrid extraction (Next.js SSR state `__NEXT_DATA__` offer payload with semantic `data-test` selector fallbacks), separated `must_have_raw`/`nice_to_have_raw`/`benefits_raw`, `experience_level_raw`/`contract_type_raw`, multi-contract salary parsing, and office/remote tags.
   * `extractors/fallback.js`: DOM sanitizer stripping `nav`, `footer`, `script`, `style`, cookie consent elements, grabbing `<main>` or `<article>`, and extracting structured fields from JSON-LD `JobPosting` (`baseSalary`, `employmentType`, `jobLocationType`, `experienceRequirements`).
 * **Popup UI:**
@@ -175,7 +192,7 @@ Runtime application configuration (Single source of truth for runtime AI models 
   * Lightweight list DTO (`JobOfferSummaryRead`, deferring `raw_payload`) powers `GET /api/v1/jobs`, while `GET /api/v1/jobs/{id}` returns full `JobOfferRead`, and batch endpoints emit consolidated SSE events (`jobs_batch_updated`, `jobs_batch_deleted`).
 * **LLM Engine (`services/llm_client.py`):**
   * Enforces **Structured Outputs** (JSON Schema derived from Pydantic models via Ollama `format` and LiteLLM `response_format`, with automatic fallback to `json`/`json_object`), optimized `num_ctx` / `max_tokens` for `job_parsing`, and a shared `httpx.AsyncClient` connection pool.
-  * Resilience chain implementation: attempts local Ollama first -> on network/timeout/validation error, automatically falls back to cloud API (Gemini/OpenAI).
+  * Model-registry resilience chain: resolves `primary_model_id` and optional `fallback_model_id` from `tasks_config.<task>` (or explicit `ai_model_id` override from CV/Knowledge Base modals) against `ai_models`, executing primary first -> on network/timeout/validation error, automatically falls back to fallback model (or auto-uses the single registered model when only 1 model exists in `ai_models`).
   * Supports full CV generation (`services/cv_generator.py` & `services/cv_prompts.py`) as well as block-level inline AI refinement (`POST /api/v1/cv/{id}/refine-block`):
     * Uses editable `tasks_config.cv_generation.system_prompt` (or `DEFAULT_CV_GENERATION_SYSTEM_PROMPT`) combined with an automatic non-editable JSON output contract (`CVTailoredLLMOutput`) and `json.dumps`-serialized context.
     * Sends only `ai`-enabled sections to LLM (leaving `raw`, `off`, and `pagebreak` blocks untouched), enforces strict factual grounding across all section types (including project pinning from `custom_instructions` and preset `styling` preservation), validates output via `CVLayoutSchema` before `commit()`, uses `SELECT ... FOR UPDATE` on `job_offers` for race-safe versioning, and uses a non-hallucinatory deterministic fallback when AI fails.
@@ -195,8 +212,8 @@ Runtime application configuration (Single source of truth for runtime AI models 
   1. **Job Pipeline (Queue / Kanban):** Job cards with work model badges, location badges, salary badges, parsing status indicators (`parsing` spinner / `failed_parsing` retry button), application countdown timers, and priority rating stars (`RatingStars`, 1-5 filled stars). The active Kanban board strictly excludes rejected offers (which automatically route to the archive) across active columns: `inbox`, `ready`, `applied`, `interview`, and `offer`. Includes an "Upcoming Interviews" widget highlighting scheduled recruitment events.
   2. **Job List View (Lista ofert):** Data grid with dedicated rating column (`Ranga`), sorting by priority rating with application deadline tie-breaker (`sortField === "rating"`), rating filter dropdown, company location column (`Lokalizacja`), alphabetical location sorting (`sortField === "location"`), location filter dropdown derived from loaded postings, interactive priority rating (`RatingStars` 1-5 with smooth color transitions: yellow -> amber -> orange -> deep orange -> red-orange), and bulk management. Active list automatically routes rejected offers to the Archive.
   3. **Job Details & Recruitment Timeline:** Detailed job description, structured requirements breakdown, interactive priority rating selector with instant backend synchronization, recruitment events management (`/api/v1/events`), and stage transition controls (including direct rejection).
-  4. **CV Generator Dialog:** Modal offering starting point selection: either raw Candidate Knowledge Base or an existing **Archetype Preset** (`base_cv_presets`), AI engine & thinking mode initialized from `tasks_config.cv_generation`, prominent short custom instruction input (`custom_instructions`, up to 2000 chars) with clickable quick-suggestion chips (including dynamic project focus), section selection toggles (`off` / `raw` / `ai`, persisting defaults), 2D loading animation during processing, immediately saving `v1` (with `parent_preset_id` if selected) to the database before redirecting to the editor.
-  5. **Settings View (Ustawienia):** Per-task AI model & routing configuration (`job_parsing`, `cv_generation`, `cv_refinement`, `knowledge_base_parsing`), Ollama model discovery & connectivity probes, and a dedicated **„Prompt systemowy — Generowanie CV pod ofertę”** editor card supporting customization and one-click reset to the built-in default.
+  4. **CV Generator Dialog:** Modal offering starting point selection: either raw Candidate Knowledge Base or an existing **Archetype Preset** (`base_cv_presets`), AI model selector populated from the `ai_models` registry (initialized from `tasks_config.cv_generation.primary_model_id`) & thinking mode, prominent short custom instruction input (`custom_instructions`, up to 2000 chars) with clickable quick-suggestion chips (including dynamic project focus), section selection toggles (`off` / `raw` / `ai`, persisting defaults), 2D loading animation during processing, immediately saving `v1` (with `parent_preset_id` if selected) to the database before redirecting to the editor.
+  5. **Settings View (Ustawienia):** Three-section layout: (1) **Baza modeli AI** (`ai_models` CRUD with local/cloud Add/Edit modal, connectivity test saving as `Zweryfikowany` or unverified `Niezweryfikowany`, editable display name up to 100 chars defaulting to `model_id`, `Kopiuj`, `Usuń`, Ollama discovery), (2) **Przypisanie modeli do akcji** (selecting primary and optional fallback model from `ai_models` for `job_parsing`, `knowledge_base_parsing`, `cv_generation`, `cv_refinement`, with automatic single-model assignment banner + inline `auto_parse_mode`), and (3) **Środowisko Ollama i klucze API (.env)** + the dedicated **„Prompt systemowy — Generowanie CV pod ofertę”** editor card with one-click reset.
   6. **CV Editor (Split-View):**
      * Header navbar: role & company title, active version switcher (`v1`, `v2`...), quick-save button with visual indicators, and global theme switcher (`ThemeToggle`).
      * Left pane: structured block editing with inline AI refinement actions (*"Skróć podsumowanie"*, *"Zmień nacisk na DevOps"*), and dedicated CV styling panel (`CVStylePanel`):
@@ -206,7 +223,7 @@ Runtime application configuration (Single source of truth for runtime AI models 
      * Draggable Resizer: interactive splitter bar allowing smooth horizontal resizing of the left and right panes on desktop (25% to 75% range).
      * Right pane: live, debounced (400ms) multi-page vector SVG preview (`string[]` rendered vertically page-by-page) with interactive zoom toolbar and non-passive `Ctrl + mouse wheel` zooming.
      * Mobile view: automatic tab switching (*Edycja* vs *Podgląd*) for ergonomic mobile editing.
-  7. **Candidate Knowledge Base:** Modular block management (education, certificates, projects, experience, languages, trainings, achievements, interests, custom blocks) with per-section saving, flexible date expressions (`YYYY`, `YYYY-MM`, `YYYY-MM-DD`, `present`), and an AI auto-fill modal supporting both pasted text and `.txt` / `.md` file uploads (Drag & Drop or file picker) initialized from `tasks_config.knowledge_base_parsing`.
+  7. **Candidate Knowledge Base:** Modular block management (education, certificates, projects, experience, languages, trainings, achievements, interests, custom blocks) with per-section saving, flexible date expressions (`YYYY`, `YYYY-MM`, `YYYY-MM-DD`, `present`), and an AI auto-fill modal supporting both pasted text and `.txt` / `.md` file uploads (Drag & Drop or file picker) choosing a model from `ai_models` (initialized from `tasks_config.knowledge_base_parsing.primary_model_id`).
   8. **Base CV Presets / Archetypes Manager:** Management workspace (`/api/v1/presets`) for creating, editing, live-previewing (via Typst SVG), and deleting role archetype presets.
   9. **Archived Offers (Archiwum):** Dedicated workspace presenting archived and rejected job offers (`status IN ('archived', 'rejected')`), featuring a status filter (*Wszystkie statusy w archiwum*, *Odrzucone*, *Zarchiwizowane*), distinctive rose badge for rejected postings, status restoration workflow, auto-archiving inspection, and batch restoration/deletion.
 

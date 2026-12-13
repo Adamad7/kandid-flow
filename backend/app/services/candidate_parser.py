@@ -2717,6 +2717,7 @@ class CandidateParser:
                         timeout=section_timeout,
                         task="knowledge_base_parsing",
                         response_schema=response_schema,
+                        ai_model_id=request.ai_model_id,
                     )
                     if not isinstance(res, (dict, list)):
                         raise ValueError(f"Nieoczekiwany typ odpowiedzi AI dla sekcji '{sec_id}'.")
@@ -2877,6 +2878,7 @@ class CandidateParser:
                 context_window=request.context_window,
                 task="knowledge_base_parsing",
                 response_schema=build_strict_llm_schema(CandidateFullLLMOutput),
+                ai_model_id=request.ai_model_id,
             )
 
             if not isinstance(parsed_data, dict):

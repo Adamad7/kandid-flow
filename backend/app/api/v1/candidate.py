@@ -4,6 +4,7 @@ import copy
 import logging
 from pathlib import Path
 from typing import Literal
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from pydantic import ValidationError
@@ -191,6 +192,7 @@ async def ai_fill_candidate_profile_from_file(
     api_key: str | None = Form(None),
     enable_thinking: bool | None = Form(None),
     context_window: int | None = Form(None),
+    ai_model_id: UUID | None = Form(None),
     db: AsyncSession = Depends(get_db_session),
 ) -> CandidateProfileRead:
     """Extract candidate profile details from an uploaded .txt or .md file."""
@@ -249,6 +251,7 @@ async def ai_fill_candidate_profile_from_file(
             api_key=clean_api_key,
             enable_thinking=enable_thinking,
             context_window=context_window,
+            ai_model_id=ai_model_id,
         )
     except ValidationError as exc:
         raise HTTPException(

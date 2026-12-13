@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { api, ApiError } from "../../lib/api";
 import type {
+  AIModelRead,
   BaseCVPresetRead,
   CandidateProfileRead,
   CandidateSectionBlock,
@@ -229,7 +230,10 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
   const [selectedPresetId, setSelectedPresetId] = useState<string>("");
   const selectedPresetIdRef = useRef(selectedPresetId);
   selectedPresetIdRef.current = selectedPresetId;
-  const [llmEngine, setLlmEngine] = useState<"default" | "local" | "api">("default");
+  const [llmEngine, setLlmEngine] = useState<string>("default");
+  const [registeredModels, setRegisteredModels] = useState<AIModelRead[]>([]);
+  const [assignedModelName, setAssignedModelName] = useState<string | null>(null);
+  const [assignedThinkingDefault, setAssignedThinkingDefault] = useState<boolean>(false);
   const [useDefaultApiKey, setUseDefaultApiKey] = useState(true);
   const [customApiKey, setCustomApiKey] = useState("");
   const [customModel, setCustomModel] = useState("");
@@ -330,16 +334,30 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
         setPresets(presetsData);
         setCandidateProfile(profileData);
 
+        setLlmEngine("default");
+        const modelsList = settingsData?.models || [];
+        setRegisteredModels(modelsList);
+
         if (settingsData?.tasks_config?.cv_generation) {
           const cvGenConfig = settingsData.tasks_config.cv_generation;
-          const initialThinking =
-            cvGenConfig.routing_mode === "cloud"
+          const primaryModel =
+            modelsList.find((m) => m.id === cvGenConfig.primary_model_id) ||
+            (modelsList.length === 1 ? modelsList[0] : undefined);
+          const initialThinking = primaryModel
+            ? primaryModel.enable_thinking
+            : cvGenConfig.routing_mode === "cloud"
               ? cvGenConfig.cloud_model.enable_thinking
               : cvGenConfig.local_model.enable_thinking;
+          setAssignedModelName(primaryModel ? primaryModel.name : null);
+          setAssignedThinkingDefault(Boolean(initialThinking));
           setEnableThinking(Boolean(initialThinking));
           setHasCustomSystemPrompt(Boolean(cvGenConfig.system_prompt?.trim()));
         } else {
-          setEnableThinking(false);
+          setAssignedModelName(modelsList.length === 1 ? modelsList[0].name : null);
+          setAssignedThinkingDefault(
+            modelsList.length === 1 ? Boolean(modelsList[0].enable_thinking) : false
+          );
+          setEnableThinking(modelsList.length === 1 ? Boolean(modelsList[0].enable_thinking) : false);
           setHasCustomSystemPrompt(false);
         }
 
@@ -499,9 +517,12 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
         mode: sectionModes[sec.id] || "ai",
       }));
 
-      // Map llmEngine to provider
+      // Map llmEngine / selected registry model to request fields
       let providerValue: LLMProviderType = "default";
-      if (llmEngine === "local") {
+      let selectedAiModelId: string | null = null;
+      if (llmEngine.startsWith("model:")) {
+        selectedAiModelId = llmEngine.slice("model:".length);
+      } else if (llmEngine === "local") {
         providerValue = "local";
       } else if (llmEngine === "api") {
         providerValue = "api";
@@ -516,12 +537,15 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
         custom_instructions: customInstructions.trim() || null,
         llm_provider: providerValue,
         llm_model:
-          llmEngine !== "default" && customModel.trim() ? customModel.trim() : null,
+          (llmEngine === "local" || llmEngine === "api") && customModel.trim()
+            ? customModel.trim()
+            : null,
         api_key:
           llmEngine === "api" && !useDefaultApiKey && customApiKey.trim()
             ? customApiKey.trim()
             : null,
         enable_thinking: enableThinking,
+        ai_model_id: selectedAiModelId,
       };
 
       const newVersion = await api.cv.generate(requestPayload);
@@ -660,11 +684,32 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
 
             <Select
               value={llmEngine}
-              onChange={(e) => setLlmEngine(e.target.value as "default" | "local" | "api")}
+              onChange={(e) => {
+                const next = e.target.value;
+                setLlmEngine(next);
+                if (next.startsWith("model:")) {
+                  const found = registeredModels.find(
+                    (m) => m.id === next.slice("model:".length)
+                  );
+                  if (found) setEnableThinking(Boolean(found.enable_thinking));
+                } else if (next === "default") {
+                  setEnableThinking(assignedThinkingDefault);
+                }
+              }}
             >
-              <option value="default">Domyślnie (zgodnie z konfiguracją systemu)</option>
-              <option value="local">Lokalny model (Ollama na Twoim sprzęcie)</option>
-              <option value="api">API w chmurze (Gemini / OpenAI)</option>
+              <option value="default">
+                {assignedModelName
+                  ? `Domyślny dla akcji (${assignedModelName})`
+                  : "Domyślnie (zgodnie z ustawieniami)"}
+              </option>
+              {registeredModels.map((m) => (
+                <option key={m.id} value={`model:${m.id}`}>
+                  {m.name} ({m.kind === "local" ? "Lokalny" : "Chmura"} •{" "}
+                  {m.is_verified ? "Zweryfikowany" : "Niezweryfikowany"})
+                </option>
+              ))}
+              <option value="local">Własny model lokalny (Ollama)...</option>
+              <option value="api">Własne API w chmurze / inny klucz...</option>
             </Select>
 
             {/* API Options */}
@@ -700,8 +745,8 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
               </div>
             )}
 
-            {/* Optional Model Override (shown only when not default engine) */}
-            {llmEngine !== "default" && (
+            {/* Optional Model Override (shown only for manual local/api override) */}
+            {(llmEngine === "local" || llmEngine === "api") && (
               <Input
                 label="Niestandardowa nazwa modelu (Opcjonalnie)"
                 placeholder={

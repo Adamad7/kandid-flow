@@ -269,6 +269,10 @@ class CVGenerateRequest(BaseModel):
         default=None,
         description="Włącz tryb namysłu (reasoning / thinking); None używa ustawień zadania",
     )
+    ai_model_id: UUID | None = Field(
+        default=None,
+        description="Opcjonalne ID modelu z bazy modeli AI wybranego jednorazowo do generowania",
+    )
 
     @field_validator("custom_instructions", mode="before")
     @classmethod
@@ -353,6 +357,10 @@ class CVRefineBlockRequest(BaseModel):
     llm_model: str | None = Field(default=None, description="Opcjonalny konkretny model LLM")
     enable_thinking: bool = Field(
         default=True, description="Włącz tryb namysłu (reasoning / thinking)"
+    )
+    ai_model_id: UUID | None = Field(
+        default=None,
+        description="Opcjonalne ID modelu z bazy modeli AI wybranego jednorazowo do ulepszania",
     )
 
 

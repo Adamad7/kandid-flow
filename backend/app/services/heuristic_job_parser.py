@@ -231,14 +231,16 @@ _LEVEL_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     (
         "Junior",
         re.compile(
-            r"(?<![A-Za-z0-9_])(?:junior|jr\.?|młodszy|mlodszy|entry[- ]?level)(?![A-Za-z0-9_])",
+            r"(?<![A-Za-z0-9_])"
+            r"(?:junior|jr\.?|młodszy|mlodszy|początkując[yae]|entry[- ]?level)"
+            r"(?![A-Za-z0-9_])",
             re.IGNORECASE,
         ),
     ),
     (
         "Mid",
         re.compile(
-            r"(?<![A-Za-z0-9_])(?:mid|regular|intermediate|middle)(?![A-Za-z0-9_])",
+            r"(?<![A-Za-z0-9_])(?:mid|regular|intermediate|middle|średni\s+szczebel)(?![A-Za-z0-9_])",
             re.IGNORECASE,
         ),
     ),
@@ -393,6 +395,9 @@ _MUST_HAVE_HEADINGS = {
     "your profile",
     "mandatory",
     "mandatory skills",
+    "aplikuj, jeśli",
+    "aplikuj jeśli",
+    "kogo poszukujemy",
 }
 
 _NICE_TO_HAVE_HEADINGS = {
@@ -429,6 +434,9 @@ _BENEFITS_HEADINGS = {
     "benefits and perks",
     "why join us",
     "our offer",
+    "to masz na bank",
+    "na bank zadbamy dla ciebie o",
+    "advantages of contracting with us",
 }
 
 _STOP_HEADINGS = {
@@ -645,6 +653,9 @@ _TECH_DICTIONARY: list[tuple[str, re.Pattern[str]]] = [
     ("Java", re.compile(r"(?<![A-Za-z0-9_])Java(?![A-Za-z0-9_]|Script)", re.IGNORECASE)),
     ("Spring Boot", _tp(r"Spring(?:\s+Boot)?")),
     ("Kotlin", _tp("Kotlin")),
+    ("Flutter", _tp("Flutter")),
+    ("Dart", _tp("Dart")),
+    ("Swift", _tp("Swift")),
     ("Scala", _tp("Scala")),
     (
         "Go",
@@ -783,12 +794,20 @@ _ABOUT_US_SECTION_RE = re.compile(
 )
 
 
+_LINKEDIN_NOISE_LINE_RE = re.compile(
+    r"^(?:Promowane przez zatrudniającego\s*·?\s*)?"
+    r"Odpowiedzi\s+(?:są\s+)?zarządzane\s+poza\s+LinkedIn\.?$",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
 def prepare_description_for_llm(raw_text: str, max_chars: int = 4500) -> str:
     """Strip GDPR/RODO clauses and boilerplate footers, collapse whitespace, cap at max_chars."""
     if not raw_text:
         return ""
 
     text = raw_text.replace("\r\n", "\n").replace("\r", "\n")
+    text = _LINKEDIN_NOISE_LINE_RE.sub("", text)
 
     # Strip GDPR/RODO footer clauses if substantial content precedes them
     gdpr_match = _GDPR_CLAUSE_RE.search(text)

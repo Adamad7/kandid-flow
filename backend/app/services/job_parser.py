@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import re
 from datetime import datetime
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 from uuid import UUID
@@ -75,7 +76,17 @@ TRACKING_PARAMS = {
     "fbclid",
     "gclid",
     "source",
+    "ebp",
+    "recommendedflavor",
+    "position",
+    "pagenum",
+    "alternatechannel",
+    "lipi",
+    "isjobsearch",
 }
+
+
+_LINKEDIN_JOB_VIEW_RE = re.compile(r"/jobs/view/(?:[^/?#]*-)?(\d+)")
 
 
 def canonicalize_url(url: str) -> str:
@@ -85,6 +96,17 @@ def canonicalize_url(url: str) -> str:
 
     parsed = urlparse(url.strip())
     query_items = parse_qsl(parsed.query, keep_blank_values=False)
+    netloc = parsed.netloc.lower()
+    path = parsed.path
+
+    if "linkedin.com" in netloc:
+        for key, value in query_items:
+            if key.lower() in ("currentjobid", "jobid") and value.isdigit():
+                return f"https://www.linkedin.com/jobs/view/{value}"
+        linkedin_match = _LINKEDIN_JOB_VIEW_RE.search(path)
+        if linkedin_match:
+            return f"https://www.linkedin.com/jobs/view/{linkedin_match.group(1)}"
+
     filtered_items = [
         (k, v)
         for k, v in query_items
@@ -92,18 +114,16 @@ def canonicalize_url(url: str) -> str:
     ]
     new_query = urlencode(filtered_items)
 
-    path = parsed.path
     if len(path) > 1 and path.endswith("/"):
         path = path.rstrip("/")
 
-    netloc = parsed.netloc.lower()
     if "justjoin.it" in netloc and path.startswith("/oferta-pracy/"):
         path = "/job-offer/" + path[len("/oferta-pracy/") :]
 
     return urlunparse(
         (
             parsed.scheme.lower(),
-            parsed.netloc.lower(),
+            netloc,
             path,
             parsed.params,
             new_query,

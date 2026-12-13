@@ -50,6 +50,13 @@
     "sub_id",
     "aff_id",
     "click_id",
+    "ebp",
+    "recommendedflavor",
+    "position",
+    "pagenum",
+    "alternatechannel",
+    "lipi",
+    "isjobsearch",
   ]);
 
   /**
@@ -149,17 +156,17 @@
       // Special portal handling
       const host = parsed.hostname.toLowerCase();
 
-      // LinkedIn: if user is on /jobs/search/ or has currentJobId
+      // LinkedIn: if user is on /jobs/search/, /jobs/search-results/, /jobs/collections/ or has currentJobId
       if (host.includes("linkedin.com")) {
         const currentJobId =
           parsed.searchParams.get("currentJobId") ||
           parsed.searchParams.get("jobId");
         if (currentJobId && /^\d+$/.test(currentJobId)) {
-          return `https://www.linkedin.com/jobs/view/${currentJobId}/`;
+          return `https://www.linkedin.com/jobs/view/${currentJobId}`;
         }
-        const viewMatch = parsed.pathname.match(/\/jobs\/view\/(\d+)/);
+        const viewMatch = parsed.pathname.match(/\/jobs\/view\/(?:[^/?#]*-)?(\d+)/);
         if (viewMatch) {
-          return `https://www.linkedin.com/jobs/view/${viewMatch[1]}/`;
+          return `https://www.linkedin.com/jobs/view/${viewMatch[1]}`;
         }
       }
 
@@ -339,11 +346,11 @@
     ],
     [
       "Junior",
-      /(?:^|[^A-Za-z0-9_À-ž])(?:junior|jr\.?|młodsz[yae]|mlodsz[yae]|entry[- ]?level)(?=$|[^A-Za-z0-9_À-ž])/i,
+      /(?:^|[^A-Za-z0-9_À-ž])(?:junior|jr\.?|młodsz[yae]|mlodsz[yae]|początkując[yae]|entry[- ]?level)(?=$|[^A-Za-z0-9_À-ž])/i,
     ],
     [
       "Mid",
-      /(?:^|[^A-Za-z0-9_À-ž])(?:mid(?:dle)?|regular|intermediate)(?=$|[^A-Za-z0-9_À-ž])/i,
+      /(?:^|[^A-Za-z0-9_À-ž])(?:mid(?:dle)?|regular|intermediate|średni\s+szczebel)(?=$|[^A-Za-z0-9_À-ž])/i,
     ],
     [
       "Senior",
@@ -351,7 +358,7 @@
     ],
     [
       "Lead",
-      /(?:^|[^A-Za-z0-9_À-ž])(?:tech\s+lead|team\s+lead|lead|lider|principal|staff|architect|architekt|head\s+of)(?=$|[^A-Za-z0-9_À-ž])/i,
+      /(?:^|[^A-Za-z0-9_À-ž])(?:tech\s+lead|team\s+lead|lead|lider|principal|staff|architect|architekt|head\s+of|dyrektor(?:ka)?|director)(?=$|[^A-Za-z0-9_À-ž])/i,
     ],
   ];
 

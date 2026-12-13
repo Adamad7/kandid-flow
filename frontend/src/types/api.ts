@@ -324,6 +324,7 @@ export interface CandidateAIFillRequest {
   enable_thinking?: boolean | null;
   context_window?: number | null;
   mode?: "merge" | "replace";
+  ai_model_id?: string | null;
 }
 
 export type CandidateAIFillFileOptions = Omit<CandidateAIFillRequest, "text">;
@@ -523,6 +524,7 @@ export interface CVGenerateRequest {
   llm_model?: string | null;
   api_key?: string | null;
   enable_thinking?: boolean | null;
+  ai_model_id?: string | null;
 }
 
 export interface CVVersionBase {
@@ -556,6 +558,7 @@ export interface CVRefineBlockRequest {
   llm_provider?: "default" | "local" | "api" | "ollama" | "gemini" | "openai";
   llm_model?: string | null;
   enable_thinking?: boolean;
+  ai_model_id?: string | null;
 }
 
 export interface CVRefineBlockResponse {
@@ -599,6 +602,65 @@ export type AITaskType =
   | "cv_generation"
   | "cv_refinement"
   | "knowledge_base_parsing";
+export type AIModelKindType = "local" | "cloud";
+export type AIModelProviderType = "ollama" | "gemini" | "openai";
+
+export interface AIModelRead {
+  id: string;
+  name: string;
+  kind: AIModelKindType;
+  provider: AIModelProviderType;
+  model_id: string;
+  base_url?: string | null;
+  context_window: number;
+  enable_thinking: boolean;
+  reasoning_effort: ReasoningEffortType;
+  thinking_budget?: number | null;
+  is_verified: boolean;
+  verification_message?: string | null;
+  verified_at?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AIModelCreate {
+  name?: string | null;
+  kind: AIModelKindType;
+  provider: AIModelProviderType;
+  model_id: string;
+  base_url?: string | null;
+  context_window?: number;
+  enable_thinking?: boolean;
+  reasoning_effort?: ReasoningEffortType;
+  thinking_budget?: number | null;
+  is_verified?: boolean;
+  verification_message?: string | null;
+}
+
+export interface AIModelUpdate {
+  name?: string | null;
+  kind?: AIModelKindType | null;
+  provider?: AIModelProviderType | null;
+  model_id?: string | null;
+  base_url?: string | null;
+  context_window?: number | null;
+  enable_thinking?: boolean | null;
+  reasoning_effort?: ReasoningEffortType | null;
+  thinking_budget?: number | null;
+  is_verified?: boolean | null;
+  verification_message?: string | null;
+}
+
+export interface AIModelTestRequest {
+  kind: AIModelKindType;
+  provider: AIModelProviderType;
+  model_id: string;
+  base_url?: string | null;
+  context_window?: number | null;
+  enable_thinking?: boolean;
+  reasoning_effort?: ReasoningEffortType | null;
+  thinking_budget?: number | null;
+}
 
 export interface LocalModelConfig {
   model: string;
@@ -618,6 +680,8 @@ export interface CloudModelConfig {
 }
 
 export interface TaskModelConfig {
+  primary_model_id?: string | null;
+  fallback_model_id?: string | null;
   routing_mode: RoutingModeType;
   local_model: LocalModelConfig;
   cloud_model: CloudModelConfig;
@@ -659,6 +723,7 @@ export interface AppSettingsRead extends AppSettingsBase {
   has_gemini_api_key: boolean;
   has_openai_api_key: boolean;
   default_cv_generation_system_prompt: string;
+  models: AIModelRead[];
 }
 
 export interface OllamaTestRequest {
@@ -686,6 +751,10 @@ export interface SettingsConnectionTestResponse {
   message: string;
   available_models: string[] | null;
   latency_ms: number | null;
+}
+
+export interface AIModelTestResponse extends SettingsConnectionTestResponse {
+  model?: AIModelRead | null;
 }
 
 export interface OllamaModelItem {

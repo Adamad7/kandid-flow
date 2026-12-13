@@ -7,6 +7,7 @@ import os
 import re
 from datetime import UTC
 from typing import Any
+from uuid import UUID
 
 import httpx
 
@@ -327,11 +328,13 @@ class LLMClient:
             "cloud_enable_thinking": False,
             "cloud_reasoning_effort": "medium",
             "cloud_thinking_budget": None,
+            "model_chain": [],
         }
         try:
             from sqlalchemy import select
 
             from app.database import async_session_factory
+            from app.models.ai_model import AIModel
             from app.models.settings import AppSettings
 
             async with async_session_factory() as session:
@@ -394,9 +397,265 @@ class LLMClient:
                                     cfg["cloud_reasoning_effort"] = cld_model["reasoning_effort"]
                                 if cld_model.get("thinking_budget") is not None:
                                     cfg["cloud_thinking_budget"] = cld_model["thinking_budget"]
+
+                            # Resolve new AIModel registry references for this task
+                            primary_raw = task_data.get("primary_model_id")
+                            fallback_raw = task_data.get("fallback_model_id")
+                            ordered_ids: list[UUID] = []
+                            for raw_id in (primary_raw, fallback_raw):
+                                if raw_id:
+                                    try:
+                                        parsed_id = UUID(str(raw_id))
+                                        if parsed_id not in ordered_ids:
+                                            ordered_ids.append(parsed_id)
+                                    except (ValueError, TypeError):
+                                        pass
+
+                            resolved_models: list[AIModel] = []
+                            if ordered_ids:
+                                m_stmt = select(AIModel).where(AIModel.id.in_(ordered_ids))
+                                m_res = await session.execute(m_stmt)
+                                by_id = {m.id: m for m in m_res.scalars().all()}
+                                for uid in ordered_ids:
+                                    if uid in by_id:
+                                        resolved_models.append(by_id[uid])
+
+                            if not resolved_models:
+                                all_stmt = select(AIModel).order_by(AIModel.created_at.asc())
+                                all_models = list((await session.execute(all_stmt)).scalars().all())
+                                if len(all_models) == 1:
+                                    resolved_models = all_models
+
+                            if resolved_models:
+                                cfg["model_chain"] = [
+                                    self._ai_model_to_spec(m, cfg["ollama_base_url"])
+                                    for m in resolved_models
+                                ]
+                                primary_spec = cfg["model_chain"][0]
+                                cfg["routing_mode"] = primary_spec["kind"]
+                                if len(cfg["model_chain"]) > 1 and (
+                                    primary_spec["kind"] == "local"
+                                    and cfg["model_chain"][1]["kind"] == "cloud"
+                                ):
+                                    cfg["routing_mode"] = "fallback"
         except Exception as e:
             logger.warning("Could not read AppSettings from database: %s", e)
         return cfg
+
+    @staticmethod
+    def _ai_model_to_spec(model_row: Any, default_ollama_base_url: str) -> dict[str, Any]:
+        """Convert an AIModel ORM instance into an internal execution spec dict."""
+        base_url = (model_row.base_url or default_ollama_base_url or "").strip().rstrip("/")
+        return {
+            "id": str(model_row.id),
+            "name": model_row.name,
+            "kind": model_row.kind,
+            "provider": model_row.provider,
+            "model_id": model_row.model_id,
+            "base_url": base_url,
+            "context_window": model_row.context_window,
+            "enable_thinking": bool(model_row.enable_thinking),
+            "reasoning_effort": model_row.reasoning_effort or "medium",
+            "thinking_budget": model_row.thinking_budget,
+        }
+
+    async def _resolve_model_by_id(
+        self,
+        ai_model_id: UUID | str,
+        default_ollama_base_url: str,
+    ) -> dict[str, Any] | None:
+        """Load a single AIModel spec by ID from the database."""
+        try:
+            parsed_id = UUID(str(ai_model_id))
+        except (ValueError, TypeError):
+            return None
+
+        try:
+            from sqlalchemy import select
+
+            from app.database import async_session_factory
+            from app.models.ai_model import AIModel
+
+            async with async_session_factory() as session:
+                stmt = select(AIModel).where(AIModel.id == parsed_id)
+                res = await session.execute(stmt)
+                model_row = res.scalar_one_or_none()
+                if model_row is None:
+                    return None
+                return self._ai_model_to_spec(model_row, default_ollama_base_url)
+        except Exception as exc:
+            logger.warning("Could not load AIModel '%s': %s", ai_model_id, exc)
+            return None
+
+    async def _execute_spec(
+        self,
+        *,
+        spec: dict[str, Any],
+        system_prompt: str,
+        user_prompt: str,
+        enable_thinking: bool | None,
+        timeout: float | None,
+        custom_key: str | None,
+        context_window: int | None,
+        max_tokens: int | None,
+        task: str | None,
+        response_schema: dict[str, Any] | None,
+        temperature: float | None,
+    ) -> Any:
+        """Execute a single ResolvedModelSpec (local Ollama or cloud Gemini/OpenAI)."""
+        kind = spec["kind"]
+        prov = spec["provider"]
+        model_name = spec["model_id"]
+        eff_thinking = (
+            bool(spec["enable_thinking"]) if enable_thinking is None else bool(enable_thinking)
+        )
+        eff_ctx = context_window or int(spec["context_window"] or 32768)
+        eff_effort = spec.get("reasoning_effort") or "medium"
+        eff_budget = spec.get("thinking_budget")
+
+        if kind == "local":
+            base_url = spec.get("base_url") or ""
+            if not base_url:
+                raise RuntimeError(
+                    "Adres serwera Ollama (ollama_base_url) nie został skonfigurowany."
+                )
+            ollama_timeout = timeout if timeout is not None else (300.0 if eff_thinking else 120.0)
+            if task == "job_parsing" and not eff_thinking and context_window is None:
+                eff_ctx = min(eff_ctx, 8192)
+            eff_max_tokens = max_tokens or min(eff_ctx, 16384)
+            options_payload: dict[str, Any] = {
+                "num_ctx": eff_ctx,
+                "num_predict": eff_max_tokens,
+                "temperature": temperature if temperature is not None else 0.2,
+                "repeat_penalty": 1.15,
+            }
+            client = await self._get_http_client()
+            ollama_format: dict[str, Any] | str = response_schema if response_schema else "json"
+            ollama_payload: dict[str, Any] = {
+                "model": model_name,
+                "system": system_prompt,
+                "prompt": user_prompt,
+                "stream": False,
+                "format": ollama_format,
+                "think": eff_thinking,
+                "options": options_payload,
+            }
+            resp = await client.post(
+                f"{base_url}/api/generate",
+                json=ollama_payload,
+                timeout=ollama_timeout,
+            )
+            if resp.status_code == 400 and response_schema is not None:
+                retry_payload = {**ollama_payload, "format": "json"}
+                resp = await client.post(
+                    f"{base_url}/api/generate",
+                    json=retry_payload,
+                    timeout=ollama_timeout,
+                )
+            if resp.status_code != 200:
+                raise RuntimeError(
+                    f"Serwer Ollama zwrócił kod HTTP {resp.status_code}: {resp.text}"
+                )
+            data = resp.json()
+            raw_response = data.get("response", "").strip()
+            if not raw_response:
+                raw_response = data.get("thinking", "").strip()
+            if not raw_response:
+                raise RuntimeError("Model lokalny zwrócił pustą odpowiedź")
+            return _extract_json_data(raw_response)
+
+        # Cloud execution (gemini / openai)
+        api_key = custom_key or (self.gemini_api_key if prov == "gemini" else self.openai_api_key)
+        if not api_key or api_key.startswith("your_") or len(api_key.strip()) <= 10:
+            env_name = "GEMINI_API_KEY" if prov == "gemini" else "OPENAI_API_KEY"
+            raise RuntimeError(f"Brak skonfigurowanego lub poprawny klucz {env_name} w pliku .env.")
+
+        cloud_timeout = timeout if timeout is not None else (120.0 if eff_thinking else 60.0)
+        eff_max_tokens = max_tokens or min(eff_ctx, 16384)
+        extra_kwargs: dict[str, Any] = {}
+
+        if prov == "gemini":
+            litellm_model = (
+                model_name if model_name.startswith("gemini/") else f"gemini/{model_name}"
+            )
+            if re.search(r"gemini-(?:2\.5|[3-9])", litellm_model.lower()):
+                max_cap = min(eff_ctx, 16384)
+                eff_max_tokens = min(max(eff_max_tokens, 4096), max_cap)
+            if eff_thinking:
+                extra_kwargs["reasoning_effort"] = eff_effort
+                if eff_budget is not None and eff_budget > 0:
+                    extra_kwargs["thinking_budget"] = eff_budget
+            eff_temp: float | None = (
+                None if re.search(r"gemini-[3-9]", litellm_model.lower()) else temperature
+            )
+        else:
+            litellm_model = model_name
+            if eff_thinking and any(m in model_name.lower() for m in ("o1", "o3", "reasoning")):
+                extra_kwargs["reasoning_effort"] = eff_effort
+            eff_temp = temperature
+
+        return await self._call_litellm_json(
+            litellm_model=litellm_model,
+            api_key=api_key,
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            max_tokens=eff_max_tokens,
+            timeout=cloud_timeout,
+            temperature=eff_temp,
+            response_schema=response_schema,
+            extra_kwargs=extra_kwargs,
+        )
+
+    async def _execute_model_chain(
+        self,
+        *,
+        chain: list[dict[str, Any]],
+        system_prompt: str,
+        user_prompt: str,
+        fallback_data: dict[str, Any] | list[dict[str, Any]] | None,
+        enable_thinking: bool | None,
+        timeout: float | None,
+        custom_key: str | None,
+        context_window: int | None,
+        max_tokens: int | None,
+        task: str | None,
+        response_schema: dict[str, Any] | None,
+        temperature: float | None,
+    ) -> Any:
+        """Execute a prioritized list of AIModel specs, falling back on error."""
+        errors: list[str] = []
+        for spec in chain:
+            try:
+                return await self._execute_spec(
+                    spec=spec,
+                    system_prompt=system_prompt,
+                    user_prompt=user_prompt,
+                    enable_thinking=enable_thinking,
+                    timeout=timeout,
+                    custom_key=custom_key,
+                    context_window=context_window,
+                    max_tokens=max_tokens,
+                    task=task,
+                    response_schema=response_schema,
+                    temperature=temperature,
+                )
+            except Exception as err:
+                label = (
+                    f"Silnik lokalny (Ollama: {spec['model_id']})"
+                    if spec["kind"] == "local"
+                    else f"Silnik chmurowy ({spec['provider'].upper()}: {spec['model_id']})"
+                )
+                logger.warning("AI execution failed for %s: %s", label, err)
+                errors.append(f"{label}: {err}")
+
+        if fallback_data is not None:
+            logger.info("Using baseline fallback schema after model chain errors")
+            return fallback_data
+
+        raise RuntimeError(
+            "Niepowodzenie przetwarzania przez model AI. Szczegóły błędów:\n - "
+            + "\n - ".join(errors)
+        )
 
     async def generate_json(
         self,
@@ -413,6 +672,7 @@ class LLMClient:
         task: str | None = None,
         response_schema: dict[str, Any] | None = None,
         temperature: float | None = 0.2,
+        ai_model_id: UUID | str | None = None,
     ) -> Any:
         """Attempt local Ollama or specified provider; fall back to cloud API or fallback data."""
         runtime_cfg = await self._resolve_runtime_config(task=task)
@@ -424,6 +684,52 @@ class LLMClient:
         routing_mode = runtime_cfg.get("routing_mode")
 
         custom_key = api_key.strip() if (api_key and api_key.strip()) else None
+
+        # Explicit AIModel registry ID override takes precedence
+        if ai_model_id is not None:
+            explicit_spec = await self._resolve_model_by_id(ai_model_id, effective_ollama_base_url)
+            if explicit_spec is None:
+                raise RuntimeError(f"Wybrany model AI ({ai_model_id}) nie istnieje w bazie modeli.")
+            return await self._execute_model_chain(
+                chain=[explicit_spec],
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+                fallback_data=fallback_data,
+                enable_thinking=enable_thinking,
+                timeout=timeout,
+                custom_key=custom_key,
+                context_window=context_window,
+                max_tokens=max_tokens,
+                task=task,
+                response_schema=response_schema,
+                temperature=temperature,
+            )
+
+        model_chain = runtime_cfg.get("model_chain")
+        test_ai_override = os.getenv("PYTEST_CURRENT_TEST") and getattr(
+            settings, "TEST_AI_PROVIDER", "local"
+        ).lower().strip() in ("local", "cloud")
+        if (
+            isinstance(model_chain, list)
+            and model_chain
+            and provider is None
+            and model is None
+            and not test_ai_override
+        ):
+            return await self._execute_model_chain(
+                chain=model_chain,
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+                fallback_data=fallback_data,
+                enable_thinking=enable_thinking,
+                timeout=timeout,
+                custom_key=custom_key,
+                context_window=context_window,
+                max_tokens=max_tokens,
+                task=task,
+                response_schema=response_schema,
+                temperature=temperature,
+            )
 
         # Resolve provider for "local", "api", or test environment routing
         effective_provider = provider
@@ -657,6 +963,14 @@ class LLMClient:
                         else f"gemini/{target_api_model}"
                     )
                     eff_cloud_max_tokens = max_tokens or min(eff_cloud_context_window, 16384)
+                    is_gemini_reasoning_model = bool(
+                        re.search(r"gemini-(?:2\.5|[3-9])", litellm_model.lower())
+                    )
+                    if is_gemini_reasoning_model:
+                        # Reasoning tokens share max_tokens on Gemini 2.5+/3+/4;
+                        # floor prevents empty content.
+                        max_cap = min(eff_cloud_context_window, 16384)
+                        eff_cloud_max_tokens = min(max(eff_cloud_max_tokens, 4096), max_cap)
                     gemini_kwargs: dict[str, Any] = {}
                     if eff_cloud_enable_thinking:
                         gemini_kwargs["reasoning_effort"] = eff_cloud_reasoning_effort

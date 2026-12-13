@@ -25,9 +25,10 @@
 
   /**
    * Executes the appropriate strategy extractor and ensures a valid payload.
+   * Supports both synchronous and Promise-returning extractors.
    * Falls back gracefully to generic extractor if portal-specific extractor fails.
    */
-  function runExtraction() {
+  async function runExtraction() {
     const portal = detectPortal();
     const extractors = (window.KandidFlow && window.KandidFlow.extractors) || {};
     let extractorFn = extractors[portal];
@@ -36,7 +37,7 @@
 
     if (typeof extractorFn === "function") {
       try {
-        result = extractorFn();
+        result = await extractorFn();
       } catch (err) {
         console.warn(`[KandidFlow] Strategy '${portal}' encountered an error, using fallback:`, err);
       }
@@ -44,7 +45,7 @@
 
     if (!result && typeof extractors.fallback === "function") {
       try {
-        result = extractors.fallback();
+        result = await extractors.fallback();
       } catch (err) {
         console.error("[KandidFlow] Fallback extractor also failed:", err);
       }
@@ -74,7 +75,7 @@
       if (request.action === "PING") {
         sendResponse({
           status: "ok",
-          version: "1.3.2",
+          version: "1.4.1",
           portal: detectPortal(),
           url: window.location.href,
         });
@@ -82,20 +83,22 @@
       }
 
       if (request.action === "EXTRACT_PAGE_DATA" || request.action === "GET_PAGE_DATA") {
-        try {
-          const payload = runExtraction();
-          sendResponse({
-            success: true,
-            payload: payload,
-          });
-        } catch (error) {
-          console.error("[KandidFlow] Extraction failed:", error);
-          sendResponse({
-            success: false,
-            error: error.message || String(error),
-          });
-        }
-        return false;
+        (async () => {
+          try {
+            const payload = await runExtraction();
+            sendResponse({
+              success: true,
+              payload: payload,
+            });
+          } catch (error) {
+            console.error("[KandidFlow] Extraction failed:", error);
+            sendResponse({
+              success: false,
+              error: error.message || String(error),
+            });
+          }
+        })();
+        return true;
       }
 
       return false;

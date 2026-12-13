@@ -257,6 +257,7 @@ async def refine_cv_block(
         llm_provider=payload.llm_provider,
         llm_model=payload.llm_model,
         enable_thinking=payload.enable_thinking,
+        ai_model_id=payload.ai_model_id,
     )
 
     return CVRefineBlockResponse(

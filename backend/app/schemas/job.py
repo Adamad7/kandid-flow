@@ -30,6 +30,16 @@ def _validate_deadline(v: object) -> date | None:
     return None
 
 
+def _normalize_llm_work_model(v: object) -> str | None:
+    """Coerce empty or invalid work_model values returned by LLMs to None."""
+    if v is None or not isinstance(v, str):
+        return None
+    clean = v.strip().lower()
+    if clean in ("remote", "hybrid", "onsite"):
+        return clean
+    return None
+
+
 JobStatusType = Literal[
     "inbox",
     "parsing",
@@ -100,6 +110,12 @@ class JobParsingLLMOutput(BaseModel):
     company_name: str | None = Field(default=None, description="Hiring company name")
     role_title: str | None = Field(default=None, description="Cleaned role title")
 
+    @field_validator("work_model", mode="before")
+    @classmethod
+    def coerce_work_model(cls, v: object) -> str | None:
+        """Normalize empty or non-literal LLM work_model outputs to None."""
+        return _normalize_llm_work_model(v)
+
     model_config = ConfigDict(extra="ignore")
 
 
@@ -116,6 +132,12 @@ class JobParsingMicroLLMOutput(BaseModel):
     work_model_details: str | None = Field(
         default=None, description="Concise factual office attendance schedule or null"
     )
+
+    @field_validator("work_model", mode="before")
+    @classmethod
+    def coerce_work_model(cls, v: object) -> str | None:
+        """Normalize empty or non-literal LLM work_model outputs to None."""
+        return _normalize_llm_work_model(v)
 
     model_config = ConfigDict(extra="ignore")
 
