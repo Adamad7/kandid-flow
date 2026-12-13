@@ -1,5 +1,6 @@
 import type {
   EventType,
+  JobLanguageType,
   JobPortalType,
   JobStatusType,
   WorkModelType,
@@ -81,6 +82,21 @@ export const WORK_MODEL_LABELS: Record<WorkModelType, string> = {
   remote: "Zdalnie",
   hybrid: "Hybryda",
   onsite: "Biuro",
+};
+
+export const LANGUAGE_SHORT_LABELS: Record<JobLanguageType, string> = {
+  pl: "PL",
+  en: "ENG",
+};
+
+export const LANGUAGE_LABELS: Record<JobLanguageType, string> = {
+  pl: "Polski (PL)",
+  en: "Angielski (ENG)",
+};
+
+export const LANGUAGE_BADGE_STYLES: Record<JobLanguageType, string> = {
+  pl: "bg-slate-100 text-slate-700 border border-slate-200/80 dark:bg-neutral-800 dark:text-neutral-300 dark:border-neutral-700/70",
+  en: "bg-blue-50 text-blue-700 border border-blue-200/80 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800/60",
 };
 
 export const PORTAL_LABELS: Record<JobPortalType, string> = {

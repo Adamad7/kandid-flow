@@ -20,6 +20,11 @@ import {
   Info,
 } from "lucide-react";
 import { api, ApiError } from "../../lib/api";
+import {
+  LANGUAGE_BADGE_STYLES,
+  LANGUAGE_LABELS,
+  LANGUAGE_SHORT_LABELS,
+} from "../../lib/constants";
 import type {
   AIModelRead,
   BaseCVPresetRead,
@@ -798,15 +803,28 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
 
           {/* 3. Output Language */}
           <div className="space-y-1.5">
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-neutral-300">
-              3. Język wyjściowy CV:
-            </label>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-neutral-300">
+                3. Język wyjściowy CV:
+              </label>
+              {(() => {
+                const offerLang = job.language === "en" ? "en" : "pl";
+                return (
+                  <span
+                    className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${LANGUAGE_BADGE_STYLES[offerLang]}`}
+                    title={`Wykryty język oferty: ${LANGUAGE_LABELS[offerLang]}`}
+                  >
+                    Język oferty: {LANGUAGE_SHORT_LABELS[offerLang]}
+                  </span>
+                );
+              })()}
+            </div>
             <Select
               value={language}
               onChange={(e) => setLanguage(e.target.value as "pl" | "en")}
             >
               <option value="pl">Polski (PL)</option>
-              <option value="en">Angielski (EN)</option>
+              <option value="en">Angielski (ENG)</option>
             </Select>
           </div>
 

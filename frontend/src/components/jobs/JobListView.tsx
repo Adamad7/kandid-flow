@@ -35,7 +35,9 @@ import type {
 import type { JobRealtimeHint } from "../../hooks/useRealtime";
 import { FollowUpModal } from "../modals/FollowUpModal";
 import {
-  PORTAL_LABELS,
+  LANGUAGE_BADGE_STYLES,
+  LANGUAGE_LABELS,
+  LANGUAGE_SHORT_LABELS,
   WORK_MODEL_LABELS,
 } from "../../lib/constants";
 import {
@@ -138,6 +140,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
   const [locationFilter, setLocationFilter] = useState<string>("all");
   const [tagFilter, setTagFilter] = useState<string>("all");
   const [ratingFilter, setRatingFilter] = useState<string>("all");
+  const [languageFilter, setLanguageFilter] = useState<string>("all");
   const [availableTags, setAvailableTags] = useState<string[]>([]);
   const [showFilters, setShowFilters] = useState(false);
 
@@ -334,18 +337,6 @@ export const JobListView: React.FC<JobListViewProps> = ({
       }
     } catch {
       toast.error("Nie udało się odrzucić oferty.");
-    }
-  };
-
-  const handleRatingChange = async (
-    job: JobOfferSummaryRead | JobOfferRead,
-    newRating: number
-  ) => {
-    try {
-      const updated = await api.jobs.update(job.id, { rating: newRating });
-      setJobs((prev) => prev.map((j) => (j.id === updated.id ? updated : j)));
-    } catch {
-      toast.error("Nie udało się zaktualizować rangi oferty.");
     }
   };
 
@@ -592,6 +583,11 @@ export const JobListView: React.FC<JobListViewProps> = ({
           return false;
         }
 
+        // Language filter
+        if (languageFilter !== "all" && (job.language || "pl") !== languageFilter) {
+          return false;
+        }
+
         // Rating filter
         if (ratingFilter !== "all") {
           const jobRating = job.rating || 1;
@@ -709,7 +705,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
 
         return sortDirection === "asc" ? result : -result;
       });
-  }, [jobs, searchTerm, workModelFilter, statusFilter, locationFilter, tagFilter, ratingFilter, sortField, sortDirection]);
+  }, [jobs, searchTerm, workModelFilter, statusFilter, locationFilter, tagFilter, ratingFilter, languageFilter, sortField, sortDirection]);
 
   const visibleJobIds = useMemo(
     () => filteredAndSortedJobs.map((j) => j.id),
@@ -809,7 +805,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
             >
               <Filter className="h-3.5 w-3.5 mr-1.5" />
               Filtry
-              {(workModelFilter !== "all" || statusFilter !== "all" || locationFilter !== "all" || tagFilter !== "all" || ratingFilter !== "all") && (
+              {(workModelFilter !== "all" || statusFilter !== "all" || locationFilter !== "all" || tagFilter !== "all" || ratingFilter !== "all" || languageFilter !== "all") && (
                 <span className="ml-1.5 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300 px-1.5 py-0.2 text-[10px] font-bold">
                   !
                 </span>
@@ -831,7 +827,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
 
         {/* Collapsible Filters */}
         {showFilters && (
-          <div className="mt-3 pt-3 border-t border-slate-100 dark:border-neutral-800/80 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+          <div className="mt-3 pt-3 border-t border-slate-100 dark:border-neutral-800/80 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-neutral-300 mb-1">
                 Tryb pracy:
@@ -939,6 +935,21 @@ export const JobListView: React.FC<JobListViewProps> = ({
               </select>
             </div>
 
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-neutral-300 mb-1">
+                Język oferty:
+              </label>
+              <select
+                value={languageFilter}
+                onChange={(e) => setLanguageFilter(e.target.value)}
+                className="w-full text-xs font-medium rounded-xl border border-slate-200 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950 px-2.5 py-2 text-slate-800 dark:text-neutral-200 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-indigo-500 dark:focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/20 dark:focus:ring-indigo-500/40 transition-colors cursor-pointer"
+              >
+                <option value="all">Wszystkie języki</option>
+                <option value="pl">Polski (PL)</option>
+                <option value="en">Angielski (ENG)</option>
+              </select>
+            </div>
+
             <div className="flex items-end">
               <Button
                 size="sm"
@@ -950,6 +961,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
                   setLocationFilter("all");
                   setTagFilter("all");
                   setRatingFilter("all");
+                  setLanguageFilter("all");
                 }}
                 className="text-xs w-full rounded-xl"
               >
@@ -1194,18 +1206,23 @@ export const JobListView: React.FC<JobListViewProps> = ({
                   return (
                     <div
                       key={job.id}
-                      onClick={() => onSelectJob(job)}
+                      onClick={(e) => {
+                        if ((e.target as HTMLElement).closest("button, input, label, select, a")) {
+                          return;
+                        }
+                        onSelectJob(job);
+                      }}
                       className={cn(
                         "group px-6 py-4 hover:bg-slate-50/80 dark:hover:bg-neutral-800/35 transition-colors cursor-pointer grid grid-cols-1 md:grid-cols-[40px_minmax(65px,0.45fr)_minmax(160px,2fr)_minmax(95px,0.95fr)_minmax(95px,1fr)_minmax(100px,1.1fr)_minmax(85px,0.9fr)_minmax(100px,1.1fr)_minmax(160px,1.6fr)] gap-3 md:gap-4 items-center",
                         isSelected && "ring-2 ring-indigo-600 dark:ring-indigo-500 bg-indigo-50/20 dark:bg-neutral-900"
                       )}
                     >
                       {/* Checkbox (Kolumna 1) */}
-                      <div
-                        className="flex items-center justify-start md:justify-center"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <label className="flex items-center gap-2 cursor-pointer select-none">
+                      <div className="flex items-center justify-start md:justify-center">
+                        <label
+                          className="inline-flex items-center gap-2 cursor-pointer select-none p-1.5 -m-1.5"
+                          onClick={(e) => e.stopPropagation()}
+                        >
                           <input
                             type="checkbox"
                             checked={isSelected}
@@ -1243,11 +1260,20 @@ export const JobListView: React.FC<JobListViewProps> = ({
                             {job.role_title || "Nieokreślone stanowisko"}
                           </span>
 
-                          {job.source_portal && (
-                            <span className="shrink-0 text-[10px] py-0.5 px-2.5 rounded-full font-bold uppercase tracking-wider bg-slate-100 dark:bg-neutral-800 text-slate-600 dark:text-neutral-300 border border-slate-200/60 dark:border-neutral-700/60">
-                              {PORTAL_LABELS[job.source_portal] || job.source_portal}
-                            </span>
-                          )}
+                          {(() => {
+                            const lang = job.language === "en" ? "en" : "pl";
+                            return (
+                              <span
+                                className={cn(
+                                  "shrink-0 text-[10px] py-0.5 px-2 rounded-full font-bold uppercase tracking-wider",
+                                  LANGUAGE_BADGE_STYLES[lang]
+                                )}
+                                title={`Język oferty: ${LANGUAGE_LABELS[lang]}`}
+                              >
+                                {LANGUAGE_SHORT_LABELS[lang]}
+                              </span>
+                            );
+                          })()}
                         </div>
 
                         {/* Tags */}
@@ -1265,16 +1291,11 @@ export const JobListView: React.FC<JobListViewProps> = ({
                         )}
 
                         {/* Mobile-only rating view */}
-                        <div
-                          className="md:hidden flex items-center gap-2 mt-1.5 text-xs text-slate-500 dark:text-neutral-400 font-medium"
-                          onClick={(e) => e.stopPropagation()}
-                        >
+                        <div className="md:hidden flex items-center gap-2 mt-1.5 text-xs text-slate-500 dark:text-neutral-400 font-medium">
                           <span className="text-slate-500 dark:text-neutral-400">Ranga:</span>
                           <RatingStars
                             rating={job.rating || 1}
-                            interactive
                             size="xs"
-                            onChange={(newRating) => handleRatingChange(job, newRating)}
                           />
                         </div>
 
@@ -1292,16 +1313,10 @@ export const JobListView: React.FC<JobListViewProps> = ({
                       </div>
 
                       {/* Ranga */}
-                      <div
-                        className="hidden md:flex items-center"
-                        onClick={(e) => e.stopPropagation()}
-                        title="Ranga oferty (kliknij, aby zmienić)"
-                      >
+                      <div className="hidden md:flex items-center">
                         <RatingStars
                           rating={job.rating || 1}
-                          interactive
                           size="xs"
-                          onChange={(newRating) => handleRatingChange(job, newRating)}
                         />
                       </div>
 
@@ -1428,10 +1443,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
                         </div>
 
                         {/* Actions Menu Trigger & Quick Actions */}
-                        <div
-                          className="flex items-center gap-1.5 shrink-0"
-                          onClick={(e) => e.stopPropagation()}
-                        >
+                        <div className="flex items-center gap-1.5 shrink-0">
                           {isArchive && (
                             (() => {
                               const isExpired = isDeadlineExpiredWithoutApplication(job);
@@ -1672,21 +1684,6 @@ export const JobListView: React.FC<JobListViewProps> = ({
                   <XCircle className="h-3.5 w-3.5" />
                   Odrzuć ofertę
                 </button>
-
-                <div className="px-4 py-2 border-t border-slate-100 dark:border-neutral-800">
-                  <div className="text-[10px] text-slate-400 dark:text-neutral-500 font-semibold uppercase tracking-wider mb-1">
-                    Ranga oferty:
-                  </div>
-                  <RatingStars
-                    rating={activeMenu.job.rating || 1}
-                    interactive
-                    size="xs"
-                    onChange={(newRating) => {
-                      handleRatingChange(activeMenu.job, newRating);
-                      setActiveMenu(null);
-                    }}
-                  />
-                </div>
               </>
             )}
 

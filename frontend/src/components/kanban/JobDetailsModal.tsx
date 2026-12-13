@@ -27,17 +27,25 @@ import {
   RefreshCw,
   ChevronDown,
   Gift,
+  Globe,
 } from "lucide-react";
 import { api } from "../../lib/api";
 import { RatingStars } from "../ui/RatingStars";
 import type {
   CVVersionRead,
+  JobLanguageType,
   JobOfferRead,
   JobOfferSummaryRead,
   JobStatusType,
 } from "../../types";
 import type { JobRealtimeHint } from "../../hooks/useRealtime";
-import { PORTAL_LABELS, WORK_MODEL_LABELS } from "../../lib/constants";
+import {
+  LANGUAGE_BADGE_STYLES,
+  LANGUAGE_LABELS,
+  LANGUAGE_SHORT_LABELS,
+  PORTAL_LABELS,
+  WORK_MODEL_LABELS,
+} from "../../lib/constants";
 import {
   formatDeadline,
   formatSalary,
@@ -266,6 +274,16 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
     }
   };
 
+  const handleLanguageChange = async (newLanguage: JobLanguageType) => {
+    if (newLanguage === job.language) return;
+    try {
+      const updated = await api.jobs.update(job.id, { language: newLanguage });
+      onJobUpdated(updated);
+    } catch {
+      toast.error("Nie udało się zaktualizować języka oferty.");
+    }
+  };
+
   const handleAddTag = async () => {
     const trimmed = newTagInput.trim().toLowerCase();
     if (!trimmed) return;
@@ -373,37 +391,72 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
           )}
         </div>
 
-        {/* Row 3: Work Model, Contract Type & Salary */}
-        {(job.work_model || job.contract_type || salaryText) && (
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            {job.work_model && (
-              <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-slate-200/60 text-slate-700 dark:bg-neutral-800 dark:text-neutral-300">
-                {WORK_MODEL_LABELS[job.work_model] || job.work_model}
-                {job.work_model_details ? ` (${job.work_model_details})` : ""}
-              </span>
-            )}
-
-            {job.contract_type && (
-              <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-slate-200/60 text-slate-700 dark:bg-neutral-800 dark:text-neutral-300">
-                {job.contract_type}
-              </span>
-            )}
-
-            {salaryText && (
-              <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/70 dark:text-emerald-300 dark:bg-emerald-950/40 dark:border-emerald-800/50 px-2.5 py-0.5 rounded-full shrink-0">
-                <span>{salaryText}</span>
-                {job.salary_period && job.salary_period !== "month" && (
-                  <span
-                    title={getSalaryPeriodLabel(job.salary_period)}
-                    className="inline-flex items-center cursor-help"
-                  >
-                    <HelpCircle className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  </span>
+        {/* Row 3: Language, Work Model, Contract Type & Salary */}
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          {(() => {
+            const lang: JobLanguageType = job.language === "en" ? "en" : "pl";
+            return (
+              <div
+                className={cn(
+                  "relative inline-flex items-center rounded-full",
+                  LANGUAGE_BADGE_STYLES[lang]
                 )}
-              </span>
-            )}
-          </div>
-        )}
+                title={`Język oferty: ${LANGUAGE_LABELS[lang]} (kliknij, aby zmienić)`}
+              >
+                <Globe className="pointer-events-none absolute left-2 h-3 w-3 shrink-0" />
+                <select
+                  aria-label="Język oferty"
+                  value={lang}
+                  onChange={(e) =>
+                    handleLanguageChange(e.target.value as JobLanguageType)
+                  }
+                  className="appearance-none bg-transparent text-current h-6 pl-6 pr-5 rounded-full text-[11px] font-bold uppercase tracking-wider outline-none focus:outline-none focus:ring-2 focus:ring-indigo-500/40 cursor-pointer transition-colors"
+                >
+                  <option
+                    value="pl"
+                    className="bg-white text-slate-900 dark:bg-neutral-900 dark:text-neutral-100"
+                  >
+                    {LANGUAGE_SHORT_LABELS.pl}
+                  </option>
+                  <option
+                    value="en"
+                    className="bg-white text-slate-900 dark:bg-neutral-900 dark:text-neutral-100"
+                  >
+                    {LANGUAGE_SHORT_LABELS.en}
+                  </option>
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-1.5 h-3 w-3 shrink-0" />
+              </div>
+            );
+          })()}
+
+          {job.work_model && (
+            <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-slate-200/60 text-slate-700 dark:bg-neutral-800 dark:text-neutral-300">
+              {WORK_MODEL_LABELS[job.work_model] || job.work_model}
+              {job.work_model_details ? ` (${job.work_model_details})` : ""}
+            </span>
+          )}
+
+          {job.contract_type && (
+            <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-slate-200/60 text-slate-700 dark:bg-neutral-800 dark:text-neutral-300">
+              {job.contract_type}
+            </span>
+          )}
+
+          {salaryText && (
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/70 dark:text-emerald-300 dark:bg-emerald-950/40 dark:border-emerald-800/50 px-2.5 py-0.5 rounded-full shrink-0">
+              <span>{salaryText}</span>
+              {job.salary_period && job.salary_period !== "month" && (
+                <span
+                  title={getSalaryPeriodLabel(job.salary_period)}
+                  className="inline-flex items-center cursor-help"
+                >
+                  <HelpCircle className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                </span>
+              )}
+            </span>
+          )}
+        </div>
 
         {/* Row 4: Compact Rating & Tags */}
         <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">

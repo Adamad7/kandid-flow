@@ -101,6 +101,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   const [searchTerm, setSearchTerm] = useState("");
   const [workModelFilter, setWorkModelFilter] = useState<string>("all");
   const [portalFilter, setPortalFilter] = useState<string>("all");
+  const [languageFilter, setLanguageFilter] = useState<string>("all");
   const [minSalaryFilter, setMinSalaryFilter] = useState<string>("");
   const [showFilters, setShowFilters] = useState(false);
 
@@ -186,18 +187,6 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
     }
   };
 
-  const handleRatingChange = async (
-    job: JobOfferSummaryRead | JobOfferRead,
-    newRating: number
-  ) => {
-    try {
-      const updated = await api.jobs.update(job.id, { rating: newRating });
-      setJobs((prev) => prev.map((j) => (j.id === updated.id ? updated : j)));
-    } catch {
-      toast.error("Nie udało się zaktualizować rangi oferty.");
-    }
-  };
-
   const handleReparse = async (
     job: JobOfferSummaryRead | JobOfferRead,
     mode: "ai" | "traditional" = "ai"
@@ -272,6 +261,11 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
         return false;
       }
 
+      // Language
+      if (languageFilter !== "all" && (job.language || "pl") !== languageFilter) {
+        return false;
+      }
+
       // Salary min
       if (minSalaryFilter) {
         const minVal = Number(minSalaryFilter);
@@ -283,12 +277,13 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
 
       return true;
     });
-  }, [jobs, searchTerm, workModelFilter, portalFilter, minSalaryFilter]);
+  }, [jobs, searchTerm, workModelFilter, portalFilter, languageFilter, minSalaryFilter]);
 
   const clearFilters = () => {
     setSearchTerm("");
     setWorkModelFilter("all");
     setPortalFilter("all");
+    setLanguageFilter("all");
     setMinSalaryFilter("");
   };
 
@@ -296,6 +291,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
     searchTerm ||
     workModelFilter !== "all" ||
     portalFilter !== "all" ||
+    languageFilter !== "all" ||
     minSalaryFilter;
 
   return (
@@ -344,7 +340,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
 
         {/* Collapsible Filters */}
         {showFilters && (
-          <div className="mt-3 pt-3 border-t border-slate-100 dark:border-neutral-800/80 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+          <div className="mt-3 pt-3 border-t border-slate-100 dark:border-neutral-800/80 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-neutral-300 mb-1">
                 Tryb pracy:
@@ -377,6 +373,21 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                 <option value="theprotocol">the:protocol</option>
                 <option value="linkedin">LinkedIn</option>
                 <option value="generic">Inny portal</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-neutral-300 mb-1">
+                Język oferty:
+              </label>
+              <select
+                value={languageFilter}
+                onChange={(e) => setLanguageFilter(e.target.value)}
+                className="w-full text-xs font-medium rounded-xl border border-slate-200 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950 px-2.5 py-2 text-slate-800 dark:text-neutral-200 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-indigo-500 dark:focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/20 dark:focus:ring-indigo-500/40 transition-colors cursor-pointer"
+              >
+                <option value="all">Wszystkie języki</option>
+                <option value="pl">Polski (PL)</option>
+                <option value="en">Angielski (ENG)</option>
               </select>
             </div>
 
@@ -446,7 +457,6 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                       onSelect={onSelectJob}
                       onGenerateCV={onGenerateCV}
                       onStatusChange={handleStatusChange}
-                      onRatingChange={handleRatingChange}
                       onReparse={handleReparse}
                       onDelete={handleDelete}
                       onOpenFollowUp={(j) => setFollowUpJob(j)}
