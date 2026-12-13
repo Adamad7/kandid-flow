@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.schemas.inbox import SalaryPeriodType
 from app.schemas.job import JobLanguageType, WorkModelType
 
 if TYPE_CHECKING:
@@ -801,7 +802,11 @@ _LINKEDIN_NOISE_LINE_RE = re.compile(
 )
 
 
-def prepare_description_for_llm(raw_text: str, max_chars: int = 4500) -> str:
+def prepare_description_for_llm(
+    raw_text: str,
+    max_chars: int = 4500,
+    strip_about_us: bool = True,
+) -> str:
     """Strip GDPR/RODO clauses and boilerplate footers, collapse whitespace, cap at max_chars."""
     if not raw_text:
         return ""
@@ -814,10 +819,11 @@ def prepare_description_for_llm(raw_text: str, max_chars: int = 4500) -> str:
     if gdpr_match and gdpr_match.start() >= 20:
         text = text[: gdpr_match.start()]
 
-    # Strip boilerplate "O firmie" / "About us" section if substantial content remains
-    stripped_about = _ABOUT_US_SECTION_RE.sub("\n", text)
-    if len(stripped_about.strip()) >= 20:
-        text = stripped_about
+    # Strip boilerplate "O firmie" / "About us" section when company is already known
+    if strip_about_us:
+        stripped_about = _ABOUT_US_SECTION_RE.sub("\n", text)
+        if len(stripped_about.strip()) >= 20:
+            text = stripped_about
 
     # Collapse excess spaces/tabs per line and excess blank lines
     lines = [re.sub(r"[ \t]+", " ", line).strip() for line in text.splitlines()]
@@ -828,6 +834,159 @@ def prepare_description_for_llm(raw_text: str, max_chars: int = 4500) -> str:
         cleaned = cleaned[:max_chars].rstrip()
 
     return cleaned
+
+
+# ---------------------------------------------------------------------------
+# Deterministic salary extraction
+# ---------------------------------------------------------------------------
+
+_SALARY_NUM_TOKEN = r"(?:\d{1,3}(?:[\s\u00a0]\d{3})+|\d+(?:[.,]\d+)?)"
+_SALARY_MULT_TOKEN = r"(?:k(?![A-Za-z0-9_])|tys\.?)"
+_SALARY_SUFFIX_CURR = (
+    r"(?:PLN|złotych|zlotych|złoty|zloty|zł|zl|EUR|euro|€|USD|\$|GBP|£)"
+    r"(?![A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż])"
+)
+_SALARY_PREFIX_CURR = r"(?<![A-Za-z0-9])(?:PLN|EUR|USD|GBP|€|\$|£)(?=\s*\d)"
+_SALARY_PERIOD_UNIT = (
+    r"(?:"
+    r"(?:/|\bper\s+|\bza\s+|\bna\s+)\s*"
+    r"(?:godzin[ęea]?|godz\.?|rbh|hours?|hr|h|dzie[ńn]|dzien|days?|md|"
+    r"miesi[aą]c|mies\.?|msc|months?|mo)"
+    r"(?![A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż])"
+    r"|\b(?:godzinowo|hourly|dziennie|daily|miesięcznie|miesiecznie|monthly|rbh)"
+    r"(?![A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż])"
+    r")"
+)
+_SALARY_TAX_QUALIFIER = r"(?:\s*(?:brutto|netto|gross|net))?"
+
+_SALARY_SUFFIX_RANGE_RE = re.compile(
+    rf"(?<![A-Za-z0-9.,])(?:(?:\b(?:od|from)\s+)?(?P<n1>{_SALARY_NUM_TOKEN})\s*(?P<m1>{_SALARY_MULT_TOKEN})?"
+    rf"\s*(?:-|–|—|\bdo\b|\bto\b)\s*"
+    rf"(?P<n2>{_SALARY_NUM_TOKEN})\s*(?P<m2>{_SALARY_MULT_TOKEN})?"
+    rf"\s*(?P<curr>{_SALARY_SUFFIX_CURR})"
+    rf"{_SALARY_TAX_QUALIFIER}(?P<period>\s*{_SALARY_PERIOD_UNIT})?{_SALARY_TAX_QUALIFIER})",
+    re.IGNORECASE,
+)
+
+_SALARY_PREFIX_RANGE_RE = re.compile(
+    rf"(?P<curr>{_SALARY_PREFIX_CURR})\s*(?P<n1>{_SALARY_NUM_TOKEN})\s*(?P<m1>{_SALARY_MULT_TOKEN})?"
+    rf"\s*(?:-|–|—|\bdo\b|\bto\b)\s*"
+    rf"(?:{_SALARY_PREFIX_CURR}\s*)?(?P<n2>{_SALARY_NUM_TOKEN})\s*(?P<m2>{_SALARY_MULT_TOKEN})?"
+    rf"{_SALARY_TAX_QUALIFIER}(?P<period>\s*{_SALARY_PERIOD_UNIT})?{_SALARY_TAX_QUALIFIER}",
+    re.IGNORECASE,
+)
+
+_SALARY_SUFFIX_SINGLE_RE = re.compile(
+    rf"(?P<bound>\b(?:od|do|from|up\s+to|min\.?|max\.?)\s+)?"
+    rf"(?<![A-Za-z0-9.,])(?P<n1>{_SALARY_NUM_TOKEN})\s*(?P<m1>{_SALARY_MULT_TOKEN})?"
+    rf"\s*(?P<curr>{_SALARY_SUFFIX_CURR})"
+    rf"{_SALARY_TAX_QUALIFIER}(?P<period>\s*{_SALARY_PERIOD_UNIT})?{_SALARY_TAX_QUALIFIER}",
+    re.IGNORECASE,
+)
+
+_SALARY_PREFIX_SINGLE_RE = re.compile(
+    rf"(?P<bound>\b(?:od|do|from|up\s+to|min\.?|max\.?)\s+)?"
+    rf"(?P<curr>{_SALARY_PREFIX_CURR})\s*(?P<n1>{_SALARY_NUM_TOKEN})\s*(?P<m1>{_SALARY_MULT_TOKEN})?"
+    rf"{_SALARY_TAX_QUALIFIER}(?P<period>\s*{_SALARY_PERIOD_UNIT})?{_SALARY_TAX_QUALIFIER}",
+    re.IGNORECASE,
+)
+
+
+def _normalize_extracted_currency(raw_curr: str | None) -> str | None:
+    if not raw_curr:
+        return None
+    low = raw_curr.strip().lower()
+    if low in ("pln", "zł", "zl", "złoty", "zloty", "złotych", "zlotych"):
+        return "PLN"
+    if low in ("eur", "euro", "€"):
+        return "EUR"
+    if low in ("usd", "$"):
+        return "USD"
+    if low in ("gbp", "£"):
+        return "GBP"
+    return None
+
+
+def _normalize_extracted_period(
+    raw_period: str | None,
+    ref_amount: int | None,
+) -> SalaryPeriodType | None:
+    if raw_period:
+        low = raw_period.strip().lower()
+        if any(tok in low for tok in ("godz", "hour", "hr", "rbh")) or re.search(
+            r"(?:/|\bper\s+|\bza\s+|\bna\s+)\s*h\b", low
+        ):
+            return "hour"
+        if any(tok in low for tok in ("dzie", "day", "md")):
+            return "day"
+        if any(tok in low for tok in ("mies", "month", "msc", "mo")):
+            return "month"
+    if ref_amount is not None and ref_amount >= 1000:
+        return "month"
+    return None
+
+
+def _parse_salary_number(raw_num: str, mult: str | None) -> float | None:
+    cleaned = re.sub(r"[\s\u00a0]+", "", raw_num).replace(",", ".")
+    try:
+        val = float(cleaned)
+    except ValueError:
+        return None
+    if mult:
+        val *= 1000.0
+    return val
+
+
+def extract_salary_from_text(
+    text: str,
+) -> tuple[int | None, int | None, str | None, SalaryPeriodType | None]:
+    """Deterministically extract salary range, currency, and period from PL/EN offer text."""
+    if not text:
+        return (None, None, None, None)
+
+    for range_re in (_SALARY_SUFFIX_RANGE_RE, _SALARY_PREFIX_RANGE_RE):
+        match = range_re.search(text)
+        if not match:
+            continue
+        curr = _normalize_extracted_currency(match.group("curr"))
+        m1 = match.group("m1")
+        m2 = match.group("m2")
+        v1 = _parse_salary_number(match.group("n1"), m1)
+        v2 = _parse_salary_number(match.group("n2"), m2)
+        if v1 is None or v2 is None:
+            continue
+        # Handle shorthand ranges like '8-12k PLN' where multiplier is only on upper bound
+        if m2 and not m1 and v1 < 1000:
+            v1 *= 1000.0
+        sal_min = int(round(v1))
+        sal_max = int(round(v2))
+        if sal_min <= 0 or sal_max <= 0 or sal_min > 1_000_000 or sal_max > 1_000_000:
+            continue
+        if sal_min > sal_max:
+            sal_min, sal_max = sal_max, sal_min
+        period = _normalize_extracted_period(match.group("period"), sal_max)
+        return (sal_min, sal_max, curr, period)
+
+    for single_re in (_SALARY_SUFFIX_SINGLE_RE, _SALARY_PREFIX_SINGLE_RE):
+        match = single_re.search(text)
+        if not match:
+            continue
+        curr = _normalize_extracted_currency(match.group("curr"))
+        v1 = _parse_salary_number(match.group("n1"), match.group("m1"))
+        if v1 is None:
+            continue
+        amount = int(round(v1))
+        if amount <= 0 or amount > 1_000_000:
+            continue
+        bound = (match.group("bound") or "").strip().lower()
+        period = _normalize_extracted_period(match.group("period"), amount)
+        if bound.startswith(("od", "from", "min")):
+            return (amount, None, curr, period)
+        if bound.startswith(("do", "up", "max")):
+            return (None, amount, curr, period)
+        return (amount, amount, curr, period)
+
+    return (None, None, None, None)
 
 
 # ---------------------------------------------------------------------------
@@ -849,6 +1008,10 @@ class HeuristicParseResult(BaseModel):
     work_model_details: str | None = Field(default=None)
     needs_work_model_ai_check: bool = Field(default=False)
     is_well_structured: bool = Field(default=False)
+    salary_min: int | None = Field(default=None)
+    salary_max: int | None = Field(default=None)
+    salary_currency: str | None = Field(default=None)
+    salary_period: SalaryPeriodType | None = Field(default=None)
 
     model_config = ConfigDict(extra="ignore")
 
@@ -942,6 +1105,16 @@ def parse_job_heuristically(
 
     is_well_structured = len(must_have) >= 2 or (len(must_have) >= 1 and len(tech_stack) >= 2)
 
+    has_existing_salary = (
+        (job is not None and (job.salary_min is not None or job.salary_max is not None))
+        or raw_payload.get("salary_min") is not None
+        or raw_payload.get("salary_max") is not None
+    )
+    if not has_existing_salary and raw_text:
+        sal_min, sal_max, sal_curr, sal_period = extract_salary_from_text(raw_text)
+    else:
+        sal_min, sal_max, sal_curr, sal_period = None, None, None, None
+
     return HeuristicParseResult(
         language=language,
         experience_level=experience_level,
@@ -954,4 +1127,8 @@ def parse_job_heuristically(
         work_model_details=work_model_details,
         needs_work_model_ai_check=needs_work_model_ai_check,
         is_well_structured=is_well_structured,
+        salary_min=sal_min,
+        salary_max=sal_max,
+        salary_currency=sal_curr,
+        salary_period=sal_period,
     )

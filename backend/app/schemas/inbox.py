@@ -1,16 +1,68 @@
 """Pydantic schemas for Browser Extension inbox ingestion."""
 
+import re
 from datetime import date, datetime
 from typing import Literal
+from urllib.parse import urlparse
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 SourcePortalType = Literal[
     "justjoin", "pracuj", "nofluffjobs", "linkedin", "theprotocol", "generic"
 ]
 WorkModelType = Literal["remote", "hybrid", "onsite"]
 SalaryPeriodType = Literal["month", "day", "hour"]
+
+_HOST_PORT_RE = re.compile(r"^([a-zA-Z0-9.-]+):(\d+)(?:[/?#].*)?$")
+_SCHEME_PREFIX_RE = re.compile(r"^([a-zA-Z][a-zA-Z0-9+.-]*):(.*)$")
+
+
+def _normalize_optional_http_url(v: object) -> str | None:
+    """Trim optional URL, auto-prefix https:// for bare domains, and enforce http/https."""
+    if v is None:
+        return None
+    if not isinstance(v, str):
+        raise ValueError("Nieprawidłowy format adresu URL.")
+    clean = v.strip()
+    if not clean:
+        return None
+    if any(ch.isspace() for ch in clean):
+        raise ValueError("Adres URL nie może zawierać spacji.")
+
+    if "://" in clean:
+        scheme = clean.split("://", 1)[0].lower()
+        if scheme not in ("http", "https"):
+            raise ValueError("Dozwolone są wyłącznie adresy http:// lub https://.")
+        candidate = clean
+    else:
+        host_port_match = _HOST_PORT_RE.match(clean)
+        if host_port_match and (
+            "." in host_port_match.group(1) or host_port_match.group(1).lower() == "localhost"
+        ):
+            candidate = f"https://{clean}"
+        else:
+            scheme_match = _SCHEME_PREFIX_RE.match(clean)
+            if scheme_match:
+                raise ValueError("Dozwolone są wyłącznie adresy http:// lub https://.")
+            if "." not in clean:
+                raise ValueError("Podaj poprawny adres URL (np. https://example.com).")
+            candidate = f"https://{clean}"
+
+    parsed = urlparse(candidate)
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+        raise ValueError("Podaj poprawny adres URL (http:// lub https://).")
+    return candidate
+
+
+def _strip_optional_text(v: object) -> str | None:
+    """Strip optional string values and coerce empty strings to None."""
+    if v is None:
+        return None
+    if not isinstance(v, str):
+        return str(v).strip() or None
+    clean = v.strip()
+    return clean or None
 
 
 class ExtractorDiagnosticMetadata(BaseModel):
@@ -32,9 +84,17 @@ class ExtractorDiagnosticMetadata(BaseModel):
 class ExtractedJobPayload(BaseModel):
     """Payload sent by the Chrome extension when capturing a job offer."""
 
-    source_url: str = Field(..., description="Canonical URL of the job posting")
+    source_url: str | None = Field(
+        default=None,
+        description="Canonical URL of the job posting (optional for generic/manual entries)",
+    )
     source_portal: SourcePortalType = Field(
         ..., description="Identifier of the portal extractor used"
+    )
+    source_name: str | None = Field(
+        default=None,
+        max_length=255,
+        description="Custom human-readable source name (e.g. 'Facebook', tab title)",
     )
     title: str | None = Field(default=None, description="Job title / position name")
     company: str | None = Field(default=None, description="Hiring company name")
@@ -97,6 +157,16 @@ class ExtractedJobPayload(BaseModel):
         default=None, description="Extractor-specific diagnostic metadata"
     )
 
+    @field_validator("source_name", mode="before")
+    @classmethod
+    def clean_source_name(cls, v: object) -> str | None:
+        return _strip_optional_text(v)
+
+    @field_validator("source_url", mode="before")
+    @classmethod
+    def validate_source_url(cls, v: object) -> str | None:
+        return _normalize_optional_http_url(v)
+
     @field_validator("application_deadline", mode="before")
     @classmethod
     def parse_deadline(cls, v: object) -> date | None:
@@ -118,6 +188,17 @@ class ExtractedJobPayload(BaseModel):
             except (ValueError, TypeError):
                 return None
         return None
+
+    @model_validator(mode="after")
+    def validate_source_requirements(self) -> "ExtractedJobPayload":
+        if self.source_portal != "generic" and not self.source_url:
+            raise ValueError(
+                "Adres URL oferty (source_url) jest wymagany dla obsługiwanych portali."
+            )
+        if self.source_portal == "generic" and self.source_url is None:
+            if not self.description_text.strip() and not (self.title or "").strip():
+                raise ValueError("Podaj opis oferty lub nazwę stanowiska.")
+        return self
 
     model_config = ConfigDict(extra="ignore")
 

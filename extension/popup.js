@@ -52,10 +52,33 @@ document.addEventListener("DOMContentLoaded", async () => {
   const connectionIndicator = document.getElementById("connection-indicator");
   const indicatorText = connectionIndicator.querySelector(".indicator-text");
 
-  // DOM Elements — Views (Supported vs Unsupported)
+  // DOM Elements — Views (Supported vs Unsupported vs Manual)
   const supportedContent = document.getElementById("supported-content");
   const unsupportedView = document.getElementById("unsupported-view");
   const currentDomainText = document.getElementById("current-domain-text");
+  const openManualEntryBtn = document.getElementById("open-manual-entry-btn");
+  const openManualFromSupportedBtn = document.getElementById("open-manual-from-supported-btn");
+  const manualEntryView = document.getElementById("manual-entry-view");
+  const manualBackBtn = document.getElementById("manual-back-btn");
+
+  // DOM Elements — Manual Entry Form
+  const manualTitleInput = document.getElementById("manual-title");
+  const manualCompanyInput = document.getElementById("manual-company");
+  const manualSalaryMinInput = document.getElementById("manual-salary-min");
+  const manualSalaryMaxInput = document.getElementById("manual-salary-max");
+  const manualSalaryCurrencySelect = document.getElementById("manual-salary-currency");
+  const manualSalaryPeriodSelect = document.getElementById("manual-salary-period");
+  const manualRatingStarsContainer = document.getElementById("manual-rating-stars");
+  const manualRatingTextHint = document.getElementById("manual-rating-text-hint");
+  const manualSourceNameInput = document.getElementById("manual-source-name");
+  const manualSourceUrlInput = document.getElementById("manual-source-url");
+  const manualDescriptionInput = document.getElementById("manual-description");
+  const manualSaveBtn = document.getElementById("manual-save-btn");
+  const manualSaveSpinner = document.getElementById("manual-save-spinner");
+  const manualSaveBtnText = document.getElementById("manual-save-btn-text");
+  const manualStatusMessage = document.getElementById("manual-status-message");
+  const manualPostSaveActions = document.getElementById("manual-post-save-actions");
+  const manualAddAnotherBtn = document.getElementById("manual-add-another-btn");
 
   // DOM Elements — Offer Preview
   const portalBadge = document.getElementById("portal-badge");
@@ -74,7 +97,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   const duplicateDesc = document.getElementById("duplicate-desc");
   const ratingStarsContainer = document.getElementById("rating-stars");
   const ratingTextHint = document.getElementById("rating-text-hint");
-  const starButtons = ratingStarsContainer ? ratingStarsContainer.querySelectorAll(".star-btn") : [];
   const customNotesEl = document.getElementById("custom-notes");
   const saveJobBtn = document.getElementById("save-job-btn");
   const saveSpinner = document.getElementById("save-spinner");
@@ -96,7 +118,10 @@ document.addEventListener("DOMContentLoaded", async () => {
   let currentPayload = null;
   let activeTab = null;
   let isCurrentPageSupported = false;
+  let isManualEntryActive = false;
+  let manualReturnView = "unsupported";
   let selectedRating = 1;
+  let manualSelectedRating = 1;
 
   const RATING_LABELS = {
     1: "1 — Mało ważna",
@@ -110,37 +135,160 @@ document.addEventListener("DOMContentLoaded", async () => {
   const DEFAULT_API_TOKEN = "kandid_dev_secret_token_replace_in_production_32chars";
   const CURRENT_EXTRACTOR_VERSION = "1.4.1";
 
+  const HOST_PORT_RE = /^([a-zA-Z0-9.-]+):(\d+)(?:[/?#].*)?$/;
+  const SCHEME_PREFIX_RE = /^([a-zA-Z][a-zA-Z0-9+.-]*):(.*)$/;
+
   /**
-   * Updates rating UI elements (active star classes, container data-active-color, aria tags, and hint text).
+   * Creates an interactive 1-5 star rating controller bound to a container and hint label.
    */
-  function updateRatingUI(rating, isPreview = false) {
-    if (!ratingStarsContainer) return;
+  function createRatingController(containerEl, hintEl, onChange) {
+    let activeRating = 1;
+    const buttons = containerEl ? Array.from(containerEl.querySelectorAll(".star-btn")) : [];
 
-    ratingStarsContainer.setAttribute("data-active-color", String(rating));
-    if (!isPreview) {
-      ratingStarsContainer.setAttribute("data-rating", String(rating));
-    }
+    function updateUI(rating, isPreview = false) {
+      if (!containerEl) return;
 
-    starButtons.forEach((btn) => {
-      const btnRating = parseInt(btn.dataset.rating, 10);
-      btn.classList.toggle("active", btnRating <= rating);
+      containerEl.setAttribute("data-active-color", String(rating));
       if (!isPreview) {
-        btn.setAttribute("aria-checked", btnRating === rating ? "true" : "false");
+        containerEl.setAttribute("data-rating", String(rating));
       }
-    });
 
-    if (ratingTextHint) {
-      ratingTextHint.textContent = RATING_LABELS[rating] || `${rating}`;
+      buttons.forEach((btn) => {
+        const btnRating = parseInt(btn.dataset.rating, 10);
+        btn.classList.toggle("active", btnRating <= rating);
+        if (!isPreview) {
+          btn.setAttribute("aria-checked", btnRating === rating ? "true" : "false");
+        }
+      });
+
+      if (hintEl) {
+        hintEl.textContent = RATING_LABELS[rating] || `${rating}`;
+      }
     }
+
+    function setControlRating(rating) {
+      const clamped = Math.max(1, Math.min(5, parseInt(rating, 10) || 1));
+      activeRating = clamped;
+      updateUI(clamped, false);
+      if (typeof onChange === "function") {
+        onChange(clamped);
+      }
+    }
+
+    if (containerEl) {
+      buttons.forEach((btn) => {
+        const btnRating = parseInt(btn.dataset.rating, 10);
+
+        btn.addEventListener("click", () => {
+          setControlRating(btnRating);
+        });
+
+        btn.addEventListener("mouseenter", () => {
+          updateUI(btnRating, true);
+        });
+
+        btn.addEventListener("focus", () => {
+          updateUI(btnRating, true);
+        });
+      });
+
+      containerEl.addEventListener("mouseleave", () => {
+        updateUI(activeRating, false);
+      });
+
+      containerEl.addEventListener("focusout", (event) => {
+        if (!containerEl.contains(event.relatedTarget)) {
+          updateUI(activeRating, false);
+        }
+      });
+    }
+
+    return { setRating: setControlRating };
   }
+
+  const mainRatingController = createRatingController(ratingStarsContainer, ratingTextHint, (rating) => {
+    selectedRating = rating;
+  });
+  const manualRatingController = createRatingController(
+    manualRatingStarsContainer,
+    manualRatingTextHint,
+    (rating) => {
+      manualSelectedRating = rating;
+    }
+  );
 
   /**
    * Sets the active selected rating (clamped between 1 and 5) and updates UI.
    */
   function setRating(rating) {
-    const clamped = Math.max(1, Math.min(5, parseInt(rating, 10) || 1));
-    selectedRating = clamped;
-    updateRatingUI(clamped, false);
+    mainRatingController.setRating(rating);
+  }
+
+  /**
+   * Sets the active manual-entry rating (clamped between 1 and 5) and updates UI.
+   */
+  function setManualRating(rating) {
+    manualRatingController.setRating(rating);
+  }
+
+  /**
+   * Returns true if the URL belongs to an internal/system browser page.
+   */
+  function isSystemTabUrl(urlStr) {
+    if (!urlStr || typeof urlStr !== "string") return true;
+    const lower = urlStr.trim().toLowerCase();
+    return (
+      lower.startsWith("chrome://") ||
+      lower.startsWith("chrome-extension://") ||
+      lower.startsWith("edge://") ||
+      lower.startsWith("about:") ||
+      lower.startsWith("file://")
+    );
+  }
+
+  /**
+   * Validates and normalizes an optional HTTP(S) URL matching backend ExtractedJobPayload rules.
+   */
+  function normalizeOptionalHttpUrl(rawUrl) {
+    const clean = (rawUrl || "").trim();
+    if (!clean) {
+      return { valid: true, value: null };
+    }
+    if (/\s/.test(clean)) {
+      return { valid: false, error: "Adres URL nie może zawierać spacji." };
+    }
+
+    let candidate = clean;
+    if (clean.includes("://")) {
+      const scheme = clean.slice(0, clean.indexOf("://")).toLowerCase();
+      if (scheme !== "http" && scheme !== "https") {
+        return { valid: false, error: "Dozwolone są wyłącznie adresy http:// lub https://." };
+      }
+    } else {
+      const hostPortMatch = HOST_PORT_RE.exec(clean);
+      if (
+        hostPortMatch &&
+        (hostPortMatch[1].includes(".") || hostPortMatch[1].toLowerCase() === "localhost")
+      ) {
+        candidate = `https://${clean}`;
+      } else if (SCHEME_PREFIX_RE.test(clean)) {
+        return { valid: false, error: "Dozwolone są wyłącznie adresy http:// lub https://." };
+      } else if (!clean.includes(".")) {
+        return { valid: false, error: "Podaj poprawny adres URL (np. https://example.com)." };
+      } else {
+        candidate = `https://${clean}`;
+      }
+    }
+
+    try {
+      const parsed = new URL(candidate);
+      if ((parsed.protocol !== "http:" && parsed.protocol !== "https:") || !parsed.hostname) {
+        return { valid: false, error: "Podaj poprawny adres URL (http:// lub https://)." };
+      }
+      return { valid: true, value: candidate };
+    } catch {
+      return { valid: false, error: "Podaj poprawny adres URL (http:// lub https://)." };
+    }
   }
 
   /**
@@ -266,9 +414,11 @@ document.addEventListener("DOMContentLoaded", async () => {
    */
   function showUnsupportedView(tabUrl, isSystemPage) {
     isCurrentPageSupported = false;
+    isManualEntryActive = false;
     currentPayload = null;
     setRating(1);
 
+    manualEntryView.classList.add("hidden");
     supportedContent.classList.add("hidden");
     unsupportedView.classList.remove("hidden");
 
@@ -288,8 +438,80 @@ document.addEventListener("DOMContentLoaded", async () => {
    */
   function showSupportedView() {
     isCurrentPageSupported = true;
+    isManualEntryActive = false;
+    manualEntryView.classList.add("hidden");
     unsupportedView.classList.add("hidden");
     supportedContent.classList.remove("hidden");
+    if (openManualFromSupportedBtn) {
+      openManualFromSupportedBtn.classList.add("hidden");
+    }
+  }
+
+  function showManualStatus(type, text) {
+    manualStatusMessage.textContent = text;
+    manualStatusMessage.className = `status-banner ${type}`;
+    manualStatusMessage.classList.remove("hidden");
+  }
+
+  function hideManualStatus() {
+    manualStatusMessage.textContent = "";
+    manualStatusMessage.className = "status-banner hidden";
+  }
+
+  /**
+   * Resets all manual entry inputs and pre-fills source metadata from the active tab.
+   */
+  function resetManualEntryForm() {
+    manualTitleInput.value = "";
+    manualCompanyInput.value = "";
+    manualSalaryMinInput.value = "";
+    manualSalaryMaxInput.value = "";
+    manualSalaryCurrencySelect.value = "PLN";
+    manualSalaryPeriodSelect.value = "month";
+    manualDescriptionInput.value = "";
+    setManualRating(1);
+
+    const tabUrl = activeTab && typeof activeTab.url === "string" ? activeTab.url.trim() : "";
+    manualSourceUrlInput.value = /^https?:\/\//i.test(tabUrl) ? tabUrl : "";
+
+    const tabTitle = activeTab && typeof activeTab.title === "string" ? activeTab.title.trim() : "";
+    manualSourceNameInput.value = !isSystemTabUrl(tabUrl) ? tabTitle.slice(0, 255) : "";
+
+    hideManualStatus();
+    manualPostSaveActions.classList.add("hidden");
+    manualSaveSpinner.classList.add("hidden");
+    manualSaveBtn.disabled = false;
+    manualSaveBtnText.textContent = "Zapisz i sparsuj ofertę";
+  }
+
+  /**
+   * Opens the Manual Job Entry view from either Unsupported or Supported (no_offer_detected) view.
+   */
+  function openManualEntryView(returnTo) {
+    manualReturnView = returnTo || (isCurrentPageSupported ? "supported" : "unsupported");
+    isManualEntryActive = true;
+
+    unsupportedView.classList.add("hidden");
+    supportedContent.classList.add("hidden");
+    manualEntryView.classList.remove("hidden");
+
+    resetManualEntryForm();
+  }
+
+  /**
+   * Closes the Manual Job Entry view and restores the originating view.
+   */
+  function closeManualEntryView() {
+    isManualEntryActive = false;
+    manualEntryView.classList.add("hidden");
+
+    if (manualReturnView === "supported") {
+      unsupportedView.classList.add("hidden");
+      supportedContent.classList.remove("hidden");
+    } else {
+      supportedContent.classList.add("hidden");
+      unsupportedView.classList.remove("hidden");
+    }
   }
 
   /**
@@ -370,6 +592,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   function renderExtractedOffer(payload) {
     if (!payload) return;
 
+    const portal = payload.source_portal || "generic";
+
     // Handle supported LinkedIn pages without an active job offer (e.g. /feed/, /messaging/)
     if (payload.custom_metadata && payload.custom_metadata.extra_info === "no_offer_detected") {
       portalBadge.textContent = getPortalDisplayName(portal);
@@ -387,12 +611,18 @@ document.addEventListener("DOMContentLoaded", async () => {
       duplicateIcon.textContent = "ℹ️";
       duplicateTitle.textContent = "Otwórz szczegóły oferty pracy";
       duplicateDesc.textContent = "Przejdź do widoku oferty lub wybierz ogłoszenie z listy na LinkedIn.";
+      if (openManualFromSupportedBtn) {
+        openManualFromSupportedBtn.classList.remove("hidden");
+      }
       saveJobBtn.disabled = true;
       return;
     }
 
+    if (openManualFromSupportedBtn) {
+      openManualFromSupportedBtn.classList.add("hidden");
+    }
+
     // Portal Badge
-    const portal = payload.source_portal || "generic";
     portalBadge.textContent = getPortalDisplayName(portal);
     portalBadge.className = `badge portal-${portal}`;
 
@@ -638,37 +868,157 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   }
 
-  // Star Rating Interaction Listeners
-  if (ratingStarsContainer) {
-    starButtons.forEach((btn) => {
-      const btnRating = parseInt(btn.dataset.rating, 10);
-
-      btn.addEventListener("click", () => {
-        setRating(btnRating);
-      });
-
-      btn.addEventListener("mouseenter", () => {
-        updateRatingUI(btnRating, true);
-      });
-
-      btn.addEventListener("focus", () => {
-        updateRatingUI(btnRating, true);
-      });
-    });
-
-    ratingStarsContainer.addEventListener("mouseleave", () => {
-      updateRatingUI(selectedRating, false);
-    });
-
-    ratingStarsContainer.addEventListener("focusout", (event) => {
-      if (!ratingStarsContainer.contains(event.relatedTarget)) {
-        updateRatingUI(selectedRating, false);
-      }
-    });
+  function parseOptionalSalaryInt(rawValue) {
+    const trimmed = (rawValue || "").trim();
+    if (!trimmed) {
+      return { valid: true, value: null };
+    }
+    const num = Number(trimmed);
+    if (!Number.isFinite(num) || num < 0) {
+      return { valid: false, error: "Zarobki muszą być liczbą nieujemną." };
+    }
+    return { valid: true, value: Math.round(num) };
   }
 
-  // Event Listeners — Main View Actions
+  /**
+   * Validates and submits a manually entered job offer to the backend inbox.
+   */
+  async function saveManualJobOffer() {
+    hideManualStatus();
+    manualPostSaveActions.classList.add("hidden");
+
+    const title = manualTitleInput.value.trim() || null;
+    const company = manualCompanyInput.value.trim() || null;
+    const descriptionText = manualDescriptionInput.value.trim();
+
+    if (!descriptionText && !title) {
+      showManualStatus("error", "Podaj opis oferty lub nazwę stanowiska.");
+      return;
+    }
+
+    const salaryMinParsed = parseOptionalSalaryInt(manualSalaryMinInput.value);
+    if (!salaryMinParsed.valid) {
+      showManualStatus("error", salaryMinParsed.error);
+      return;
+    }
+
+    const salaryMaxParsed = parseOptionalSalaryInt(manualSalaryMaxInput.value);
+    if (!salaryMaxParsed.valid) {
+      showManualStatus("error", salaryMaxParsed.error);
+      return;
+    }
+
+    if (
+      salaryMinParsed.value !== null &&
+      salaryMaxParsed.value !== null &&
+      salaryMinParsed.value > salaryMaxParsed.value
+    ) {
+      showManualStatus("error", "Minimalne wynagrodzenie nie może być większe niż maksymalne.");
+      return;
+    }
+
+    const normalizedUrl = normalizeOptionalHttpUrl(manualSourceUrlInput.value);
+    if (!normalizedUrl.valid) {
+      showManualStatus("error", normalizedUrl.error);
+      return;
+    }
+
+    const sourceName = manualSourceNameInput.value.trim().slice(0, 255) || null;
+    const salaryCurrency = manualSalaryCurrencySelect.value || "PLN";
+    const salaryPeriod = manualSalaryPeriodSelect.value || "month";
+
+    manualSaveBtn.disabled = true;
+    manualSaveSpinner.classList.remove("hidden");
+    manualSaveBtnText.textContent = "Zapisywanie w KandidFlow...";
+
+    const { backendUrl, apiToken } = await getStoredConfig();
+
+    const payload = {
+      source_url: normalizedUrl.value,
+      source_portal: "generic",
+      source_name: sourceName,
+      title,
+      company,
+      salary_min: salaryMinParsed.value,
+      salary_max: salaryMaxParsed.value,
+      salary_currency: salaryCurrency,
+      salary_period: salaryPeriod,
+      description_text: descriptionText,
+      rating: manualSelectedRating,
+      notes: null,
+      custom_metadata: {
+        page_title: activeTab && activeTab.title ? activeTab.title : null,
+        extracted_at: new Date().toISOString(),
+        extractor_version: CURRENT_EXTRACTOR_VERSION,
+        raw_selectors: [],
+        extra_info: "manual_entry",
+      },
+    };
+
+    try {
+      const response = await fetch(`${backendUrl}/api/v1/inbox`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${apiToken}`,
+          "X-API-Token": apiToken,
+        },
+        body: JSON.stringify(payload),
+      });
+
+      manualSaveSpinner.classList.add("hidden");
+
+      if (!response.ok) {
+        let errorDetail = "";
+        try {
+          const errJson = await response.json();
+          if (typeof errJson.detail === "string") {
+            errorDetail = errJson.detail;
+          } else if (Array.isArray(errJson.detail)) {
+            errorDetail = errJson.detail.map((item) => item.msg || JSON.stringify(item)).join("; ");
+          } else {
+            errorDetail = JSON.stringify(errJson);
+          }
+        } catch {
+          errorDetail = await response.text();
+        }
+        showManualStatus("error", `Błąd zapisu (${response.status}): ${errorDetail}`);
+        manualSaveBtn.disabled = false;
+        manualSaveBtnText.textContent = "Zapisz i sparsuj ofertę";
+        return;
+      }
+
+      await response.json();
+      updateConnectionStatus("connected", "Połączono");
+      showManualStatus("success", "🎉 Oferta została zapisana i trafiła do kolejki parsowania AI.");
+      manualPostSaveActions.classList.remove("hidden");
+      manualSaveBtn.disabled = false;
+      manualSaveBtnText.textContent = "Zapisz i sparsuj ofertę";
+    } catch (err) {
+      manualSaveSpinner.classList.add("hidden");
+      manualSaveBtn.disabled = false;
+      manualSaveBtnText.textContent = "Zapisz i sparsuj ofertę";
+      showManualStatus("error", `Błąd sieci: ${err.message}. Sprawdź konfigurację serwera.`);
+    }
+  }
+
+  // Event Listeners — Main View & Manual Entry Actions
   saveJobBtn.addEventListener("click", saveJobOffer);
+  if (openManualEntryBtn) {
+    openManualEntryBtn.addEventListener("click", () => openManualEntryView("unsupported"));
+  }
+  if (openManualFromSupportedBtn) {
+    openManualFromSupportedBtn.addEventListener("click", () => openManualEntryView("supported"));
+  }
+  if (manualBackBtn) {
+    manualBackBtn.addEventListener("click", closeManualEntryView);
+  }
+  if (manualSaveBtn) {
+    manualSaveBtn.addEventListener("click", saveManualJobOffer);
+  }
+  if (manualAddAnotherBtn) {
+    manualAddAnotherBtn.addEventListener("click", resetManualEntryForm);
+  }
 
   // Settings View Navigation
   function showSettings() {
@@ -681,6 +1031,14 @@ document.addEventListener("DOMContentLoaded", async () => {
     settingsView.classList.add("hidden");
     settingsView.classList.remove("active");
     mainView.classList.add("active");
+
+    if (isManualEntryActive) {
+      unsupportedView.classList.add("hidden");
+      supportedContent.classList.add("hidden");
+      manualEntryView.classList.remove("hidden");
+    } else {
+      manualEntryView.classList.add("hidden");
+    }
   }
 
   toggleSettingsBtn.addEventListener("click", showSettings);
@@ -801,12 +1159,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       }
 
       const tabUrl = tab.url;
-      const isSystemPage =
-        tabUrl.startsWith("chrome://") ||
-        tabUrl.startsWith("chrome-extension://") ||
-        tabUrl.startsWith("edge://") ||
-        tabUrl.startsWith("about:") ||
-        tabUrl.startsWith("file://");
+      const isSystemPage = isSystemTabUrl(tabUrl);
 
       if (isSystemPage) {
         showUnsupportedView(tabUrl, true);

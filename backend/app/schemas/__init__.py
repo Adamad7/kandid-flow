@@ -100,6 +100,7 @@ from app.schemas.job import (
     JobLanguageType,
     JobOfferBase,
     JobOfferCreate,
+    JobOfferManualCreate,
     JobOfferRead,
     JobOfferSummaryRead,
     JobOfferUpdate,
@@ -152,6 +153,7 @@ __all__ = [
     # Job Offers
     "JobOfferBase",
     "JobOfferCreate",
+    "JobOfferManualCreate",
     "JobOfferUpdate",
     "JobOfferSummaryRead",
     "JobOfferRead",

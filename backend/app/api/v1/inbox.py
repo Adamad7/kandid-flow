@@ -197,6 +197,8 @@ def _apply_reingest_update(
         existing.company_name = payload.company
     if payload.title and not existing.role_title:
         existing.role_title = payload.title
+    if payload.source_name and not existing.source_name:
+        existing.source_name = payload.source_name
     if payload.notes:
         existing.notes = payload.notes
     if payload.rating > 1 or existing.rating <= 1:
@@ -265,7 +267,7 @@ async def ingest_job_offer(
     db: AsyncSession = Depends(get_db_session),
 ) -> InboxResponse:
     """Ingest a parsed job offer from the Chrome extension and queue it in inbox status."""
-    canonical_url = canonicalize_url(payload.source_url)
+    canonical_url = canonicalize_url(payload.source_url) if payload.source_url else None
 
     # Check for existing offer by title, company, and application_deadline
     existing = await find_duplicate_offer(
@@ -275,8 +277,8 @@ async def ingest_job_offer(
         application_deadline=payload.application_deadline,
     )
 
-    # Fallback to check by canonical URL if not found by title and company
-    if not existing:
+    # Fallback to check by canonical URL for supported portals only
+    if not existing and payload.source_portal != "generic" and canonical_url:
         stmt = select(JobOffer).where(JobOffer.source_url == canonical_url)
         res = await db.execute(stmt)
         existing = res.scalar_one_or_none()
@@ -301,6 +303,7 @@ async def ingest_job_offer(
     job_offer = JobOffer(
         source_url=canonical_url,
         source_portal=payload.source_portal,
+        source_name=payload.source_name,
         company_name=payload.company,
         role_title=payload.title,
         status="inbox",
@@ -325,6 +328,8 @@ async def ingest_job_offer(
         await db.commit()
     except IntegrityError:
         await db.rollback()
+        if payload.source_portal == "generic" or not canonical_url:
+            raise
         stmt = select(JobOffer).where(JobOffer.source_url == canonical_url)
         res = await db.execute(stmt)
         existing = res.scalar_one_or_none()

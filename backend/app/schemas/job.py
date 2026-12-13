@@ -1,12 +1,18 @@
 """Pydantic schemas for Job Offers and Recruitment Pipeline."""
 
+import re
 from datetime import date, datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.schemas.inbox import ExtractedJobPayload, SalaryPeriodType
+from app.schemas.inbox import (
+    ExtractedJobPayload,
+    SalaryPeriodType,
+    _normalize_optional_http_url,
+    _strip_optional_text,
+)
 
 
 def _validate_deadline(v: object) -> date | None:
@@ -38,6 +44,174 @@ def _normalize_llm_work_model(v: object) -> str | None:
     if clean in ("remote", "hybrid", "onsite"):
         return clean
     return None
+
+
+_LLM_PLACEHOLDER_LITERALS = {
+    "",
+    "null",
+    "none",
+    "n/a",
+    "brak",
+    "nie podano",
+    "unknown",
+    "-",
+}
+
+_GENERIC_NON_CITY_TOKENS = {
+    "remote",
+    "zdalnie",
+    "praca zdalna",
+    "polska",
+    "poland",
+    "hybrid",
+    "hybrydowo",
+    "brak",
+    "nie podano",
+    "n/a",
+    "null",
+    "none",
+    "unknown",
+    "-",
+}
+
+
+def _clean_llm_optional_str(v: object) -> str | None:
+    """Strip LLM optional string and convert placeholder literals to None."""
+    if v is None or not isinstance(v, str):
+        return None
+    clean = v.strip()
+    if clean.lower() in _LLM_PLACEHOLDER_LITERALS:
+        return None
+    return clean
+
+
+def _coerce_llm_salary_int(v: object) -> int | None:
+    """Parse positive salary integer from LLM output (supports '8 000', '8k', '10 tys.')."""
+    if v is None or isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        val = int(round(v))
+        return val if val > 0 else None
+    if isinstance(v, str):
+        clean = v.strip().lower()
+        if not clean or clean in _LLM_PLACEHOLDER_LITERALS:
+            return None
+        k_match = re.search(r"(\d+(?:[.,]\d+)?)\s*(?:k\b|tys\.?\b)", clean)
+        if k_match:
+            num = float(k_match.group(1).replace(",", "."))
+            val = int(round(num * 1000))
+            return val if val > 0 else None
+        normalized = re.sub(r"(?<=\d)[\s\u00a0](?=\d{3}\b)", "", clean)
+        normalized = re.sub(r"(?<=\d),(?=\d{3}\b)", "", normalized)
+        num_match = re.search(r"-?\d+(?:[.,]\d+)?", normalized)
+        if not num_match:
+            return None
+        val = int(round(float(num_match.group(0).replace(",", "."))))
+        return val if val > 0 else None
+    return None
+
+
+def _coerce_llm_salary_currency(v: object) -> str | None:
+    """Normalize LLM currency tokens to ISO 3-letter codes."""
+    if v is None or not isinstance(v, str):
+        return None
+    clean = v.strip().lower()
+    if not clean or clean in _LLM_PLACEHOLDER_LITERALS:
+        return None
+    if clean in ("zł", "zl", "złotych", "zlotych", "złoty", "zloty", "pln"):
+        return "PLN"
+    if clean in ("€", "eur", "euro"):
+        return "EUR"
+    if clean in ("$", "usd"):
+        return "USD"
+    if clean in ("£", "gbp"):
+        return "GBP"
+    upper = clean.upper()
+    if len(upper) == 3 and upper.isalpha():
+        return upper
+    return None
+
+
+def _coerce_llm_salary_period(v: object) -> SalaryPeriodType | None:
+    """Normalize LLM salary period tokens to month, day, or hour."""
+    if v is None or not isinstance(v, str):
+        return None
+    clean = v.strip().lower()
+    if not clean or clean in _LLM_PLACEHOLDER_LITERALS:
+        return None
+    if clean in (
+        "month",
+        "monthly",
+        "mies.",
+        "mies",
+        "miesiąc",
+        "miesiac",
+        "miesięcznie",
+        "miesiecznie",
+        "msc",
+        "per month",
+        "m",
+    ):
+        return "month"
+    if clean in (
+        "day",
+        "daily",
+        "dzień",
+        "dzien",
+        "dziennie",
+        "md",
+        "dniówka",
+        "dniowka",
+        "per day",
+        "d",
+    ):
+        return "day"
+    if clean in (
+        "hour",
+        "hourly",
+        "godz.",
+        "godz",
+        "godzina",
+        "godzinę",
+        "godzine",
+        "h",
+        "rbh",
+        "per hour",
+        "hr",
+    ):
+        return "hour"
+    if "mies" in clean or "month" in clean or "msc" in clean:
+        return "month"
+    if "dzie" in clean or "day" in clean:
+        return "day"
+    if "godz" in clean or "hour" in clean or "rbh" in clean:
+        return "hour"
+    return None
+
+
+def _coerce_llm_locations(v: object) -> list[str]:
+    """Normalize LLM location tokens, drop generic non-city placeholders, and dedupe."""
+    if v is None:
+        return []
+    if isinstance(v, str):
+        raw_items = [part.strip() for part in re.split(r"[,;/]", v)]
+    elif isinstance(v, list):
+        raw_items = [str(item).strip() for item in v if item is not None]
+    else:
+        return []
+
+    result: list[str] = []
+    seen: set[str] = set()
+    for item in raw_items:
+        clean = item.strip()
+        if not clean:
+            continue
+        key = clean.lower()
+        if key in _GENERIC_NON_CITY_TOKENS or key in seen:
+            continue
+        seen.add(key)
+        result.append(clean)
+    return result
 
 
 JobStatusType = Literal[
@@ -109,12 +283,65 @@ class JobParsingLLMOutput(BaseModel):
     )
     company_name: str | None = Field(default=None, description="Hiring company name")
     role_title: str | None = Field(default=None, description="Cleaned role title")
+    salary_min: int | None = Field(
+        default=None, description="Explicit minimum salary integer or null"
+    )
+    salary_max: int | None = Field(
+        default=None, description="Explicit maximum salary integer or null"
+    )
+    salary_currency: str | None = Field(
+        default=None, description="3-letter currency code (PLN, EUR, USD, GBP) or null"
+    )
+    salary_period: SalaryPeriodType | None = Field(
+        default=None, description="Salary period: month, day, hour, or null"
+    )
+    locations: list[str] = Field(
+        default_factory=list, description="Office city names mentioned in the offer"
+    )
+    contract_type: str | None = Field(
+        default=None, description="Contract type (B2B, UoP, UZ, UoD) or null"
+    )
 
     @field_validator("work_model", mode="before")
     @classmethod
     def coerce_work_model(cls, v: object) -> str | None:
         """Normalize empty or non-literal LLM work_model outputs to None."""
         return _normalize_llm_work_model(v)
+
+    @field_validator("salary_min", "salary_max", mode="before")
+    @classmethod
+    def coerce_salary_bound(cls, v: object) -> int | None:
+        return _coerce_llm_salary_int(v)
+
+    @field_validator("salary_currency", mode="before")
+    @classmethod
+    def coerce_salary_currency(cls, v: object) -> str | None:
+        return _coerce_llm_salary_currency(v)
+
+    @field_validator("salary_period", mode="before")
+    @classmethod
+    def coerce_salary_period(cls, v: object) -> SalaryPeriodType | None:
+        return _coerce_llm_salary_period(v)
+
+    @field_validator("locations", mode="before")
+    @classmethod
+    def coerce_locations(cls, v: object) -> list[str]:
+        return _coerce_llm_locations(v)
+
+    @field_validator("company_name", "role_title", "contract_type", mode="before")
+    @classmethod
+    def clean_optional_strings(cls, v: object) -> str | None:
+        return _clean_llm_optional_str(v)
+
+    @model_validator(mode="after")
+    def normalize_salary_order(self) -> "JobParsingLLMOutput":
+        if (
+            self.salary_min is not None
+            and self.salary_max is not None
+            and self.salary_min > self.salary_max
+        ):
+            self.salary_min, self.salary_max = self.salary_max, self.salary_min
+        return self
 
     model_config = ConfigDict(extra="ignore")
 
@@ -145,9 +372,14 @@ class JobParsingMicroLLMOutput(BaseModel):
 class JobOfferBase(BaseModel):
     """Base fields shared across Job Offer operations."""
 
-    source_url: str = Field(..., description="Original URL of the job posting")
+    source_url: str | None = Field(default=None, description="Original URL of the job posting")
     source_portal: JobPortalType = Field(
         default="generic", description="Portal origin of the offer"
+    )
+    source_name: str | None = Field(
+        default=None,
+        max_length=255,
+        description="Custom human-readable source name (e.g. 'Facebook', tab title)",
     )
     company_name: str | None = Field(default=None, description="Hiring company name")
     role_title: str | None = Field(default=None, description="Position / job title")
@@ -214,11 +446,70 @@ class JobOfferCreate(JobOfferBase):
     )
 
 
+class JobOfferManualCreate(BaseModel):
+    """Schema for manually creating a job offer from outside supported portals."""
+
+    role_title: str | None = Field(default=None, max_length=255)
+    company_name: str | None = Field(default=None, max_length=255)
+    salary_min: int | None = Field(default=None, ge=0)
+    salary_max: int | None = Field(default=None, ge=0)
+    salary_currency: str | None = Field(default=None, max_length=10)
+    salary_period: SalaryPeriodType | None = Field(default=None)
+    rating: int = Field(default=1, ge=1, le=5)
+    description_text: str = Field(default="")
+    source_url: str | None = Field(default=None)
+    source_name: str | None = Field(default=None, max_length=255)
+    notes: str | None = Field(default=None)
+
+    @field_validator("role_title", "company_name", "source_name", "notes", mode="before")
+    @classmethod
+    def strip_optional_fields(cls, v: object) -> str | None:
+        return _strip_optional_text(v)
+
+    @field_validator("description_text", mode="before")
+    @classmethod
+    def strip_description(cls, v: object) -> str:
+        if v is None:
+            return ""
+        return str(v).strip()
+
+    @field_validator("source_url", mode="before")
+    @classmethod
+    def validate_source_url(cls, v: object) -> str | None:
+        return _normalize_optional_http_url(v)
+
+    @field_validator("salary_currency", mode="before")
+    @classmethod
+    def normalize_currency(cls, v: object) -> str | None:
+        cleaned = _strip_optional_text(v)
+        return cleaned.upper() if cleaned else None
+
+    @field_validator("salary_period", mode="before")
+    @classmethod
+    def normalize_period(cls, v: object) -> object:
+        if isinstance(v, str) and not v.strip():
+            return None
+        return v
+
+    @model_validator(mode="after")
+    def validate_manual_offer(self) -> "JobOfferManualCreate":
+        if (
+            self.salary_min is not None
+            and self.salary_max is not None
+            and self.salary_min > self.salary_max
+        ):
+            raise ValueError("Minimalne wynagrodzenie nie może być większe niż maksymalne.")
+        if not (self.description_text.strip() or self.role_title):
+            raise ValueError("Podaj opis oferty lub nazwę stanowiska.")
+        return self
+
+
 class JobOfferUpdate(BaseModel):
     """Schema for updating an existing Job Offer (all fields optional)."""
 
     source_url: str | None = None
     source_portal: JobPortalType | None = None
+    source_name: str | None = Field(default=None, max_length=255)
     company_name: str | None = None
     role_title: str | None = None
     status: JobStatusType | None = None
@@ -239,6 +530,16 @@ class JobOfferUpdate(BaseModel):
     rating: int | None = Field(default=None, ge=1, le=5, description="Offer priority/rating (1-5)")
     structured_data: StructuredJobData | None = None
     notes: str | None = None
+
+    @field_validator("source_url", mode="before")
+    @classmethod
+    def validate_source_url(cls, v: object) -> str | None:
+        return _normalize_optional_http_url(v)
+
+    @field_validator("source_name", mode="before")
+    @classmethod
+    def strip_source_name(cls, v: object) -> str | None:
+        return _strip_optional_text(v)
 
     @field_validator("application_deadline", mode="before")
     @classmethod

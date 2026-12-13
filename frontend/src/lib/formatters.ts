@@ -1,5 +1,5 @@
 import type { JobOfferRead, JobOfferSummaryRead } from "../types";
-import { STATUS_COLORS } from "./constants";
+import { PORTAL_LABELS, STATUS_COLORS } from "./constants";
 
 export function formatSalary(
   min?: number | null,
@@ -206,6 +206,32 @@ export function formatRelativeCreatedDate(
   }
 
   return { text, fullDate };
+}
+
+/**
+ * Checks whether a URL string parses cleanly with http: or https: protocol.
+ */
+export function isExternalHttpUrl(url?: string | null): boolean {
+  if (!url || !url.trim()) return false;
+  try {
+    const parsed = new URL(url.trim());
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Returns the custom source name if provided, otherwise falls back to portal display label.
+ */
+export function getJobSourceLabel(
+  job: Pick<JobOfferSummaryRead, "source_portal" | "source_name">
+): string {
+  return (
+    job.source_name?.trim() ||
+    PORTAL_LABELS[job.source_portal] ||
+    job.source_portal
+  );
 }
 
 /**

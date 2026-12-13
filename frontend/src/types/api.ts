@@ -68,8 +68,9 @@ export interface ExtractorDiagnosticMetadata {
 }
 
 export interface ExtractedJobPayload {
-  source_url: string;
+  source_url?: string | null;
   source_portal: SourcePortalType;
+  source_name?: string | null;
   title?: string | null;
   company?: string | null;
   location_raw?: string | null;
@@ -343,8 +344,9 @@ export interface StructuredJobData {
 }
 
 export interface JobOfferBase {
-  source_url: string;
+  source_url?: string | null;
   source_portal: JobPortalType;
+  source_name?: string | null;
   company_name?: string | null;
   role_title?: string | null;
   status: JobStatusType;
@@ -372,9 +374,24 @@ export interface JobOfferCreate extends JobOfferBase {
   structured_data?: StructuredJobData | null;
 }
 
+export interface JobOfferManualCreate {
+  role_title?: string | null;
+  company_name?: string | null;
+  salary_min?: number | null;
+  salary_max?: number | null;
+  salary_currency?: string | null;
+  salary_period?: SalaryPeriodType | null;
+  rating?: number;
+  description_text?: string;
+  source_url?: string | null;
+  source_name?: string | null;
+  notes?: string | null;
+}
+
 export interface JobOfferUpdate {
-  source_url?: string;
+  source_url?: string | null;
   source_portal?: JobPortalType;
+  source_name?: string | null;
   company_name?: string | null;
   role_title?: string | null;
   status?: JobStatusType;

@@ -77,6 +77,14 @@
           </div>
         </div>
 
+        <button id="open-manual-from-supported-btn" type="button" class="secondary-btn manual-trigger-btn hidden">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="12" y1="5" x2="12" y2="19"/>
+            <line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+          <span>Dodaj ofertę ręcznie</span>
+        </button>
+
         <!-- Offer Rating / Priority -->
         <div class="form-group rating-form-group">
           <label class="field-label" for="rating-stars">
@@ -170,6 +178,14 @@
           </p>
         </div>
 
+        <button id="open-manual-entry-btn" type="button" class="primary-btn manual-trigger-btn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="12" y1="5" x2="12" y2="19"/>
+            <line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+          <span>Dodaj ofertę ręcznie</span>
+        </button>
+
         <div class="supported-portals-section">
           <div class="supported-portals-header">Obsługiwane serwisy:</div>
           <div class="portals-list">
@@ -214,6 +230,177 @@
               <span class="portal-status-badge">Obsługiwany</span>
             </div>
           </div>
+        </div>
+      </section>
+
+      <!-- Manual Job Entry View -->
+      <section id="manual-entry-view" class="manual-entry-view hidden">
+        <div class="manual-header">
+          <button id="manual-back-btn" type="button" class="manual-back-btn">&larr; Wróć</button>
+          <h2 class="manual-title">Dodaj ofertę ręcznie</h2>
+        </div>
+
+        <div class="manual-hint-box">
+          Możesz wkleić całą treść oferty w pole opisu — AI automatycznie uzupełni brakujące pola (np. stanowisko, firmę, zarobki). Jeśli czegoś brakuje w opisie, pozostanie puste.
+        </div>
+
+        <div class="form-group">
+          <label for="manual-title" class="field-label">
+            <span>Nazwa stanowiska</span>
+            <span class="optional-tag">(opcjonalnie)</span>
+          </label>
+          <input
+            type="text"
+            id="manual-title"
+            maxlength="255"
+            placeholder="np. Junior Frontend Developer"
+          >
+        </div>
+
+        <div class="form-group">
+          <label for="manual-company" class="field-label">
+            <span>Firma</span>
+            <span class="optional-tag">(opcjonalnie)</span>
+          </label>
+          <input
+            type="text"
+            id="manual-company"
+            maxlength="255"
+            placeholder="np. Acme Software Sp. z o.o."
+          >
+        </div>
+
+        <div class="form-group">
+          <label class="field-label">
+            <span>Zarobki</span>
+            <span class="optional-tag">(opcjonalnie)</span>
+          </label>
+          <div class="manual-grid-2">
+            <input
+              type="number"
+              id="manual-salary-min"
+              min="0"
+              step="1"
+              placeholder="Od"
+              aria-label="Wynagrodzenie minimalne"
+            >
+            <input
+              type="number"
+              id="manual-salary-max"
+              min="0"
+              step="1"
+              placeholder="Do"
+              aria-label="Wynagrodzenie maksymalne"
+            >
+          </div>
+          <div class="manual-grid-2">
+            <select id="manual-salary-currency" aria-label="Waluta wynagrodzenia">
+              <option value="PLN" selected>PLN</option>
+              <option value="EUR">EUR</option>
+              <option value="USD">USD</option>
+              <option value="GBP">GBP</option>
+            </select>
+            <select id="manual-salary-period" aria-label="Okres rozliczeniowy">
+              <option value="month" selected>Miesięcznie</option>
+              <option value="day">Dziennie</option>
+              <option value="hour">Godzinowo</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group rating-form-group">
+          <label class="field-label" for="manual-rating-stars">
+            <span>Priorytet (ranga oferty):</span>
+            <span id="manual-rating-text-hint" class="rating-text-hint">1 — Mało ważna</span>
+          </label>
+          <div class="rating-selector-wrapper">
+            <div id="manual-rating-stars" class="rating-stars" data-rating="1" data-active-color="1" role="radiogroup" aria-label="Priorytet oferty (od 1 do 5)">
+              <button type="button" class="star-btn active" data-rating="1" role="radio" aria-checked="true" aria-label="Ranga 1: Mało ważna" title="1 — Mało ważna">
+                <svg class="star-icon" viewBox="0 0 24 24" width="22" height="22">
+                  <path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/>
+                </svg>
+              </button>
+              <button type="button" class="star-btn" data-rating="2" role="radio" aria-checked="false" aria-label="Ranga 2: Standardowa" title="2 — Standardowa">
+                <svg class="star-icon" viewBox="0 0 24 24" width="22" height="22">
+                  <path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/>
+                </svg>
+              </button>
+              <button type="button" class="star-btn" data-rating="3" role="radio" aria-checked="false" aria-label="Ranga 3: Umiarkowana" title="3 — Umiarkowana">
+                <svg class="star-icon" viewBox="0 0 24 24" width="22" height="22">
+                  <path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/>
+                </svg>
+              </button>
+              <button type="button" class="star-btn" data-rating="4" role="radio" aria-checked="false" aria-label="Ranga 4: Ważna" title="4 — Ważna">
+                <svg class="star-icon" viewBox="0 0 24 24" width="22" height="22">
+                  <path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/>
+                </svg>
+              </button>
+              <button type="button" class="star-btn" data-rating="5" role="radio" aria-checked="false" aria-label="Ranga 5: Priorytet" title="5 — Priorytet">
+                <svg class="star-icon" viewBox="0 0 24 24" width="22" height="22">
+                  <path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/>
+                </svg>
+              </button>
+            </div>
+            <div class="rating-scale-legend">
+              <span>1: mało ważna</span>
+              <span>5: priorytet</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="manual-source-name" class="field-label">
+            <span>Źródło</span>
+            <span class="optional-tag">(opcjonalnie)</span>
+          </label>
+          <input
+            type="text"
+            id="manual-source-name"
+            maxlength="255"
+            placeholder="np. Facebook, grupa junior/staż z fb..."
+          >
+        </div>
+
+        <div class="form-group">
+          <label for="manual-source-url" class="field-label">
+            <span>Link</span>
+            <span class="optional-tag">(opcjonalnie)</span>
+          </label>
+          <input
+            type="url"
+            id="manual-source-url"
+            placeholder="https://... (opcjonalnie)"
+            spellcheck="false"
+          >
+        </div>
+
+        <div class="form-group">
+          <label for="manual-description" class="field-label">
+            <span>Opis oferty</span>
+          </label>
+          <textarea
+            id="manual-description"
+            rows="5"
+            placeholder="Wklej pełną treść ogłoszenia — AI uzupełni puste pola..."
+          ></textarea>
+        </div>
+
+        <div class="actions">
+          <button id="manual-save-btn" type="button" class="primary-btn">
+            <span class="btn-spinner hidden" id="manual-save-spinner"></span>
+            <span id="manual-save-btn-text">Zapisz i sparsuj ofertę</span>
+          </button>
+        </div>
+
+        <div id="manual-status-message" class="status-banner hidden"></div>
+
+        <div id="manual-post-save-actions" class="manual-post-save-actions hidden">
+          <a href="http://localhost:5173" target="_blank" rel="noreferrer" class="link-btn">
+            🚀 Otwórz tablicę w KandidFlow &rarr;
+          </a>
+          <button id="manual-add-another-btn" type="button" class="secondary-btn">
+            Dodaj kolejną ofertę
+          </button>
         </div>
       </section>
     </main>

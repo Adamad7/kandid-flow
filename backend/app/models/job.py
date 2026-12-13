@@ -27,10 +27,11 @@ class JobOffer(Base):
         default=uuid.uuid4,
         server_default=text("gen_random_uuid()"),
     )
-    source_url: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    source_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     source_portal: Mapped[str] = mapped_column(
         String(50), nullable=False, default="generic", server_default="generic"
     )
+    source_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     company_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     role_title: Mapped[str | None] = mapped_column(String(255), nullable=True)
     status: Mapped[str] = mapped_column(
@@ -95,6 +96,12 @@ class JobOffer(Base):
             func.lower(func.trim(role_title)),
         ),
         Index("ix_job_offers_tags_gin", "tags", postgresql_using="gin"),
+        Index(
+            "uq_job_offers_portal_source_url",
+            "source_url",
+            unique=True,
+            postgresql_where=text("source_url IS NOT NULL AND source_portal <> 'generic'"),
+        ),
         CheckConstraint("rating >= 1 AND rating <= 5", name="ck_job_offers_rating_range"),
         CheckConstraint(
             "status IN ('inbox', 'parsing', 'failed_parsing', 'ready', "

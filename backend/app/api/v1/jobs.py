@@ -16,11 +16,13 @@ from app.schemas.followup import (
     FollowUpGenerateRequest,
     FollowUpGenerateResponse,
 )
+from app.schemas.inbox import ExtractedJobPayload, ExtractorDiagnosticMetadata
 from app.schemas.job import (
     JobBatchDelete,
     JobBatchResult,
     JobBatchStatusUpdate,
     JobLanguageType,
+    JobOfferManualCreate,
     JobOfferRead,
     JobOfferSummaryRead,
     JobOfferUpdate,
@@ -31,7 +33,8 @@ from app.schemas.job import (
 from app.schemas.realtime import RealtimeEventPayload
 from app.services.attachment_service import AttachmentService
 from app.services.events_broadcaster import events_broadcaster
-from app.services.job_parser import job_parser_worker, reparse_job_by_id
+from app.services.heuristic_job_parser import detect_contract_type, detect_language
+from app.services.job_parser import canonicalize_url, job_parser_worker, reparse_job_by_id
 from app.services.job_state_service import (
     sync_batch_applied_events,
     sync_job_application_event,
@@ -147,6 +150,78 @@ async def list_jobs(
     job_ids = [rec.id for rec in records]
     next_interviews = await _get_next_interviews_batch(job_ids, db)
     return [_to_job_offer_summary_read(rec, next_interviews.get(rec.id)) for rec in records]
+
+
+@router.post(
+    "",
+    response_model=JobOfferRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a manual job offer from outside supported portals",
+)
+async def create_manual_job(
+    payload: JobOfferManualCreate,
+    db: AsyncSession = Depends(get_db_session),
+) -> JobOfferRead:
+    """Create a generic job offer manually and enqueue it for AI parsing."""
+    canonical_url = canonicalize_url(payload.source_url) if payload.source_url else None
+    effective_currency = payload.salary_currency or "PLN"
+    effective_period = payload.salary_period or "month"
+
+    raw_payload_model = ExtractedJobPayload(
+        source_url=canonical_url,
+        source_portal="generic",
+        source_name=payload.source_name,
+        title=payload.role_title,
+        company=payload.company_name,
+        salary_min=payload.salary_min,
+        salary_max=payload.salary_max,
+        salary_currency=effective_currency,
+        salary_period=effective_period,
+        description_text=payload.description_text,
+        rating=payload.rating,
+        notes=payload.notes,
+        custom_metadata=ExtractorDiagnosticMetadata(extra_info="manual_web_entry"),
+    )
+    raw_dict = raw_payload_model.model_dump(mode="json")
+
+    detected_language = detect_language(payload.description_text, payload.role_title)
+    detected_contract = detect_contract_type(None, None, payload.description_text)
+
+    job_offer = JobOffer(
+        source_url=canonical_url,
+        source_portal="generic",
+        source_name=payload.source_name,
+        company_name=payload.company_name,
+        role_title=payload.role_title,
+        status="inbox",
+        language=detected_language,
+        contract_type=detected_contract,
+        salary_min=payload.salary_min,
+        salary_max=payload.salary_max,
+        salary_currency=effective_currency,
+        salary_period=effective_period,
+        rating=payload.rating,
+        raw_payload=raw_dict,
+        notes=payload.notes,
+    )
+
+    db.add(job_offer)
+    await db.commit()
+    await db.refresh(job_offer)
+    job_parser_worker.notify()
+
+    logger.info("Created manual job offer %s (source_name=%s)", job_offer.id, payload.source_name)
+    await events_broadcaster.broadcast(
+        "job_created",
+        RealtimeEventPayload(
+            job_id=job_offer.id,
+            role_title=job_offer.role_title,
+            company_name=job_offer.company_name,
+            status=job_offer.status,
+            message="Nowa oferta została zarejestrowana",
+        ),
+    )
+    return _to_job_offer_read(job_offer, None)
 
 
 @router.get(

@@ -37,6 +37,7 @@ import type {
   JobAttachmentRead,
   JobBatchResult,
   JobLanguageType,
+  JobOfferManualCreate,
   JobOfferRead,
   JobOfferSummaryRead,
   JobOfferUpdate,
@@ -141,6 +142,13 @@ export const api = {
 
     get: (jobId: string): Promise<JobOfferRead> => {
       return request<JobOfferRead>(`/api/v1/jobs/${jobId}`);
+    },
+
+    createManual: (data: JobOfferManualCreate): Promise<JobOfferRead> => {
+      return request<JobOfferRead>("/api/v1/jobs", {
+        method: "POST",
+        body: JSON.stringify(data),
+      });
     },
 
     update: (jobId: string, data: JobOfferUpdate): Promise<JobOfferRead> => {

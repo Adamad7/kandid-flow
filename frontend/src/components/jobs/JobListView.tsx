@@ -25,6 +25,7 @@ import {
   Users,
   Award,
   Inbox,
+  Plus,
 } from "lucide-react";
 import { api } from "../../lib/api";
 import type {
@@ -34,6 +35,7 @@ import type {
 } from "../../types";
 import type { JobRealtimeHint } from "../../hooks/useRealtime";
 import { FollowUpModal } from "../modals/FollowUpModal";
+import { AddManualJobModal } from "./AddManualJobModal";
 import {
   LANGUAGE_BADGE_STYLES,
   LANGUAGE_LABELS,
@@ -45,6 +47,7 @@ import {
   formatSalary,
   getSalaryPeriodLabel,
   getUnifiedJobStatus,
+  isExternalHttpUrl,
   normalizeJobOfferUrl,
 } from "../../lib/formatters";
 import { cn } from "../../lib/utils";
@@ -158,6 +161,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
   const [followUpJob, setFollowUpJob] = useState<
     JobOfferSummaryRead | JobOfferRead | null
   >(null);
+  const [isAddManualModalOpen, setIsAddManualModalOpen] = useState(false);
 
   // Context menu portal state
   const [activeMenu, setActiveMenu] = useState<{
@@ -543,13 +547,14 @@ export const JobListView: React.FC<JobListViewProps> = ({
           const q = searchTerm.toLowerCase();
           const matchTitle = (job.role_title || "").toLowerCase().includes(q);
           const matchCompany = (job.company_name || "").toLowerCase().includes(q);
+          const matchSource = (job.source_name || "").toLowerCase().includes(q);
           const matchLocation = (job.locations || []).some((l) =>
             l.toLowerCase().includes(q)
           );
           const matchTech = (
             job.structured_data?.tech_stack || []
           ).some((t) => t.toLowerCase().includes(q));
-          if (!matchTitle && !matchCompany && !matchLocation && !matchTech) {
+          if (!matchTitle && !matchCompany && !matchSource && !matchLocation && !matchTech) {
             return false;
           }
         }
@@ -785,8 +790,8 @@ export const JobListView: React.FC<JobListViewProps> = ({
 
       {/* Control Bar: Search & Filters */}
       <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-none dark:border-transparent dark:bg-neutral-900">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex flex-1 items-center gap-3 max-w-xl">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-1 items-center gap-3 min-w-[260px] max-w-xl">
             <div className="relative flex-1">
               <Search className="absolute left-3.5 top-2.5 h-4 w-4 text-indigo-500 dark:text-indigo-400" />
               <Input
@@ -823,6 +828,18 @@ export const JobListView: React.FC<JobListViewProps> = ({
               <RefreshCw className="h-3.5 w-3.5" />
             </Button>
           </div>
+
+          {!isArchive && (
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={() => setIsAddManualModalOpen(true)}
+              className="h-9.5 px-3.5 text-xs shrink-0 rounded-xl"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Dodaj ofertę
+            </Button>
+          )}
         </div>
 
         {/* Collapsible Filters */}
@@ -1687,7 +1704,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
               </>
             )}
 
-            {activeMenu.job.source_url && (
+            {isExternalHttpUrl(activeMenu.job.source_url) && (
               <a
                 href={normalizeJobOfferUrl(activeMenu.job.source_url)}
                 target="_blank"
@@ -1809,6 +1826,20 @@ export const JobListView: React.FC<JobListViewProps> = ({
           job={followUpJob}
           isOpen={!!followUpJob}
           onClose={() => setFollowUpJob(null)}
+        />
+      )}
+
+      {/* Manual Job Creation Modal */}
+      {!isArchive && (
+        <AddManualJobModal
+          isOpen={isAddManualModalOpen}
+          onClose={() => setIsAddManualModalOpen(false)}
+          onCreated={(created) =>
+            setJobs((prev) => [
+              created,
+              ...prev.filter((j) => j.id !== created.id),
+            ])
+          }
         />
       )}
     </div>

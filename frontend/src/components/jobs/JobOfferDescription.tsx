@@ -9,7 +9,7 @@ import {
   Loader2,
 } from "lucide-react";
 import type { JobOfferRead, JobOfferSummaryRead } from "../../types";
-import { normalizeJobOfferUrl } from "../../lib/formatters";
+import { isExternalHttpUrl, normalizeJobOfferUrl } from "../../lib/formatters";
 import { cn } from "../../lib/utils";
 
 interface JobOfferDescriptionProps {
@@ -503,7 +503,7 @@ export const JobOfferDescription: React.FC<JobOfferDescriptionProps> = ({
           Dla tej oferty nie zarejestrowano jeszcze pełnego tekstu ogłoszenia z
           portalu źródłowego.
         </p>
-        {job.source_url && (
+        {isExternalHttpUrl(job.source_url) && (
           <div className="mt-4">
             <a
               href={normalizeJobOfferUrl(job.source_url)}

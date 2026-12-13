@@ -688,6 +688,8 @@ body {
 input[type="url"],
 input[type="password"],
 input[type="text"],
+input[type="number"],
+select,
 textarea {
   width: 100%;
   padding: 9px 12px;
@@ -700,7 +702,12 @@ textarea {
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
+select {
+  cursor: pointer;
+}
+
 input:focus,
+select:focus,
 textarea:focus {
   outline: none;
   border-color: var(--border-focus);
@@ -1070,6 +1077,96 @@ textarea {
 
 .test-result-text.error {
   color: #ef4444;
+}
+
+/* Manual Job Entry View */
+.manual-trigger-btn {
+  width: 100%;
+  flex: none;
+}
+
+.manual-trigger-btn.hidden {
+  display: none;
+}
+
+.manual-entry-view {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.manual-entry-view.hidden {
+  display: none;
+}
+
+.manual-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.manual-back-btn {
+  background-color: var(--bg-tertiary);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-control);
+  padding: 5px 10px;
+  font-size: 12.5px;
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.manual-back-btn:hover {
+  background-color: var(--border-color);
+}
+
+.manual-back-btn:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+.manual-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.manual-hint-box {
+  background: var(--brand-tag-bg);
+  border: 1px solid var(--brand-tag-border);
+  border-radius: var(--radius-control);
+  padding: 9px 11px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.manual-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.manual-post-save-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: stretch;
+  margin-top: 2px;
+}
+
+.manual-post-save-actions .link-btn {
+  text-align: center;
+}
+
+.manual-post-save-actions.hidden {
+  display: none;
 }
 
 @keyframes spin {

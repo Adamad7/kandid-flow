@@ -29,6 +29,7 @@ from app.services.heuristic_job_parser import (
     META_REASONING_REGEX,
     PAREN_REMARKS_REGEX,
     TRANSITIONAL_HYBRID_REGEX,
+    detect_contract_type,
     parse_job_heuristically,
     prepare_description_for_llm,
     sanitize_work_model_details,
@@ -153,7 +154,7 @@ def _merge_tech_stack_case_insensitive(*lists: list[str]) -> list[str]:
 def _coerce_llm_list_fields(raw_dict: dict[str, object]) -> dict[str, object]:
     """Ensure list fields in raw LLM dictionary are lists rather than None."""
     coerced = dict(raw_dict)
-    for field_name in ("must_have", "nice_to_have", "tech_stack", "benefits"):
+    for field_name in ("must_have", "nice_to_have", "tech_stack", "benefits", "locations"):
         val = coerced.get(field_name)
         if val is None:
             coerced[field_name] = []
@@ -437,8 +438,25 @@ class JobParserWorker:
                 if heuristic.work_model is not None:
                     job.work_model = heuristic.work_model
                 job.work_model_details = heuristic.work_model_details
+                if (
+                    job.salary_min is None
+                    and job.salary_max is None
+                    and (heuristic.salary_min is not None or heuristic.salary_max is not None)
+                ):
+                    job.salary_min = heuristic.salary_min
+                    job.salary_max = heuristic.salary_max
+                    if heuristic.salary_currency:
+                        job.salary_currency = heuristic.salary_currency
+                    if heuristic.salary_period:
+                        job.salary_period = heuristic.salary_period
 
-            elif mode == "hybrid" and heuristic.is_well_structured:
+            elif (
+                mode == "hybrid"
+                and heuristic.is_well_structured
+                and job.source_portal != "generic"
+                and bool(job.role_title)
+                and bool(job.company_name)
+            ):
                 logger.info("Executing Micro-AI hybrid parsing for structured job %s", job.id)
                 compressed_desc = prepare_description_for_llm(raw_text, max_chars=3000)
                 lang_rule = _build_language_rule(heuristic.language)
@@ -523,9 +541,11 @@ class JobParserWorker:
                     job.work_model_details = heuristic.work_model_details
 
             else:
-                # Full-AI branch (mode == 'ai' or unstructured offer in mode == 'hybrid')
+                # Full-AI branch (mode == 'ai', generic/incomplete offer, or unstructured in hybrid)
                 logger.info("Executing Full-AI parsing for job %s (mode=%s)", job.id, mode)
-                compressed_desc = prepare_description_for_llm(raw_text, max_chars=4500)
+                compressed_desc = prepare_description_for_llm(
+                    raw_text, max_chars=4500, strip_about_us=bool(company)
+                )
                 include_work_model_rule = heuristic.needs_work_model_ai_check or job.work_model in (
                     "remote",
                     None,
@@ -536,6 +556,15 @@ class JobParserWorker:
                 )
                 language_prompt_block = f"\n\n{_build_language_rule(heuristic.language)}"
 
+                no_hallucination_rule = (
+                    "\n\nNO-HALLUCINATION RULE: If a field (especially salary_min, salary_max, "
+                    "salary_currency, salary_period, company_name, role_title, locations, "
+                    "contract_type, or application_deadline) is NOT explicitly mentioned in the "
+                    "offer text, return null (or [] for lists). NEVER invent or estimate salary "
+                    "or missing fields. Convert shorthand like '8-12k' or '10 tys.' to full "
+                    "integers (8000, 12000, 10000)."
+                )
+
                 system_prompt = (
                     "You are an ATS Recruitment Assistant. Extract structured information from "
                     "the job posting and return JSON with: role_summary (concise 2-sentence "
@@ -543,13 +572,29 @@ class JobParserWorker:
                     "specific tools/languages), benefits (list), experience_level "
                     "(Intern/Junior/Mid/Senior/Lead), work_model (remote/hybrid/onsite), "
                     "work_model_details (concise schedule max 10 words or null), "
-                    "application_deadline (YYYY-MM-DD or null), company_name, role_title."
-                    f"{work_model_prompt_block}{language_prompt_block}"
+                    "application_deadline (YYYY-MM-DD or null), company_name, role_title, "
+                    "salary_min (integer or null), salary_max (integer or null), "
+                    "salary_currency (PLN/EUR/USD/GBP or null), "
+                    "salary_period (month/day/hour or null), "
+                    "locations (list of office cities), "
+                    "contract_type (B2B/UoP/UZ/UoD or null)."
+                    f"{no_hallucination_rule}{work_model_prompt_block}{language_prompt_block}"
                 )
 
                 initial_model_info = (
                     f"Initial Work Model Tag: {job.work_model or 'Not specified'} "
                     f"({job.work_model_details or ''})"
+                )
+                existing_salary_info = ""
+                if job.salary_min is not None or job.salary_max is not None:
+                    sal_min_str = job.salary_min if job.salary_min is not None else "?"
+                    sal_max_str = job.salary_max if job.salary_max is not None else "?"
+                    existing_salary_info = (
+                        f"\nKnown Salary: {sal_min_str} - {sal_max_str} "
+                        f"{job.salary_currency or ''} / {job.salary_period or ''}".rstrip()
+                    )
+                existing_locations_info = (
+                    f"\nKnown Locations: {', '.join(job.locations)}" if job.locations else ""
                 )
                 initial_tech_stack_info = (
                     "\nExplicit Portal Tech Stack:\n" + "\n".join(f"- {t}" for t in tech_stack_raw)
@@ -564,7 +609,8 @@ class JobParserWorker:
 
                 user_prompt = (
                     f"Title: {title}\nCompany: {company}\n"
-                    f"{initial_model_info}{initial_tech_stack_info}{reqs_block}\n\n"
+                    f"{initial_model_info}{existing_salary_info}{existing_locations_info}"
+                    f"{initial_tech_stack_info}{reqs_block}\n\n"
                     f"Description:\n{compressed_desc}"
                 )
 
@@ -602,6 +648,28 @@ class JobParserWorker:
                     job.company_name = ai_out.company_name
                 if not job.role_title and ai_out.role_title:
                     job.role_title = ai_out.role_title
+                if not job.locations and ai_out.locations:
+                    job.locations = ai_out.locations
+                if not job.contract_type and ai_out.contract_type:
+                    job.contract_type = (
+                        detect_contract_type(ai_out.contract_type, None, "") or ai_out.contract_type
+                    )
+
+                if job.salary_min is None and job.salary_max is None:
+                    if ai_out.salary_min is not None or ai_out.salary_max is not None:
+                        job.salary_min = ai_out.salary_min
+                        job.salary_max = ai_out.salary_max
+                        if ai_out.salary_currency:
+                            job.salary_currency = ai_out.salary_currency
+                        if ai_out.salary_period:
+                            job.salary_period = ai_out.salary_period
+                    elif heuristic.salary_min is not None or heuristic.salary_max is not None:
+                        job.salary_min = heuristic.salary_min
+                        job.salary_max = heuristic.salary_max
+                        if heuristic.salary_currency:
+                            job.salary_currency = heuristic.salary_currency
+                        if heuristic.salary_period:
+                            job.salary_period = heuristic.salary_period
 
                 if ai_out.work_model:
                     job.work_model = ai_out.work_model

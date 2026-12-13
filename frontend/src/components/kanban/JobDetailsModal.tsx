@@ -43,13 +43,14 @@ import {
   LANGUAGE_BADGE_STYLES,
   LANGUAGE_LABELS,
   LANGUAGE_SHORT_LABELS,
-  PORTAL_LABELS,
   WORK_MODEL_LABELS,
 } from "../../lib/constants";
 import {
   formatDeadline,
   formatSalary,
+  getJobSourceLabel,
   getSalaryPeriodLabel,
+  isExternalHttpUrl,
   normalizeJobOfferUrl,
 } from "../../lib/formatters";
 import { cn } from "../../lib/utils";
@@ -775,22 +776,31 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
               </button>
             )}
 
-            {job.source_url ? (
-              <a
-                href={normalizeJobOfferUrl(job.source_url)}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium text-indigo-600 bg-indigo-50/80 hover:bg-indigo-100 border border-indigo-200/60 dark:text-indigo-300 dark:bg-indigo-950/40 dark:hover:bg-indigo-950/70 dark:border-indigo-800/50 transition-colors"
-                title="Otwórz oryginalną ofertę pracy w nowej karcie"
-              >
-                <span>{PORTAL_LABELS[job.source_portal] || job.source_portal}</span>
-                <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-              </a>
-            ) : (
-              <span className="inline-flex items-center h-8 px-2.5 rounded-lg text-xs font-medium text-slate-600 bg-white border border-slate-200/80 dark:text-neutral-300 dark:bg-neutral-900 dark:border-neutral-700/80">
-                {PORTAL_LABELS[job.source_portal] || job.source_portal}
-              </span>
-            )}
+            {(() => {
+              const sourceLabel = getJobSourceLabel(job);
+              if (isExternalHttpUrl(job.source_url)) {
+                return (
+                  <a
+                    href={normalizeJobOfferUrl(job.source_url)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium text-indigo-600 bg-indigo-50/80 hover:bg-indigo-100 border border-indigo-200/60 dark:text-indigo-300 dark:bg-indigo-950/40 dark:hover:bg-indigo-950/70 dark:border-indigo-800/50 transition-colors"
+                    title={`${sourceLabel} — Otwórz oryginalną ofertę pracy w nowej karcie`}
+                  >
+                    <span className="max-w-[240px] truncate">{sourceLabel}</span>
+                    <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                  </a>
+                );
+              }
+              return (
+                <span
+                  className="inline-flex items-center h-8 px-2.5 rounded-lg text-xs font-medium text-slate-600 bg-white border border-slate-200/80 dark:text-neutral-300 dark:bg-neutral-900 dark:border-neutral-700/80"
+                  title={sourceLabel}
+                >
+                  <span className="max-w-[240px] truncate">{sourceLabel}</span>
+                </span>
+              );
+            })()}
           </div>
 
           {/* Right: Stage Transition & Terminal Icon Actions */}
