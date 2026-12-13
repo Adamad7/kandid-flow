@@ -11,6 +11,7 @@ import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
 import { Select } from "../ui/Select";
 import { Textarea } from "../ui/Textarea";
+import { useToast } from "../ui/FeedbackProvider";
 
 interface FollowUpModalProps {
   isOpen: boolean;
@@ -30,6 +31,7 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
   const [generatedSubject, setGeneratedSubject] = useState<string | null>(null);
   const [generatedContent, setGeneratedContent] = useState<string>("");
   const [isCopied, setIsCopied] = useState(false);
+  const toast = useToast();
 
   if (!job) return null;
 
@@ -45,7 +47,7 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
       setGeneratedSubject(res.subject || null);
       setGeneratedContent(res.content);
     } catch {
-      alert("Nie udało się wygenerować wiadomości follow-up.");
+      toast.error("Nie udało się wygenerować wiadomości follow-up.");
     } finally {
       setIsGenerating(false);
     }
@@ -61,7 +63,7 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
       setIsCopied(true);
       setTimeout(() => setIsCopied(false), 2500);
     } catch {
-      alert("Nie udało się skopiować do schowka.");
+      toast.error("Nie udało się skopiować do schowka.");
     }
   };
 

@@ -16,6 +16,7 @@ import { EVENT_TYPE_LABELS } from "../../lib/constants";
 import { formatDateTime } from "../../lib/formatters";
 import { Button } from "../ui/Button";
 import { Badge } from "../ui/Badge";
+import { useToast } from "../ui/FeedbackProvider";
 
 interface UpcomingEventsWidgetProps {
   onSelectJob?: (jobId: string) => void;
@@ -31,6 +32,7 @@ export const UpcomingEventsWidget: React.FC<UpcomingEventsWidgetProps> = ({
   isActive = true,
 }) => {
   const [events, setEvents] = useState<RecruitmentEventRead[]>([]);
+  const toast = useToast();
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const lastFetchedTriggerRef = useRef<number | null>(null);
@@ -80,8 +82,8 @@ export const UpcomingEventsWidget: React.FC<UpcomingEventsWidgetProps> = ({
           prev.map((e) => (e.id === updated.id ? updated : e))
         );
       }
-    } catch (err) {
-      alert("Błąd podczas aktualizacji statusu etapu");
+    } catch {
+      toast.error("Błąd podczas aktualizacji statusu etapu.");
     }
   };
 

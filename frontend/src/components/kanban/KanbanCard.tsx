@@ -36,6 +36,7 @@ import {
 } from "../../lib/formatters";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/Button";
+import { toAnchorRect, type AnchorRect } from "../ui/FeedbackProvider";
 import { RatingStars } from "../ui/RatingStars";
 
 interface KanbanCardProps {
@@ -54,7 +55,10 @@ interface KanbanCardProps {
     job: JobOfferSummaryRead | JobOfferRead,
     mode: "ai" | "traditional"
   ) => void;
-  onDelete: (job: JobOfferSummaryRead | JobOfferRead) => void;
+  onDelete: (
+    job: JobOfferSummaryRead | JobOfferRead,
+    anchorRect?: AnchorRect | null
+  ) => Promise<boolean> | void;
   onOpenFollowUp?: (job: JobOfferSummaryRead | JobOfferRead) => void;
   onOpenApplicationDetails?: (job: JobOfferSummaryRead | JobOfferRead) => void;
   isReparsing?: boolean;
@@ -75,6 +79,7 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
   realtimeMessage,
 }) => {
   const [showMenu, setShowMenu] = useState(false);
+  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const salaryText = formatSalary(
     job.salary_min,
     job.salary_max,
@@ -302,11 +307,21 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setShowMenu(false);
-                  onDelete(job);
+                onClick={async (e) => {
+                  const anchorRect = toAnchorRect(e.currentTarget);
+                  setIsConfirmingDelete(true);
+                  try {
+                    const confirmed = await onDelete(job, anchorRect);
+                    if (confirmed) {
+                      setShowMenu(false);
+                    }
+                  } finally {
+                    setIsConfirmingDelete(false);
+                  }
                 }}
-                className="w-full px-3.5 py-1.5 text-left text-xs text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center gap-2 cursor-pointer font-medium"
+                className={`w-full px-3.5 py-1.5 text-left text-xs text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center gap-2 cursor-pointer font-medium ${
+                  isConfirmingDelete ? "bg-rose-50 dark:bg-rose-950/40" : ""
+                }`}
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 Usuń ofertę

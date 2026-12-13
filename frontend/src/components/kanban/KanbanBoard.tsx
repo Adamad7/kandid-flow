@@ -18,6 +18,11 @@ import type {
 import type { JobRealtimeHint } from "../../hooks/useRealtime";
 import { KanbanCard } from "./KanbanCard";
 import { Button } from "../ui/Button";
+import {
+  useConfirm,
+  useToast,
+  type AnchorRect,
+} from "../ui/FeedbackProvider";
 import { Input } from "../ui/Input";
 import { StatusTransitionModal } from "../modals/StatusTransitionModal";
 import { FollowUpModal } from "../modals/FollowUpModal";
@@ -85,6 +90,8 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   jobRealtimeHints,
 }) => {
   const [jobs, setJobs] = useState<(JobOfferSummaryRead | JobOfferRead)[]>([]);
+  const confirm = useConfirm();
+  const toast = useToast();
   const [isLoading, setIsLoading] = useState(true);
   const [reparsingIds, setReparsingIds] = useState<Set<string>>(new Set());
   const fetchSeqRef = useRef(0);
@@ -175,7 +182,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
         setJobs((prev) => prev.map((j) => (j.id === updated.id ? updated : j)));
       }
     } catch {
-      alert("Nie udało się zaktualizować statusu oferty.");
+      toast.error("Nie udało się zaktualizować statusu oferty.");
     }
   };
 
@@ -187,7 +194,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
       const updated = await api.jobs.update(job.id, { rating: newRating });
       setJobs((prev) => prev.map((j) => (j.id === updated.id ? updated : j)));
     } catch {
-      alert("Nie udało się zaktualizować rangi oferty.");
+      toast.error("Nie udało się zaktualizować rangi oferty.");
     }
   };
 
@@ -200,7 +207,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
       const updated = await api.jobs.reparse(job.id, mode);
       setJobs((prev) => prev.map((j) => (j.id === updated.id ? updated : j)));
     } catch {
-      alert(
+      toast.error(
         mode === "ai"
           ? "Nie udało się sparsować oferty przez AI. Upewnij się, że Ollama działa lokalnie lub uzupełnij klucz API w pliku .env."
           : "Nie udało się przeprowadzić tradycyjnego parsowania oferty."
@@ -214,22 +221,28 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
     }
   };
 
-  const handleDelete = async (job: JobOfferSummaryRead | JobOfferRead) => {
-    if (
-      !window.confirm(
-        `Czy na pewno chcesz usunąć ofertę "${
-          job.role_title || "Bez tytułu"
-        }"? Spowoduje to również usunięcie powiązanych etapów i wersji CV.`
-      )
-    ) {
-      return;
-    }
-    try {
-      await api.jobs.delete(job.id);
-      setJobs((prev) => prev.filter((j) => j.id !== job.id));
-    } catch {
-      alert("Nie udało się usunąć oferty.");
-    }
+  const handleDelete = (
+    job: JobOfferSummaryRead | JobOfferRead,
+    anchorRect?: AnchorRect | null
+  ): Promise<boolean> => {
+    return confirm({
+      title: "Usunąć ofertę?",
+      description: `Oferta „${
+        job.role_title || "Bez tytułu"
+      }” wraz z powiązanymi etapami i wersjami CV zostanie trwale usunięta.`,
+      confirmLabel: "Usuń ofertę",
+      cancelLabel: "Anuluj",
+      variant: "destructive",
+      anchorRect,
+      onConfirm: async () => {
+        try {
+          await api.jobs.delete(job.id);
+          setJobs((prev) => prev.filter((j) => j.id !== job.id));
+        } catch {
+          toast.error("Nie udało się usunąć oferty.");
+        }
+      },
+    });
   };
 
   // Filtered jobs

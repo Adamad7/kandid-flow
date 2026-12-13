@@ -11,6 +11,7 @@ import type {
 } from "../../types";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
+import { useToast } from "../ui/FeedbackProvider";
 import { Input } from "../ui/Input";
 import { Textarea } from "../ui/Textarea";
 
@@ -30,6 +31,7 @@ export const StatusTransitionModal: React.FC<StatusTransitionModalProps> = ({
   onSuccess,
 }) => {
   const [appliedAt, setAppliedAt] = useState<string>("");
+  const toast = useToast();
   const [cvOption, setCvOption] = useState<"generated" | "external" | "none">("none");
   const [cvVersions, setCvVersions] = useState<CVVersionRead[]>([]);
   const [selectedVersionId, setSelectedVersionId] = useState<string>("");
@@ -116,7 +118,7 @@ export const StatusTransitionModal: React.FC<StatusTransitionModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!appliedAt) {
-      alert("Proszę podać datę wysłania aplikacji.");
+      toast.warning("Proszę podać datę wysłania aplikacji.");
       return;
     }
 
@@ -186,7 +188,7 @@ export const StatusTransitionModal: React.FC<StatusTransitionModalProps> = ({
       onClose();
     } catch (err) {
       console.error(err);
-      alert("Wystąpił błąd podczas zapisywania szczegółów aplikacji.");
+      toast.error("Wystąpił błąd podczas zapisywania szczegółów aplikacji.");
     } finally {
       setIsSubmitting(false);
     }

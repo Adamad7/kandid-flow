@@ -36,6 +36,7 @@ import type {
   PageBreakSectionBlock,
 } from "../../types";
 import { Button } from "../ui/Button";
+import { useToast } from "../ui/FeedbackProvider";
 import { Textarea } from "../ui/Textarea";
 import { Modal } from "../ui/Modal";
 import { CVLivePreview } from "./CVLivePreview";
@@ -72,6 +73,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
 }) => {
   const [currentVersion, setCurrentVersion] =
     useState<CVVersionRead>(initialVersion);
+  const toast = useToast();
   const [allVersions, setAllVersions] = useState<CVVersionRead[]>([
     initialVersion,
   ]);
@@ -257,7 +259,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 3000);
     } catch {
-      alert("Błąd podczas zapisywania wersji CV.");
+      toast.error("Błąd podczas zapisywania wersji CV.");
     } finally {
       setIsSaving(false);
     }
@@ -285,7 +287,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
       document.body.removeChild(a);
       window.URL.revokeObjectURL(url);
     } catch {
-      alert("Nie udało się pobrać pliku PDF.");
+      toast.error("Nie udało się pobrać pliku PDF.");
     } finally {
       setIsExportingPdf(false);
     }

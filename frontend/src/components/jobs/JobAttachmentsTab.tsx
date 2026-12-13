@@ -12,6 +12,12 @@ import {
 import { api } from "../../lib/api";
 import type { JobAttachmentRead } from "../../types";
 import { Button } from "../ui/Button";
+import {
+  toAnchorRect,
+  useConfirm,
+  useToast,
+  type AnchorRect,
+} from "../ui/FeedbackProvider";
 import { Input } from "../ui/Input";
 import { Modal } from "../ui/Modal";
 
@@ -25,6 +31,8 @@ export const JobAttachmentsTab: React.FC<JobAttachmentsTabProps> = ({
   onAttachmentsCountChange,
 }) => {
   const [attachments, setAttachments] = useState<JobAttachmentRead[]>([]);
+  const confirm = useConfirm();
+  const toast = useToast();
   const [isLoading, setIsLoading] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
 
@@ -59,7 +67,7 @@ export const JobAttachmentsTab: React.FC<JobAttachmentsTabProps> = ({
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedFile) {
-      alert("Wybierz plik do wgrania.");
+      toast.warning("Wybierz plik do wgrania.");
       return;
     }
 
@@ -78,22 +86,32 @@ export const JobAttachmentsTab: React.FC<JobAttachmentsTabProps> = ({
       if (fileInputRef.current) fileInputRef.current.value = "";
       await fetchAttachments();
     } catch {
-      alert("Błąd podczas wgrywania pliku.");
+      toast.error("Błąd podczas wgrywania pliku.");
     } finally {
       setIsUploading(false);
     }
   };
 
-  const handleDelete = async (attachment: JobAttachmentRead) => {
-    if (!confirm(`Czy na pewno chcesz usunąć plik "${attachment.file_name}"?`)) {
-      return;
-    }
-    try {
-      await api.attachments.delete(jobOfferId, attachment.id);
-      await fetchAttachments();
-    } catch {
-      alert("Nie udało się usunąć załącznika.");
-    }
+  const handleDelete = (
+    attachment: JobAttachmentRead,
+    anchorRect?: AnchorRect | null
+  ) => {
+    void confirm({
+      title: "Usunąć załącznik?",
+      description: `Plik „${attachment.file_name}” zostanie trwale usunięty z tej oferty.`,
+      confirmLabel: "Usuń plik",
+      cancelLabel: "Anuluj",
+      variant: "destructive",
+      anchorRect,
+      onConfirm: async () => {
+        try {
+          await api.attachments.delete(jobOfferId, attachment.id);
+          await fetchAttachments();
+        } catch {
+          toast.error("Nie udało się usunąć załącznika.");
+        }
+      },
+    });
   };
 
   const formatFileSize = (bytes: number): string => {
@@ -281,7 +299,7 @@ export const JobAttachmentsTab: React.FC<JobAttachmentsTabProps> = ({
                   <Button
                     size="sm"
                     variant="ghost"
-                    onClick={() => handleDelete(att)}
+                    onClick={(e) => handleDelete(att, toAnchorRect(e.currentTarget))}
                     className="h-7.5 w-7.5 p-0 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"
                     title="Usuń plik"
                   >

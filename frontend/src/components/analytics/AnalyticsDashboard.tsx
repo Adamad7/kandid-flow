@@ -21,6 +21,7 @@ import type {
 import { Card } from "../ui/Card";
 import { Button } from "../ui/Button";
 import { Badge } from "../ui/Badge";
+import { useToast } from "../ui/FeedbackProvider";
 import { FollowUpModal } from "../modals/FollowUpModal";
 
 interface AnalyticsDashboardProps {
@@ -35,6 +36,7 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({
   refreshTrigger,
 }) => {
   const [data, setData] = useState<AnalyticsOverviewResponse | null>(null);
+  const toast = useToast();
   const [isLoading, setIsLoading] = useState(true);
   const [followUpJob, setFollowUpJob] = useState<
     JobOfferSummaryRead | JobOfferRead | null
@@ -71,7 +73,7 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({
       const job = await api.jobs.get(jobId);
       setFollowUpJob(job);
     } catch {
-      alert("Nie udało się pobrać szczegółów oferty.");
+      toast.error("Nie udało się pobrać szczegółów oferty.");
     }
   };
 

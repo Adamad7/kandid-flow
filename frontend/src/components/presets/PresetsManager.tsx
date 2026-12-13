@@ -17,6 +17,12 @@ import type {
   CVPreviewResponse,
 } from "../../types";
 import { Button } from "../ui/Button";
+import {
+  toAnchorRect,
+  useConfirm,
+  useToast,
+  type AnchorRect,
+} from "../ui/FeedbackProvider";
 import { Input } from "../ui/Input";
 import { Select } from "../ui/Select";
 import { Modal } from "../ui/Modal";
@@ -25,6 +31,8 @@ import { PresetEditor } from "./PresetEditor";
 
 export const PresetsManager: React.FC = () => {
   const [presets, setPresets] = useState<BaseCVPresetRead[]>([]);
+  const confirm = useConfirm();
+  const toast = useToast();
   const [isLoading, setIsLoading] = useState(true);
 
   // Active full split-view editor preset
@@ -147,7 +155,7 @@ export const PresetsManager: React.FC = () => {
   const handleCreatePreset = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formTitle.trim()) {
-      alert("Proszę podać nazwę szablonu.");
+      toast.warning("Proszę podać nazwę szablonu.");
       return;
     }
 
@@ -170,26 +178,32 @@ export const PresetsManager: React.FC = () => {
       // Immediately open detailed split-view editor for the newly created preset!
       setActiveEditingPreset(created);
     } catch {
-      alert("Błąd podczas tworzenia nowego szablonu bazowego.");
+      toast.error("Błąd podczas tworzenia nowego szablonu bazowego.");
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const handleDeletePreset = async (preset: BaseCVPresetRead) => {
-    if (
-      !window.confirm(
-        `Czy na pewno chcesz usunąć szablon bazowy "${preset.title}"?`
-      )
-    ) {
-      return;
-    }
-    try {
-      await api.presets.delete(preset.id);
-      await fetchPresets();
-    } catch {
-      alert("Nie udało się usunąć szablonu.");
-    }
+  const handleDeletePreset = (
+    preset: BaseCVPresetRead,
+    anchorRect?: AnchorRect | null
+  ) => {
+    void confirm({
+      title: "Usunąć szablon bazowy?",
+      description: `Szablon „${preset.title}” zostanie trwale usunięty.`,
+      confirmLabel: "Usuń szablon",
+      cancelLabel: "Anuluj",
+      variant: "destructive",
+      anchorRect,
+      onConfirm: async () => {
+        try {
+          await api.presets.delete(preset.id);
+          await fetchPresets();
+        } catch {
+          toast.error("Nie udało się usunąć szablonu.");
+        }
+      },
+    });
   };
 
   const handleOpenPreview = async (preset: BaseCVPresetRead) => {
@@ -335,7 +349,7 @@ export const PresetsManager: React.FC = () => {
 
                   <button
                     type="button"
-                    onClick={() => handleDeletePreset(p)}
+                    onClick={(e) => handleDeletePreset(p, toAnchorRect(e.currentTarget))}
                     className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:text-neutral-500 dark:hover:text-rose-400 dark:hover:bg-rose-950/40 rounded-xl transition-colors cursor-pointer"
                     title="Usuń szablon"
                   >

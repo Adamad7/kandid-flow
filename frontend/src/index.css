@@ -124,4 +124,175 @@ body {
   stroke-width: 1.5px !important;
 }
 
+/* Fast GPU-composited animations for in-app dialogs and toast notifications */
+@keyframes kf-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes kf-backdrop-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes kf-dialog-pop-down-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes kf-dialog-pop-down-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -4px, 0) scale(0.97);
+  }
+}
+
+@keyframes kf-dialog-pop-up-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes kf-dialog-pop-up-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0) scale(0.97);
+  }
+}
+
+@keyframes kf-dialog-center-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes kf-dialog-center-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0) scale(0.96);
+  }
+}
+
+@keyframes kf-toast-in {
+  from {
+    opacity: 0;
+    transform: translate3d(14px, 6px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes kf-toast-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(18px, 0, 0) scale(0.96);
+  }
+}
+
+.kf-backdrop-in {
+  animation: kf-backdrop-in 140ms ease-out forwards;
+}
+
+.kf-backdrop-out {
+  animation: kf-backdrop-out 110ms ease-in forwards;
+}
+
+.kf-dialog-pop-down-in {
+  animation: kf-dialog-pop-down-in 160ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.kf-dialog-pop-down-out {
+  animation: kf-dialog-pop-down-out 110ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+.kf-dialog-pop-up-in {
+  animation: kf-dialog-pop-up-in 160ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.kf-dialog-pop-up-out {
+  animation: kf-dialog-pop-up-out 110ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+.kf-dialog-center-in {
+  animation: kf-dialog-center-in 170ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.kf-dialog-center-out {
+  animation: kf-dialog-center-out 110ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+.kf-toast-in {
+  animation: kf-toast-in 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.kf-toast-out {
+  animation: kf-toast-out 140ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kf-backdrop-in,
+  .kf-backdrop-out,
+  .kf-dialog-pop-down-in,
+  .kf-dialog-pop-down-out,
+  .kf-dialog-pop-up-in,
+  .kf-dialog-pop-up-out,
+  .kf-dialog-center-in,
+  .kf-dialog-center-out,
+  .kf-toast-in,
+  .kf-toast-out {
+    animation-duration: 1ms !important;
+    animation-name: kf-backdrop-in !important;
+  }
+
+  .kf-backdrop-out,
+  .kf-dialog-pop-down-out,
+  .kf-dialog-pop-up-out,
+  .kf-dialog-center-out,
+  .kf-toast-out {
+    animation-name: kf-backdrop-out !important;
+  }
+}
+
 

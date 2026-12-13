@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { MOCK_JOB_OFFERS } from "./mockData";
 import { STATUS_LABELS } from "../../lib/constants";
+import { useToast } from "../ui/FeedbackProvider";
 
 interface TestPageOneProps {
   onBackToMenu: () => void;
@@ -26,6 +27,7 @@ export const TestPageOne: React.FC<TestPageOneProps> = ({
   onBackToMenu,
   onSwitchPage,
 }) => {
+  const toast = useToast();
   // Local interactive states for preview
   const [toggleActive, setToggleActive] = useState(true);
   const [checkboxState, setCheckboxState] = useState({
@@ -508,7 +510,7 @@ export const TestPageOne: React.FC<TestPageOneProps> = ({
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        alert(`Generowanie CV dla oferty: ${job.role_title}`);
+                        toast.info(`Generowanie CV dla oferty: ${job.role_title}`);
                       }}
                       className="px-3 py-1.5 rounded-lg border-2 border-emerald-500 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500 hover:text-white font-bold text-xs bg-transparent transition-colors shadow-none cursor-pointer flex items-center gap-1.5"
                     >

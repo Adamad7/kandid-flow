@@ -48,6 +48,12 @@ import {
 import { cn } from "../../lib/utils";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
+import {
+  toAnchorRect,
+  useConfirm,
+  useToast,
+  type AnchorRect,
+} from "../ui/FeedbackProvider";
 import { Input } from "../ui/Input";
 import { RatingStars } from "../ui/RatingStars";
 
@@ -117,6 +123,8 @@ export const JobListView: React.FC<JobListViewProps> = ({
   jobRealtimeHints,
 }) => {
   const [jobs, setJobs] = useState<(JobOfferSummaryRead | JobOfferRead)[]>([]);
+  const confirm = useConfirm();
+  const toast = useToast();
   const [isLoading, setIsLoading] = useState(true);
   const [reparsingIds, setReparsingIds] = useState<Set<string>>(new Set());
   const fetchSeqRef = useRef(0);
@@ -153,6 +161,9 @@ export const JobListView: React.FC<JobListViewProps> = ({
     job: JobOfferSummaryRead | JobOfferRead;
     rect: DOMRect;
   } | null>(null);
+  const [confirmingDeleteJobId, setConfirmingDeleteJobId] = useState<
+    string | null
+  >(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
   // Work model tooltip portal state
@@ -178,11 +189,15 @@ export const JobListView: React.FC<JobListViewProps> = ({
     };
 
     const handlePointerDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("[data-kf-confirm-dialog]")) {
+        return;
+      }
       if (
         activeMenu &&
         menuRef.current &&
         !menuRef.current.contains(e.target as Node) &&
-        !(e.target as HTMLElement).closest(`[data-menu-trigger="${activeMenu.job.id}"]`)
+        !target?.closest(`[data-menu-trigger="${activeMenu.job.id}"]`)
       ) {
         setActiveMenu(null);
       }
@@ -286,7 +301,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
     } catch (err: unknown) {
       const errorMsg =
         err instanceof Error ? err.message : "Nie udało się przywrócić oferty.";
-      alert(errorMsg);
+      toast.error(errorMsg);
     }
   };
 
@@ -300,7 +315,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
         return next;
       });
     } catch {
-      alert("Nie udało się zarchiwizować oferty.");
+      toast.error("Nie udało się zarchiwizować oferty.");
     }
   };
 
@@ -318,7 +333,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
         setJobs((prev) => prev.map((j) => (j.id === updated.id ? updated : j)));
       }
     } catch {
-      alert("Nie udało się odrzucić oferty.");
+      toast.error("Nie udało się odrzucić oferty.");
     }
   };
 
@@ -330,7 +345,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
       const updated = await api.jobs.update(job.id, { rating: newRating });
       setJobs((prev) => prev.map((j) => (j.id === updated.id ? updated : j)));
     } catch {
-      alert("Nie udało się zaktualizować rangi oferty.");
+      toast.error("Nie udało się zaktualizować rangi oferty.");
     }
   };
 
@@ -343,7 +358,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
       const updated = await api.jobs.reparse(job.id, mode);
       setJobs((prev) => prev.map((j) => (j.id === updated.id ? updated : j)));
     } catch {
-      alert(
+      toast.error(
         mode === "ai"
           ? "Błąd podczas parsowania oferty przez AI."
           : "Błąd podczas tradycyjnego parsowania oferty."
@@ -357,26 +372,44 @@ export const JobListView: React.FC<JobListViewProps> = ({
     }
   };
 
-  const handleDelete = async (job: JobOfferSummaryRead | JobOfferRead) => {
+  const handleDelete = async (
+    job: JobOfferSummaryRead | JobOfferRead,
+    anchorRect?: AnchorRect | null
+  ) => {
+    const companySuffix = job.company_name ? ` z firmy ${job.company_name}` : "";
     const confirmMessage = isArchive
-      ? `Czy na pewno chcesz trwale usunąć ofertę "${job.role_title || "Nieokreślone stanowisko"}" z firmy ${job.company_name || ""}? Tej operacji nie można cofnąć.`
-      : `Czy na pewno chcesz usunąć ofertę "${job.role_title || "Nieokreślone stanowisko"}" z firmy ${job.company_name || ""}?`;
-    if (!confirm(confirmMessage)) {
-      return;
-    }
+      ? `Oferta „${job.role_title || "Nieokreślone stanowisko"}”${companySuffix} zostanie trwale usunięta. Tej operacji nie można cofnąć.`
+      : `Oferta „${job.role_title || "Nieokreślone stanowisko"}”${companySuffix} zostanie usunięta.`;
+
+    setConfirmingDeleteJobId(job.id);
     try {
-      await api.jobs.delete(job.id);
-      setJobs((prev) => prev.filter((j) => j.id !== job.id));
-      setSelectedJobIds((prev) => {
-        if (prev.has(job.id)) {
-          const next = new Set(prev);
-          next.delete(job.id);
-          return next;
-        }
-        return prev;
+      await confirm({
+        title: isArchive ? "Trwale usunąć ofertę?" : "Usunąć ofertę?",
+        description: confirmMessage,
+        confirmLabel: isArchive ? "Usuń trwale" : "Usuń ofertę",
+        cancelLabel: "Anuluj",
+        variant: "destructive",
+        anchorRect,
+        onConfirm: async () => {
+          try {
+            await api.jobs.delete(job.id);
+            setActiveMenu((prev) => (prev?.job.id === job.id ? null : prev));
+            setJobs((prev) => prev.filter((j) => j.id !== job.id));
+            setSelectedJobIds((prev) => {
+              if (prev.has(job.id)) {
+                const next = new Set(prev);
+                next.delete(job.id);
+                return next;
+              }
+              return prev;
+            });
+          } catch {
+            toast.error("Nie udało się usunąć oferty.");
+          }
+        },
       });
-    } catch {
-      alert("Nie udało się usunąć oferty.");
+    } finally {
+      setConfirmingDeleteJobId((prev) => (prev === job.id ? null : prev));
     }
   };
 
@@ -395,7 +428,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
       }
       setSelectedJobIds(new Set());
     } catch {
-      alert("Nie udało się zaktualizować statusu zaznaczonych ofert.");
+      toast.error("Nie udało się zaktualizować statusu zaznaczonych ofert.");
     } finally {
       setIsBatchProcessing(false);
     }
@@ -414,7 +447,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
         err instanceof Error
           ? err.message
           : "Nie udało się przywrócić wybranych ofert. Sprawdź, czy termin zgłoszeń nie upłynął.";
-      alert(errorMsg);
+      toast.error(errorMsg);
     } finally {
       setIsBatchProcessing(false);
     }
@@ -429,44 +462,48 @@ export const JobListView: React.FC<JobListViewProps> = ({
       setJobs((prev) => prev.filter((j) => !selectedJobIds.has(j.id)));
       setSelectedJobIds(new Set());
     } catch {
-      alert("Nie udało się zarchiwizować zaznaczonych ofert.");
+      toast.error("Nie udało się zarchiwizować zaznaczonych ofert.");
     } finally {
       setIsBatchProcessing(false);
     }
   };
 
-  const handleBatchDelete = async () => {
+  const handleBatchDelete = (anchorRect?: AnchorRect | null) => {
     if (selectedJobIds.size === 0) return;
     const count = selectedJobIds.size;
+    const noun =
+      count === 1
+        ? "zaznaczoną ofertę"
+        : count < 5
+        ? "zaznaczone oferty"
+        : "zaznaczonych ofert";
     const confirmMessage = isArchive
-      ? `Czy na pewno chcesz trwale usunąć ${count} ${
-          count === 1
-            ? "zaznaczoną ofertę"
-            : count < 5
-            ? "zaznaczone oferty"
-            : "zaznaczonych ofert"
-        }? Ta operacja jest nieodwracalna.`
-      : `Czy na pewno chcesz usunąć ${count} ${
-          count === 1
-            ? "zaznaczoną ofertę"
-            : count < 5
-            ? "zaznaczone oferty"
-            : "zaznaczonych ofert"
-        }? Ta operacja jest nieodwracalna.`;
-    if (!confirm(confirmMessage)) {
-      return;
-    }
-    try {
-      setIsBatchProcessing(true);
-      const ids = Array.from(selectedJobIds);
-      await api.jobs.batchDelete(ids);
-      setJobs((prev) => prev.filter((j) => !selectedJobIds.has(j.id)));
-      setSelectedJobIds(new Set());
-    } catch {
-      alert("Nie udało się usunąć zaznaczonych ofert.");
-    } finally {
-      setIsBatchProcessing(false);
-    }
+      ? `Czy na pewno chcesz trwale usunąć ${count} ${noun}? Ta operacja jest nieodwracalna.`
+      : `Czy na pewno chcesz usunąć ${count} ${noun}? Ta operacja jest nieodwracalna.`;
+
+    void confirm({
+      title: isArchive
+        ? "Trwale usunąć zaznaczone oferty?"
+        : "Usunąć zaznaczone oferty?",
+      description: confirmMessage,
+      confirmLabel: isArchive ? "Usuń trwale" : "Usuń zaznaczone",
+      cancelLabel: "Anuluj",
+      variant: "destructive",
+      anchorRect,
+      onConfirm: async () => {
+        try {
+          setIsBatchProcessing(true);
+          const ids = Array.from(selectedJobIds);
+          await api.jobs.batchDelete(ids);
+          setJobs((prev) => prev.filter((j) => !selectedJobIds.has(j.id)));
+          setSelectedJobIds(new Set());
+        } catch {
+          toast.error("Nie udało się usunąć zaznaczonych ofert.");
+        } finally {
+          setIsBatchProcessing(false);
+        }
+      },
+    });
   };
 
   const handleToggleSort = (field: SortField) => {
@@ -1018,7 +1055,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
             <Button
               size="sm"
               variant="destructive"
-              onClick={handleBatchDelete}
+              onClick={(e) => handleBatchDelete(toAnchorRect(e.currentTarget))}
               isLoading={isBatchProcessing}
               disabled={isBatchProcessing}
               className="h-8.5 text-xs gap-1.5 rounded-xl"
@@ -1670,12 +1707,15 @@ export const JobListView: React.FC<JobListViewProps> = ({
 
             <button
               type="button"
-              onClick={() => {
-                const currentJob = activeMenu.job;
-                setActiveMenu(null);
-                handleDelete(currentJob);
+              onClick={(e) => {
+                const anchorRect = toAnchorRect(e.currentTarget);
+                void handleDelete(activeMenu.job, anchorRect);
               }}
-              className="w-full px-4 py-2 text-left text-xs text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center gap-2 cursor-pointer font-medium"
+              className={cn(
+                "w-full px-4 py-2 text-left text-xs text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center gap-2 cursor-pointer font-medium",
+                confirmingDeleteJobId === activeMenu.job.id &&
+                  "bg-rose-50 dark:bg-rose-950/40"
+              )}
             >
               <Trash2 className="h-3.5 w-3.5" />
               {isArchive ? "Usuń trwale" : "Usuń ofertę"}

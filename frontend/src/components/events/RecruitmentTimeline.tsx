@@ -30,6 +30,12 @@ import { EVENT_TYPE_LABELS } from "../../lib/constants";
 import { formatDateTime } from "../../lib/formatters";
 import { Button } from "../ui/Button";
 import { Badge } from "../ui/Badge";
+import {
+  toAnchorRect,
+  useConfirm,
+  useToast,
+  type AnchorRect,
+} from "../ui/FeedbackProvider";
 import { Input } from "../ui/Input";
 import { Textarea } from "../ui/Textarea";
 import { Select } from "../ui/Select";
@@ -52,6 +58,8 @@ export const RecruitmentTimeline: React.FC<RecruitmentTimelineProps> = ({
   refreshTrigger,
 }) => {
   const [events, setEvents] = useState<RecruitmentEventRead[]>([]);
+  const confirm = useConfirm();
+  const toast = useToast();
   const [currentJob, setCurrentJob] = useState<
     JobOfferSummaryRead | JobOfferRead | null
   >(job || null);
@@ -180,7 +188,7 @@ export const RecruitmentTimeline: React.FC<RecruitmentTimelineProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.title || !formData.scheduled_at) {
-      alert("Proszę podać tytuł etapu oraz datę i godzinę spotkania.");
+      toast.warning("Proszę podać tytuł etapu oraz datę i godzinę spotkania.");
       return;
     }
 
@@ -218,26 +226,37 @@ export const RecruitmentTimeline: React.FC<RecruitmentTimelineProps> = ({
       setIsModalOpen(false);
       await fetchEvents();
     } catch {
-      alert("Błąd podczas zapisywania etapu rekrutacji.");
+      toast.error("Błąd podczas zapisywania etapu rekrutacji.");
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const handleDelete = async (ev: RecruitmentEventRead) => {
-    if (!window.confirm("Czy na pewno chcesz usunąć ten etap rekrutacji?"))
-      return;
-    try {
-      await api.events.delete(ev.id);
-      await fetchEvents();
-      if (ev.event_type === "application_submitted") {
-        const updated = await api.jobs.get(jobOfferId);
-        setCurrentJob(updated);
-        if (onJobUpdated) onJobUpdated(updated);
-      }
-    } catch {
-      alert("Nie udało się usunąć wydarzenia.");
-    }
+  const handleDelete = (
+    ev: RecruitmentEventRead,
+    anchorRect?: AnchorRect | null
+  ) => {
+    void confirm({
+      title: "Usunąć etap rekrutacji?",
+      description: `Etap „${ev.title}” zostanie usunięty z osi czasu rekrutacji.`,
+      confirmLabel: "Usuń etap",
+      cancelLabel: "Anuluj",
+      variant: "destructive",
+      anchorRect,
+      onConfirm: async () => {
+        try {
+          await api.events.delete(ev.id);
+          await fetchEvents();
+          if (ev.event_type === "application_submitted") {
+            const updated = await api.jobs.get(jobOfferId);
+            setCurrentJob(updated);
+            if (onJobUpdated) onJobUpdated(updated);
+          }
+        } catch {
+          toast.error("Nie udało się usunąć wydarzenia.");
+        }
+      },
+    });
   };
 
   const handleToggleComplete = async (ev: RecruitmentEventRead) => {
@@ -246,7 +265,7 @@ export const RecruitmentTimeline: React.FC<RecruitmentTimelineProps> = ({
       await api.events.update(ev.id, { is_completed: !ev.is_completed });
       await fetchEvents(true);
     } catch {
-      alert("Błąd aktualizacji statusu etapu");
+      toast.error("Błąd podczas aktualizacji statusu etapu.");
     }
   };
 
@@ -414,7 +433,7 @@ export const RecruitmentTimeline: React.FC<RecruitmentTimelineProps> = ({
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleDelete(ev)}
+                        onClick={(e) => handleDelete(ev, toAnchorRect(e.currentTarget))}
                         className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:text-neutral-400 dark:hover:text-rose-400 dark:hover:bg-rose-950/50 rounded-lg cursor-pointer"
                         title="Usuń etap"
                       >

@@ -42,6 +42,11 @@ import type {
   TaskModelConfig,
 } from "../../types";
 import { Button } from "../ui/Button";
+import {
+  toAnchorRect,
+  useConfirm,
+  type AnchorRect,
+} from "../ui/FeedbackProvider";
 import { Input } from "../ui/Input";
 import { Modal } from "../ui/Modal";
 import { Select } from "../ui/Select";
@@ -157,6 +162,7 @@ interface ModalTestState {
 }
 
 export const SettingsView: React.FC = () => {
+  const confirm = useConfirm();
   const [settings, setSettings] = useState<AppSettingsRead | null>(null);
   const [models, setModels] = useState<AIModelRead[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -176,7 +182,6 @@ export const SettingsView: React.FC = () => {
   const [testingModelId, setTestingModelId] = useState<string | null>(null);
   const [duplicatingModelId, setDuplicatingModelId] = useState<string | null>(null);
   const [deletingModelId, setDeletingModelId] = useState<string | null>(null);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   // Ollama installed models discovery for modal
   const [ollamaModels, setOllamaModels] = useState<OllamaModelItem[]>([]);
@@ -559,19 +564,33 @@ export const SettingsView: React.FC = () => {
     }
   };
 
-  const handleDeleteModel = async (model: AIModelRead) => {
-    setDeletingModelId(model.id);
-    setErrorMessage(null);
-    try {
-      await api.settings.models.delete(model.id);
-      setConfirmDeleteId(null);
-      await fetchSettings(false, true);
-      showTempBanner(`Usunięto model "${model.name}".`);
-    } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : "Nie udało się usunąć modelu.");
-    } finally {
-      setDeletingModelId(null);
-    }
+  const handleDeleteModel = (
+    model: AIModelRead,
+    anchorRect?: AnchorRect | null
+  ) => {
+    void confirm({
+      title: "Usunąć model AI?",
+      description: `Model „${model.name}” zostanie trwale usunięty z bazy modeli AI.`,
+      confirmLabel: "Usuń model",
+      cancelLabel: "Anuluj",
+      variant: "destructive",
+      anchorRect,
+      onConfirm: async () => {
+        setDeletingModelId(model.id);
+        setErrorMessage(null);
+        try {
+          await api.settings.models.delete(model.id);
+          await fetchSettings(false, true);
+          showTempBanner(`Usunięto model "${model.name}".`);
+        } catch (err) {
+          setErrorMessage(
+            err instanceof Error ? err.message : "Nie udało się usunąć modelu."
+          );
+        } finally {
+          setDeletingModelId(null);
+        }
+      },
+    });
   };
 
   const updateTaskAssignment = (
@@ -783,7 +802,6 @@ export const SettingsView: React.FC = () => {
               const isTesting = testingModelId === model.id;
               const isDuplicating = duplicatingModelId === model.id;
               const isDeleting = deletingModelId === model.id;
-              const isConfirmingDelete = confirmDeleteId === model.id;
               const usedInTasks = AI_TASKS.filter(
                 (t) =>
                   tasksConfig[t.key].primary_model_id === model.id ||
@@ -909,43 +927,19 @@ export const SettingsView: React.FC = () => {
                         Kopiuj
                       </Button>
 
-                      {isConfirmingDelete ? (
-                        <div className="inline-flex items-center gap-1 bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 rounded-lg px-2 py-1">
-                          <span className="text-[11px] font-semibold text-rose-700 dark:text-rose-300">
-                            Usunąć?
-                          </span>
-                          <Button
-                            type="button"
-                            variant="destructive"
-                            size="sm"
-                            onClick={() => handleDeleteModel(model)}
-                            isLoading={isDeleting}
-                            className="text-[11px] px-2 py-0.5 h-auto"
-                          >
-                            Tak
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => setConfirmDeleteId(null)}
-                            className="text-[11px] px-2 py-0.5 h-auto"
-                          >
-                            Nie
-                          </Button>
-                        </div>
-                      ) : (
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => setConfirmDeleteId(model.id)}
-                          className="text-xs px-2.5 py-1.5 text-rose-600 hover:text-rose-700 dark:text-rose-400"
-                          title="Usuń model z bazy"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
-                      )}
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={(e) =>
+                          handleDeleteModel(model, toAnchorRect(e.currentTarget))
+                        }
+                        isLoading={isDeleting}
+                        className="text-xs px-2.5 py-1.5 text-rose-600 hover:text-rose-700 dark:text-rose-400"
+                        title="Usuń model z bazy"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
                     </div>
                   </div>
                 </div>

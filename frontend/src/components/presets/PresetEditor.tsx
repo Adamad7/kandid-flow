@@ -38,6 +38,12 @@ import type {
   CertificatesSectionBlock,
 } from "../../types";
 import { Button } from "../ui/Button";
+import {
+  toAnchorRect,
+  useConfirm,
+  useToast,
+  type AnchorRect,
+} from "../ui/FeedbackProvider";
 import { Input } from "../ui/Input";
 import { Select } from "../ui/Select";
 import { Textarea } from "../ui/Textarea";
@@ -56,6 +62,8 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
   onSaved,
 }) => {
   const [title, setTitle] = useState(preset.title);
+  const confirm = useConfirm();
+  const toast = useToast();
   const [language, setLanguage] = useState<"pl" | "en">(
     (preset.language as "pl" | "en") || "pl"
   );
@@ -127,7 +135,7 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
 
   const handleSave = async () => {
     if (!title.trim()) {
-      alert("Proszę podać nazwę szablonu.");
+      toast.warning("Proszę podać nazwę szablonu.");
       return;
     }
 
@@ -173,7 +181,7 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
       document.body.removeChild(a);
       window.URL.revokeObjectURL(url);
     } catch {
-      alert("Nie udało się wyeksportować pliku PDF.");
+      toast.error("Nie udało się wyeksportować pliku PDF.");
     } finally {
       setIsExportingPdf(false);
     }
@@ -186,10 +194,22 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
     );
   };
 
-  const removeSection = (secId: string) => {
-    if (confirm("Czy na pewno chcesz usunąć tę sekcję z szablonu?")) {
-      setSections((prev) => prev.filter((s) => s.id !== secId));
-    }
+  const removeSection = (
+    secId: string,
+    anchorRect?: AnchorRect | null
+  ) => {
+    const sectionTitle = sections.find((s) => s.id === secId)?.title;
+    void confirm({
+      title: "Usunąć sekcję z szablonu?",
+      description: sectionTitle
+        ? `Sekcja „${sectionTitle}” zostanie usunięta z tego szablonu.`
+        : "Czy na pewno chcesz usunąć tę sekcję z szablonu?",
+      confirmLabel: "Usuń sekcję",
+      cancelLabel: "Anuluj",
+      variant: "destructive",
+      anchorRect,
+      onConfirm: () => setSections((prev) => prev.filter((s) => s.id !== secId)),
+    });
   };
 
   // Summary
@@ -761,7 +781,7 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
                 </div>
                 <button
                   type="button"
-                  onClick={() => removeSection("summary")}
+                  onClick={(e) => removeSection("summary", toAnchorRect(e.currentTarget))}
                   className="text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 p-1"
                   title="Usuń sekcję"
                 >
@@ -795,7 +815,7 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
                 </div>
                 <button
                   type="button"
-                  onClick={() => removeSection(skillsBlock.id)}
+                  onClick={(e) => removeSection(skillsBlock.id, toAnchorRect(e.currentTarget))}
                   className="text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 p-1"
                   title="Usuń sekcję"
                 >
@@ -875,7 +895,7 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
                 </div>
                 <button
                   type="button"
-                  onClick={() => removeSection(expBlock.id)}
+                  onClick={(e) => removeSection(expBlock.id, toAnchorRect(e.currentTarget))}
                   className="text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 p-1"
                   title="Usuń sekcję"
                 >
@@ -975,7 +995,7 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
                 </div>
                 <button
                   type="button"
-                  onClick={() => removeSection(projectsBlock.id)}
+                  onClick={(e) => removeSection(projectsBlock.id, toAnchorRect(e.currentTarget))}
                   className="text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 p-1"
                   title="Usuń sekcję"
                 >
@@ -1076,7 +1096,7 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
                 </div>
                 <button
                   type="button"
-                  onClick={() => removeSection(eduBlock.id)}
+                  onClick={(e) => removeSection(eduBlock.id, toAnchorRect(e.currentTarget))}
                   className="text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 p-1"
                   title="Usuń sekcję"
                 >
@@ -1162,7 +1182,7 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
                 </div>
                 <button
                   type="button"
-                  onClick={() => removeSection(certsBlock.id)}
+                  onClick={(e) => removeSection(certsBlock.id, toAnchorRect(e.currentTarget))}
                   className="text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 p-1"
                   title="Usuń sekcję"
                 >
@@ -1236,7 +1256,7 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
                 </div>
                 <button
                   type="button"
-                  onClick={() => removeSection(cs.id)}
+                  onClick={(e) => removeSection(cs.id, toAnchorRect(e.currentTarget))}
                   className="text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 p-1"
                   title="Usuń sekcję"
                 >
@@ -1285,7 +1305,7 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
                 </div>
                 <button
                   type="button"
-                  onClick={() => removeSection("clause")}
+                  onClick={(e) => removeSection("clause", toAnchorRect(e.currentTarget))}
                   className="text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 p-1"
                   title="Usuń sekcję"
                 >

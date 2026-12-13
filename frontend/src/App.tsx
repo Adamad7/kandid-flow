@@ -27,6 +27,7 @@ import { JobListView } from "./components/jobs/JobListView";
 import { AnalyticsDashboard } from "./components/analytics/AnalyticsDashboard";
 import { TestViewsContainer } from "./components/test-views/TestViewsContainer";
 import { ThemeToggle } from "./components/ui/ThemeToggle";
+import { useToast } from "./components/ui/FeedbackProvider";
 import { api } from "./lib/api";
 import {
   useRealtime,
@@ -37,6 +38,7 @@ import {
 type ActiveTab = "list" | "kanban" | "archive" | "analytics" | "profile" | "presets" | "settings" | "test-menu";
 
 export const App: React.FC = () => {
+  const toast = useToast();
   const [activeTab, setActiveTab] = useState<ActiveTab>(() =>
     typeof window !== "undefined" && window.location.pathname === "/test-menu"
       ? "test-menu"
@@ -296,7 +298,7 @@ export const App: React.FC = () => {
         setIsDetailsOpen(true);
       }
     } catch {
-      alert("Nie udało się pobrać szczegółów oferty.");
+      toast.error("Nie udało się pobrać szczegółów oferty.");
     }
   };
 

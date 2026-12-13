@@ -48,6 +48,7 @@ import { cn } from "../../lib/utils";
 import { RecruitmentTimeline } from "../events/RecruitmentTimeline";
 import { Button } from "../ui/Button";
 import { Badge } from "../ui/Badge";
+import { useToast } from "../ui/FeedbackProvider";
 import { Modal } from "../ui/Modal";
 import { Textarea } from "../ui/Textarea";
 import { JobOfferDescription } from "../jobs/JobOfferDescription";
@@ -160,6 +161,7 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
   const [activeTab, setActiveTab] = useState<
     "structured" | "timeline" | "attachments" | "notes" | "raw" | "versions"
   >("structured");
+  const toast = useToast();
   const [notes, setNotes] = useState("");
   const [isSavingNotes, setIsSavingNotes] = useState(false);
   const [isReparsing, setIsReparsing] = useState(false);
@@ -234,9 +236,9 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
       setIsSavingNotes(true);
       const updated = await api.jobs.update(job.id, { notes });
       onJobUpdated(updated);
-      alert("Notatki zostały zapisane.");
+      toast.success("Notatki zostały zapisane.");
     } catch {
-      alert("Błąd podczas zapisywania notatek.");
+      toast.error("Błąd podczas zapisywania notatek.");
     } finally {
       setIsSavingNotes(false);
     }
@@ -251,7 +253,7 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
       const updated = await api.jobs.update(job.id, { status: newStatus });
       onJobUpdated(updated);
     } catch {
-      alert("Nie udało się zaktualizować statusu oferty.");
+      toast.error("Nie udało się zaktualizować statusu oferty.");
     }
   };
 
@@ -260,7 +262,7 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
       const updated = await api.jobs.update(job.id, { rating: newRating });
       onJobUpdated(updated);
     } catch {
-      alert("Nie udało się zaktualizować rangi oferty.");
+      toast.error("Nie udało się zaktualizować rangi oferty.");
     }
   };
 
@@ -279,7 +281,7 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
       onJobUpdated(updated);
       setNewTagInput("");
     } catch {
-      alert("Nie udało się dodać tagu.");
+      toast.error("Nie udało się dodać tagu.");
     } finally {
       setIsAddingTag(false);
     }
@@ -292,7 +294,7 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
       const updated = await api.jobs.update(job.id, { tags: updatedTags });
       onJobUpdated(updated);
     } catch {
-      alert("Nie udało się usunąć tagu.");
+      toast.error("Nie udało się usunąć tagu.");
     }
   };
 
@@ -302,21 +304,21 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
       const updated = await api.jobs.reparse(job.id, mode);
       onJobUpdated(updated);
       if (updated.status === "failed_parsing") {
-        alert(
+        toast.error(
           updated.error_message ||
             (mode === "ai"
               ? "Błąd podczas ponownego parsowania oferty przez AI."
               : "Błąd podczas tradycyjnego parsowania oferty.")
         );
       } else {
-        alert(
+        toast.success(
           mode === "ai"
             ? "Parsowanie AI zakończone pomyślnie."
             : "Tradycyjne parsowanie zakończone pomyślnie."
         );
       }
     } catch {
-      alert(
+      toast.error(
         mode === "ai"
           ? "Błąd podczas ponownego parsowania oferty przez AI."
           : "Błąd podczas tradycyjnego parsowania oferty."
