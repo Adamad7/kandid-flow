@@ -80,6 +80,10 @@
 #let sec_text_weight = resolve-weight(sec_text_style, "regular")
 #let sec_text_leading_val = styling.at("section_text_line_height_em", default: 0.65)
 #let sec_text_leading = float(if sec_text_leading_val != none { sec_text_leading_val } else { 0.65 }) * 1em
+// Derived vertical rhythm anchored to section_text_line_height_em so scaling line height stays balanced
+#let list_item_gap = sec_text_leading
+#let entry_inner_gap = sec_text_leading
+#let entry_gap = sec_text_leading + 0.3em
 
 #let sec_spacing_val = styling.at("section_spacing_em", default: 0.6)
 #let sec_spacing = float(if sec_spacing_val != none { sec_spacing_val } else { 0.6 }) * 1em
@@ -155,8 +159,8 @@
 
 // Helper for section headings
 #let section-heading(title, sec_id: none) = [
-  #v(sec_spacing)
-  #block[
+  #v(sec_spacing + 0.45em, weak: true)
+  #block(above: 0pt, below: 0pt, sticky: true)[
     #set par(leading: heading_line_height)
     #let heading_content = text(
       font: heading_font,
@@ -169,11 +173,26 @@
     ] else [
       #heading_content
     ]
+    #v(0.22em, weak: true)
+    #line(length: 100%, stroke: 0.75pt + accent_color)
   ]
-  #v(-0.4em)
-  #line(length: 100%, stroke: 0.75pt + accent_color)
-  #v(0.2em)
+  #v(0.45em, weak: true)
 ]
+
+// Helper to render compact right-aligned header row without date collisions
+#let entry-row(left_content, right_text) = {
+  if right_text != "" {
+    grid(
+      columns: (1fr, auto),
+      column-gutter: 1.5em,
+      align: (left + top, right + top),
+      left_content,
+      box(text(size: 0.9em, fill: rgb("#4b5563"))[#right_text]),
+    )
+  } else {
+    left_content
+  }
+}
 
 // Format date range (e.g. 2023-01 – obecnie)
 #let format-dates(start_date, end_date) = {
@@ -262,15 +281,19 @@
     #let summary_text = sec.at("content", default: sec.at("text", default: sec.at("summary", default: "")))
     #if summary_text != "" and summary_text != none [
       #section-heading(sec_title, sec_id: sec_id)
-      #target-link("section-field:" + sec_id + ":content")[#block(width: 100%)[#summary_text]]
+      #target-link("section-field:" + sec_id + ":content")[#block(width: 100%, above: 0pt, below: 0pt)[#summary_text]]
     ]
   ] else if sec_type == "skills" [
     #let items = sec.at("items", default: ())
     #section-heading(sec_title, sec_id: sec_id)
     #if type(items) == array [
+      #set list(spacing: list_item_gap, body-indent: 0.45em)
       #for (item_idx, item) in items.enumerate() [
+        #if item_idx > 0 [
+          #v(list_item_gap, weak: true)
+        ]
         #target-link("section-item:" + sec_id + ":" + str(item_idx))[
-          #block(width: 100%)[
+          #block(width: 100%, above: 0pt, below: 0pt)[
             #if type(item) == dictionary [
               #let cat = item.at("category", default: item.at("name", default: ""))
               #let skill_list = item.at("skills", default: item.at("items", default: ()))
@@ -287,13 +310,17 @@
         ]
       ]
     ] else if type(items) == str [
-      #target-link("section-field:" + sec_id + ":content")[#block(width: 100%)[#items]]
+      #target-link("section-field:" + sec_id + ":content")[#block(width: 100%, above: 0pt, below: 0pt)[#items]]
     ]
   ] else if sec_type == "experience" [
     #let items = sec.at("items", default: ())
     #section-heading(sec_title, sec_id: sec_id)
     #if type(items) == array [
+      #set list(spacing: list_item_gap, body-indent: 0.45em)
       #for (exp_idx, exp) in items.enumerate() [
+        #if exp_idx > 0 [
+          #v(entry_gap, weak: true)
+        ]
         #if type(exp) == dictionary [
           #let pos = exp.at("position", default: exp.at("role", default: ""))
           #let comp = exp.at("company", default: "")
@@ -304,23 +331,27 @@
           #let highlights = exp.at("highlights", default: exp.at("description", default: ()))
 
           #target-link("section-item:" + sec_id + ":" + str(exp_idx))[
-            #block(width: 100%)[
-              #text(weight: "bold")[#pos] #if comp != "" [| #text(fill: rgb("#374151"))[#comp]] #if loc != "" [| #text(style: "italic", fill: rgb("#6b7280"))[#loc]] #h(1fr) #text(size: 8.5pt, fill: rgb("#4b5563"))[#date_str]\
-              #if type(highlights) == array [
+            #block(width: 100%, above: 0pt, below: 0pt)[
+              #let exp_header = {
+                set par(justify: false)
+                [#text(weight: "bold", fill: rgb("#111827"))[#pos]#if comp != "" [ | #text(fill: rgb("#374151"))[#comp]]#if loc != "" [ | #text(style: "italic", fill: rgb("#6b7280"))[#loc]]]
+              }
+              #entry-row(exp_header, date_str)
+              #if type(highlights) == array and highlights.len() > 0 [
+                #v(entry_inner_gap, weak: true)
                 #for h_item in highlights [
                   - #h_item
                 ]
               ] else if type(highlights) == str and highlights != "" [
+                #v(entry_inner_gap, weak: true)
                 - #highlights
               ]
             ]
           ]
-          #v(0.3em)
         ] else [
           #target-link("section-item:" + sec_id + ":" + str(exp_idx))[
-            #block(width: 100%)[#str(exp)]
+            #block(width: 100%, above: 0pt, below: 0pt)[#str(exp)]
           ]
-          #v(0.3em)
         ]
       ]
     ]
@@ -329,6 +360,9 @@
     #section-heading(sec_title, sec_id: sec_id)
     #if type(items) == array [
       #for (proj_idx, proj) in items.enumerate() [
+        #if proj_idx > 0 [
+          #v(entry_gap, weak: true)
+        ]
         #if type(proj) == dictionary [
           #let name = proj.at("name", default: proj.at("title", default: ""))
           #let role = proj.at("role", default: "")
@@ -341,22 +375,23 @@
           #let tech_str = if type(techs) == array { techs.join(", ") } else { str(techs) }
 
           #target-link("section-item:" + sec_id + ":" + str(proj_idx))[
-            #block(width: 100%)[
-              #text(weight: "bold")[#name] #if role != "" [| #text(fill: rgb("#374151"))[#role]] #if url != "" [| #text(size: 8pt, fill: rgb("#2563eb"))[#url]] #h(1fr) #text(size: 8.5pt, fill: rgb("#4b5563"))[#date_str]\
-              #if desc != "" [
-                #desc\
-              ]
-              #if tech_str != "" [
-                #text(size: 8.5pt, style: "italic", fill: rgb("#4b5563"))[Stack: #tech_str]\
-              ]
+            #block(width: 100%, above: 0pt, below: 0pt, breakable: false)[
+              #let proj_header = {
+                set par(justify: false)
+                [#text(weight: "bold", fill: rgb("#111827"))[#name]#if role != "" [ | #text(fill: rgb("#374151"))[#role]]#if url != "" [ | #text(size: 8.5pt, fill: rgb("#2563eb"))[#url]]]
+              }
+              #let proj_parts = (entry-row(proj_header, date_str),)
+              #if desc != "" { proj_parts.push(desc) }
+              #if tech_str != "" {
+                proj_parts.push(text(size: 0.9em, style: "italic", fill: rgb("#4b5563"))[Stack: #tech_str])
+              }
+              #stack(dir: ttb, spacing: entry_inner_gap, ..proj_parts)
             ]
           ]
-          #v(0.3em)
         ] else [
           #target-link("section-item:" + sec_id + ":" + str(proj_idx))[
-            #block(width: 100%)[#str(proj)]
+            #block(width: 100%, above: 0pt, below: 0pt, breakable: false)[#str(proj)]
           ]
-          #v(0.3em)
         ]
       ]
     ]
@@ -364,7 +399,11 @@
     #let items = sec.at("items", default: ())
     #section-heading(sec_title, sec_id: sec_id)
     #if type(items) == array [
+      #set par(justify: false)
       #for (edu_idx, edu) in items.enumerate() [
+        #if edu_idx > 0 [
+          #v(entry_gap, weak: true)
+        ]
         #if type(edu) == dictionary [
           #let inst = edu.at("institution", default: edu.at("school", default: ""))
           #let deg = edu.at("degree", default: "")
@@ -372,18 +411,32 @@
           #let s_date = edu.at("start_date", default: "")
           #let e_date = edu.at("end_date", default: "")
           #let date_str = format-dates(s_date, e_date)
+          #let details_parts = ()
+          #if field != "" { details_parts.push(field) }
+          #if inst != "" { details_parts.push(inst) }
+          #let details_str = details_parts.join(" | ")
 
           #target-link("section-item:" + sec_id + ":" + str(edu_idx))[
-            #block(width: 100%)[
-              #text(weight: "bold")[#deg] #if field != "" [– #field] #if inst != "" [| #text(fill: rgb("#374151"))[#inst]] #h(1fr) #text(size: 8.5pt, fill: rgb("#4b5563"))[#date_str]
+            #block(width: 100%, above: 0pt, below: 0pt, breakable: false)[
+              #let edu_info = if deg != "" and details_str != "" {
+                stack(
+                  dir: ttb,
+                  spacing: entry_inner_gap,
+                  text(weight: "bold", fill: rgb("#111827"))[#deg],
+                  text(size: 0.9em, fill: rgb("#4b5563"))[#details_str],
+                )
+              } else if deg != "" {
+                text(weight: "bold", fill: rgb("#111827"))[#deg]
+              } else {
+                text(size: 0.9em, fill: rgb("#4b5563"))[#details_str]
+              }
+              #entry-row(edu_info, date_str)
             ]
           ]
-          #v(0.2em)
         ] else [
           #target-link("section-item:" + sec_id + ":" + str(edu_idx))[
-            #block(width: 100%)[#str(edu)]
+            #block(width: 100%, above: 0pt, below: 0pt, breakable: false)[#str(edu)]
           ]
-          #v(0.2em)
         ]
       ]
     ]
@@ -391,55 +444,75 @@
     #let items = sec.at("items", default: ())
     #section-heading(sec_title, sec_id: sec_id)
     #if type(items) == array [
+      #set par(justify: false)
       #for (cert_idx, cert) in items.enumerate() [
+        #if cert_idx > 0 [
+          #v(entry_gap, weak: true)
+        ]
         #if type(cert) == dictionary [
           #let name = cert.at("name", default: cert.at("title", default: ""))
           #let issuer = cert.at("issuer", default: "")
           #let i_date = cert.at("issue_date", default: cert.at("date", default: ""))
 
           #target-link("section-item:" + sec_id + ":" + str(cert_idx))[
-            #block(width: 100%)[
-              - *#name* #if issuer != "" [– #issuer] #h(1fr) #text(size: 8.5pt, fill: rgb("#4b5563"))[#i_date]
+            #block(width: 100%, above: 0pt, below: 0pt, breakable: false)[
+              #let cert_info = if issuer != "" {
+                stack(
+                  dir: ttb,
+                  spacing: entry_inner_gap,
+                  text(weight: "bold", fill: rgb("#111827"))[#name],
+                  text(size: 0.9em, fill: rgb("#4b5563"))[#issuer],
+                )
+              } else {
+                text(weight: "bold", fill: rgb("#111827"))[#name]
+              }
+              #entry-row(cert_info, i_date)
             ]
           ]
         ] else [
           #target-link("section-item:" + sec_id + ":" + str(cert_idx))[
-            #block(width: 100%)[
-              - #str(cert)
+            #block(width: 100%, above: 0pt, below: 0pt, breakable: false)[
+              #str(cert)
             ]
           ]
         ]
       ]
-      #v(0.2em)
     ]
   ] else if sec_type == "languages" [
     #let items = sec.at("items", default: ())
     #section-heading(sec_title, sec_id: sec_id)
     #if type(items) == array [
+      #set list(spacing: list_item_gap, body-indent: 0.45em)
       #for (lang_idx, lang_item) in items.enumerate() [
+        #if lang_idx > 0 [
+          #v(list_item_gap, weak: true)
+        ]
         #if type(lang_item) == dictionary [
           #let l_name = lang_item.at("name", default: lang_item.at("language", default: ""))
           #let l_level = lang_item.at("level", default: lang_item.at("proficiency", default: ""))
           #target-link("section-item:" + sec_id + ":" + str(lang_idx))[
-            #block(width: 100%)[
+            #block(width: 100%, above: 0pt, below: 0pt)[
               - *#l_name* #if l_level != "" [– #l_level]
             ]
           ]
         ] else [
           #target-link("section-item:" + sec_id + ":" + str(lang_idx))[
-            #block(width: 100%)[
+            #block(width: 100%, above: 0pt, below: 0pt)[
               - #str(lang_item)
             ]
           ]
         ]
       ]
-      #v(0.2em)
     ]
   ] else if sec_type == "trainings" [
     #let items = sec.at("items", default: ())
     #section-heading(sec_title, sec_id: sec_id)
     #if type(items) == array [
+      #set par(justify: false)
       #for (trn_idx, trn) in items.enumerate() [
+        #if trn_idx > 0 [
+          #v(entry_gap, weak: true)
+        ]
         #if type(trn) == dictionary [
           #let t_name = trn.at("name", default: trn.at("title", default: ""))
           #let t_org = trn.at("organizer", default: trn.at("provider", default: trn.at("issuer", default: "")))
@@ -447,28 +520,39 @@
           #let t_desc = trn.at("description", default: "")
 
           #target-link("section-item:" + sec_id + ":" + str(trn_idx))[
-            #block(width: 100%)[
-              - *#t_name* #if t_org != "" [| #text(fill: rgb("#374151"))[#t_org]] #h(1fr) #text(size: 8.5pt, fill: rgb("#4b5563"))[#t_date]\
+            #block(width: 100%, above: 0pt, below: 0pt, breakable: false)[
+              #let trn_header = [#text(weight: "bold", fill: rgb("#111827"))[#t_name]#if t_org != "" [ | #text(fill: rgb("#374151"))[#t_org]]]
+              #let trn_row = entry-row(trn_header, t_date)
               #if t_desc != "" [
-                #h(1.2em)#text(size: 8.5pt, fill: rgb("#4b5563"))[#t_desc]\
+                #stack(
+                  dir: ttb,
+                  spacing: entry_inner_gap,
+                  trn_row,
+                  text(size: 0.9em, fill: rgb("#4b5563"))[#t_desc],
+                )
+              ] else [
+                #trn_row
               ]
             ]
           ]
         ] else [
           #target-link("section-item:" + sec_id + ":" + str(trn_idx))[
-            #block(width: 100%)[
-              - #str(trn)
+            #block(width: 100%, above: 0pt, below: 0pt, breakable: false)[
+              #str(trn)
             ]
           ]
         ]
       ]
-      #v(0.2em)
     ]
   ] else if sec_type == "achievements" [
     #let items = sec.at("items", default: ())
     #section-heading(sec_title, sec_id: sec_id)
     #if type(items) == array [
+      #set par(justify: false)
       #for (ach_idx, ach) in items.enumerate() [
+        #if ach_idx > 0 [
+          #v(entry_gap, weak: true)
+        ]
         #if type(ach) == dictionary [
           #let a_title = ach.at("title", default: ach.at("name", default: ""))
           #let a_issuer = ach.at("issuer", default: ach.at("organization", default: ""))
@@ -476,22 +560,29 @@
           #let a_desc = ach.at("description", default: "")
 
           #target-link("section-item:" + sec_id + ":" + str(ach_idx))[
-            #block(width: 100%)[
-              - *#a_title* #if a_issuer != "" [| #text(fill: rgb("#374151"))[#a_issuer]] #h(1fr) #text(size: 8.5pt, fill: rgb("#4b5563"))[#a_date]\
+            #block(width: 100%, above: 0pt, below: 0pt, breakable: false)[
+              #let ach_header = [#text(weight: "bold", fill: rgb("#111827"))[#a_title]#if a_issuer != "" [ | #text(fill: rgb("#374151"))[#a_issuer]]]
+              #let ach_row = entry-row(ach_header, a_date)
               #if a_desc != "" [
-                #h(1.2em)#text(size: 8.5pt, fill: rgb("#4b5563"))[#a_desc]\
+                #stack(
+                  dir: ttb,
+                  spacing: entry_inner_gap,
+                  ach_row,
+                  text(size: 0.9em, fill: rgb("#4b5563"))[#a_desc],
+                )
+              ] else [
+                #ach_row
               ]
             ]
           ]
         ] else [
           #target-link("section-item:" + sec_id + ":" + str(ach_idx))[
-            #block(width: 100%)[
-              - #str(ach)
+            #block(width: 100%, above: 0pt, below: 0pt, breakable: false)[
+              #str(ach)
             ]
           ]
         ]
       ]
-      #v(0.2em)
     ]
   ] else if sec_type == "interests" [
     #let items = sec.at("items", default: ())
@@ -499,18 +590,16 @@
     #section-heading(sec_title, sec_id: sec_id)
     #if (content != "" and content != none) or (type(items) == array and items.len() > 0) [
       #target-link("section-field:" + sec_id + ":content")[
-        #block(width: 100%)[
-          #if content != "" and content != none [
-            #content\
-          ]
-          #if type(items) == array and items.len() > 0 [
-            #let items_str = items.map(str).join("  •  ")
-            #items_str
-          ]
+        #block(width: 100%, above: 0pt, below: 0pt)[
+          #let int_parts = ()
+          #if content != "" and content != none { int_parts.push(content) }
+          #if type(items) == array and items.len() > 0 {
+            int_parts.push(items.map(str).join("  •  "))
+          }
+          #stack(dir: ttb, spacing: entry_inner_gap, ..int_parts)
         ]
       ]
     ]
-    #v(0.2em)
   ] else if sec_type == "pagebreak" [
     #pagebreak()
   ] else if sec_type == "clause" [
@@ -524,7 +613,7 @@
         fill: rgb("#6b7280"),
       )[
         #target-link("section-field:" + sec_id + ":content")[
-          #block(width: 100%)[#custom_clause]
+          #block(width: 100%, above: 0pt, below: 0pt)[#custom_clause]
         ]
       ]
     ]
@@ -533,12 +622,16 @@
     #let content = sec.at("content", default: sec.at("text", default: none))
     #let items = sec.at("items", default: none)
     #if content != none or type(items) == array [
+      #set list(spacing: list_item_gap, body-indent: 0.45em)
       #target-link("section-field:" + sec_id + ":content")[
-        #block(width: 100%)[
+        #block(width: 100%, above: 0pt, below: 0pt)[
           #if content != none [
-            #content\
+            #content
           ]
-          #if type(items) == array [
+          #if type(items) == array and items.len() > 0 [
+            #if content != none [
+              #v(entry_inner_gap, weak: true)
+            ]
             #for item in items [
               - #if type(item) == dictionary { item.at("title", default: str(item)) } else { str(item) }
             ]

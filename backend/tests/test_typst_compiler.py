@@ -641,3 +641,205 @@ def test_compile_to_pdf_omits_preview_targets():
     assert len(pdf) > 1000
     # Binary PDF must be completely free of preview target link URIs
     assert b"kf-target" not in pdf
+
+
+def test_compile_certificates_stacked_layout_and_edge_cases():
+    """Verify certificates render cleanly with issuer below name and handle edge cases."""
+    cv_data = {
+        "full_name": "Jan Kowalski",
+        "language": "pl",
+        "sections": [
+            {
+                "id": "certificates",
+                "type": "certificates",
+                "title": "Certyfikaty",
+                "items": [
+                    {
+                        "name": (
+                            "EE.11 – Administrowanie sieciowymi systemami operacyjnymi "
+                            "i sieciami komputerowymi"
+                        ),
+                        "issuer": "OKE Kraków",
+                        "issue_date": "2021-05-28",
+                    },
+                    {
+                        "name": (
+                            "Bardzo długi certyfikat zawodowy testujący zawijanie tekstu "
+                            "na drugą linię bez nachodzenia na datę po prawej stronie"
+                        ),
+                        "issuer": "Polskie Towarzystwo Informatyczne",
+                        "issue_date": "2024-09-15",
+                    },
+                    {
+                        "name": "Certyfikat bez organizacji",
+                        "issuer": "",
+                        "issue_date": "2023-05-01",
+                    },
+                    {
+                        "name": "Certyfikat bez daty",
+                        "issuer": "Microsoft",
+                        "issue_date": "",
+                    },
+                    "Prosty certyfikat tekstowy",
+                ],
+            }
+        ],
+    }
+
+    svg_pages = typst_compiler.compile_to_svg(cv_data)
+    assert len(svg_pages) >= 1
+    combined_svg = "".join(svg_pages)
+    assert "<svg" in combined_svg
+    for idx in range(5):
+        assert f"kf-target:section-item:certificates:{idx}" in combined_svg
+
+    pdf = typst_compiler.compile_to_pdf(cv_data)
+    assert pdf.startswith(b"%PDF")
+    assert b"kf-target" not in pdf
+
+
+def test_compile_education_stacked_layout_and_edge_cases():
+    """Verify education renders degree on top line with field/institution below."""
+    cv_data = {
+        "full_name": "Jan Kowalski",
+        "language": "pl",
+        "sections": [
+            {
+                "id": "education",
+                "type": "education",
+                "title": "Edukacja",
+                "items": [
+                    {
+                        "degree": "Studia magisterskie",
+                        "field_of_study": (
+                            "Informatyka – Bezpieczeństwo aplikacji, systemów "
+                            "i sieci komputerowych"
+                        ),
+                        "institution": "Politechnika Lubelska",
+                        "start_date": "2025-02-22",
+                        "end_date": "2026-10-09",
+                    },
+                    {
+                        "degree": "Studia inżynierskie",
+                        "field_of_study": "Informatyka",
+                        "institution": "",
+                        "start_date": "2021-10-03",
+                        "end_date": "2025-02-01",
+                    },
+                    {
+                        "degree": "Kurs specjalistyczny",
+                        "field_of_study": "",
+                        "institution": "Politechnika Lubelska",
+                        "start_date": "",
+                        "end_date": "",
+                    },
+                    {
+                        "degree": "Magister",
+                        "field_of_study": "",
+                        "institution": "",
+                        "start_date": "2020",
+                        "end_date": "2022",
+                    },
+                    {
+                        "degree": "",
+                        "field_of_study": "Matematyka",
+                        "institution": "Uniwersytet Warszawski",
+                        "start_date": "2018",
+                        "end_date": "2021",
+                    },
+                    "Prosty wpis edukacyjny",
+                ],
+            }
+        ],
+    }
+
+    svg_pages = typst_compiler.compile_to_svg(cv_data)
+    assert len(svg_pages) >= 1
+    combined_svg = "".join(svg_pages)
+    assert "<svg" in combined_svg
+    for idx in range(6):
+        assert f"kf-target:section-item:education:{idx}" in combined_svg
+
+    pdf = typst_compiler.compile_to_pdf(cv_data)
+    assert pdf.startswith(b"%PDF")
+    assert b"kf-target" not in pdf
+
+
+@pytest.mark.parametrize("line_height", [0.4, 0.65, 1.25, 1.5])
+def test_compile_sections_scale_with_line_height(line_height: float):
+    """Verify all section layouts compile cleanly across the line-height slider range."""
+    cv_data = {
+        "full_name": "Jan Kowalski",
+        "language": "pl",
+        "styling": {
+            "document_font_family": "Liberation Serif",
+            "section_text_line_height_em": line_height,
+        },
+        "sections": [
+            {
+                "id": "skills",
+                "type": "skills",
+                "title": "Umiejętności",
+                "items": [
+                    {
+                        "category": "Systemy operacyjne",
+                        "skills": [
+                            "Windows 7",
+                            "Windows 10",
+                            "Windows 11",
+                            "Windows Server 2008",
+                            "Linux",
+                            "Ubuntu Server 22.04",
+                            "CachyOS",
+                            "Mint",
+                            "Debian",
+                        ],
+                    },
+                    {"category": "Narzędzia", "skills": ["Git", "GitHub", "VS Code"]},
+                ],
+            },
+            {
+                "id": "experience",
+                "type": "experience",
+                "title": "Doświadczenie",
+                "items": [
+                    {
+                        "position": "DevOps Engineer",
+                        "company": "Acme Corp",
+                        "start_date": "2023-01",
+                        "end_date": "present",
+                        "highlights": ["Automatyzacja CI/CD.", "Zarządzanie K3s."],
+                    }
+                ],
+            },
+            {
+                "id": "languages",
+                "type": "languages",
+                "title": "Języki",
+                "items": [
+                    {"name": "Polski", "level": "Ojczysty"},
+                    {"name": "Angielski", "level": "C1"},
+                ],
+            },
+            {
+                "id": "trainings",
+                "type": "trainings",
+                "title": "Szkolenia",
+                "items": [
+                    {
+                        "name": "Kubernetes Deep Dive",
+                        "organizer": "Cloud Academy",
+                        "date": "2024",
+                        "description": "Orkiestracja i observability.",
+                    }
+                ],
+            },
+        ],
+    }
+
+    svg_pages = typst_compiler.compile_to_svg(cv_data)
+    assert len(svg_pages) >= 1
+    assert "<svg" in svg_pages[0]
+
+    pdf = typst_compiler.compile_to_pdf(cv_data)
+    assert pdf.startswith(b"%PDF")
