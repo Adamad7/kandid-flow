@@ -37,5 +37,8 @@ jobs:
       - name: Build frontend image
         run: docker compose build frontend
 
+      - name: Run ESLint inside Docker
+        run: docker compose run --rm frontend npm run lint
+
       - name: Run TypeScript & Vite Build inside Docker
         run: docker compose run --rm frontend npm run build

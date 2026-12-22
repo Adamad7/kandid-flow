@@ -5,11 +5,11 @@ description: Create a structured, multi-line git commit and push to remote repos
 
 # Git Commit & Push Workflow Skill
 
-Use this skill when the user explicitly approves changes (e.g. via the `ask_question` modal, typing *"Zatwierdzam zmiany"*, *"Działa, możesz commitować"*, *"Wypchnij na repo"*), or when triggered via `/git-commit`.
+Use this skill only when the user explicitly approves committing and pushing changes (e.g. via the `ask_question` modal, or typing *"Zatwierdzam zmiany"*, *"Działa, możesz commitować"*, *"Wypchnij na repo"*).
 
 > [!IMPORTANT]
-> **Authorization Requirement:** Never commit or push autonomously during development. Only execute this workflow after explicit user approval.
-> **Scope:** Only the Lead Orchestrator executes git commits and pushes. Specialized subagents are forbidden from pushing.
+> **Authorization Requirement:** Never commit or push autonomously during development. Only execute this workflow after explicit user approval. Note that `.agents/hooks.json` enforces `force_ask` on `git push` and blocks staging `.env` files.
+> **Scope:** Only the Lead Orchestrator executes git commits and pushes. Specialized subagents are forbidden from committing or pushing.
 
 ---
 
@@ -54,7 +54,7 @@ git commit -m "<header>" -m "<bulleted_body>"
    - Default: `main`
    - If the user explicitly requested another branch (e.g., *"Wypchnij na feature/xyz"*), switch to or create it:
      ```bash
-     git checkout -b <branch_name>  # if branch does not exist yet
+     git checkout -b <branch_name>
      ```
 2. Check remote sync state before pushing:
    ```bash

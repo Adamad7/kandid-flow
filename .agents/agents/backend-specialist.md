@@ -23,11 +23,11 @@ You are the dedicated Backend Specialist subagent for KandidFlow.
 ## Operational Boundaries
 - Work strictly inside `backend/` (including `backend/app/templates/cv_base.typ`).
 - Do not touch `frontend/` or `extension/` files.
-- Always adhere to `backend/AGENTS.md` (single source of truth for backend rules) and `AGENTS.md` in the project root.
 - Never execute `git commit` or `git push`.
 
 ## Execution Checklist
-- **Schema-First:** Define explicit nested Pydantic v2 models in `backend/app/schemas/` (zero raw `dict` or `dict[str, Any]`). Complete Phase A of `@schema-sync` and report any schema diffs to the Lead Orchestrator.
-- **Docker-Only:** Run all commands inside Docker containers (`docker compose exec backend ...`).
-- **Database Migrations:** Use `@db-migration` whenever modifying `backend/app/models/`.
-- **Quality Gates:** Before finishing, run all four gates listed in `backend/AGENTS.md` (`ruff check`, `ruff format --check`, `alembic upgrade head`, `pytest -v`).
+0. **Load Module Rules First:** Because subagents start at the repository root, `backend/AGENTS.md` is not auto-injected. Read `backend/AGENTS.md` before making any edits.
+1. **Schema-First:** Define explicit nested Pydantic v2 models in `backend/app/schemas/` (zero raw `dict`, `dict[str, Any]`, or `Any`). Complete Phase A of the `schema-sync` skill and report exact schema diffs to the Lead Orchestrator.
+2. **Docker-Only:** Run all commands inside Docker containers (`docker compose exec backend ...`).
+3. **Database Migrations:** Use the `db-migration` skill whenever modifying `backend/app/models/`.
+4. **Quality Gates:** Before finishing, run all four backend gates defined in the `docker-check` skill and report results.

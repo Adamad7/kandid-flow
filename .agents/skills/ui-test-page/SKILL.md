@@ -9,7 +9,8 @@ Use this skill whenever:
 - Designing a new visual style or aesthetic variant for KandidFlow.
 - Adding a new numbered test page (`test-page-<N>`).
 - Referencing existing test pages in `frontend/src/components/test-views/` to evaluate design decisions or port styled components into the main application.
-- Triggered explicitly via `@ui-test-page`.
+
+Always read `frontend/DESIGN_SYSTEM.md` alongside this skill so all baseline theme tokens and Dark/Light parity rules are respected.
 
 ---
 
@@ -35,7 +36,7 @@ Use this skill whenever:
    - User-facing UI labels, descriptions, and job details must be in **Polish** (e.g. *"Menu testowe stylów UI"*, *"Generuj CV"*, *"Szczegóły"*, *"Do przetworzenia"*).
 
 5. **Theme Parity (Light & Dark Mode):**
-   - Every single component, border, badge, and input must be tested and fully readable in both Light and Dark mode using Tailwind's `dark:` classes.
+   - Every component, border, badge, and input must be fully readable in both Light and Dark mode using Tailwind's `dark:` classes, adhering to `frontend/DESIGN_SYSTEM.md`.
 
 ---
 
@@ -56,7 +57,7 @@ To enable objective, side-by-side comparison between different visual styles, **
 - **Sizes & States:** Small (`sm`), Medium (`md`), Large (`lg`), loading spinner state, and disabled state.
 
 ### Section 3: Toggles, Checkboxes & Form Controls
-- **Interactive Toggle Switch:** Stateful boolean switch styled to match the page's aesthetic (e.g. flat track vs soft pill track).
+- **Interactive Toggle Switch:** Stateful boolean switch styled to match the page's aesthetic.
 - **Checkboxes:** Standard form checkboxes in active and inactive states.
 - **Search Input:** Text input field with search icon and style-specific focus ring/border.
 - **Select Dropdown:** Styled dropdown selector.
@@ -67,20 +68,10 @@ To enable objective, side-by-side comparison between different visual styles, **
 
 ### Section 5: Hardcoded Offer Rows (Min. 3 Rows)
 - Render realistic rows using `MOCK_JOB_OFFERS` from `mockData.ts`.
-- Must showcase:
-  - Source portal badge (`justjoin`, `nofluffjobs`, `pracuj`, `theprotocol`).
-  - Role title and company name.
-  - Work model badge (Zdalnie / Hybryda / Biuro) and location.
-  - Salary pill with clear currency formatting.
-  - Action buttons (e.g. "CV", "Szczegóły").
-  - Clickable row selection triggering the details preview.
+- Must showcase: source portal badge (`justjoin`, `nofluffjobs`, `pracuj`, `theprotocol`), role title and company name, work model badge (Zdalnie / Hybryda / Biuro) and location, salary pill, action buttons ("CV", "Szczegóły"), and clickable row selection triggering the details preview.
 
 ### Section 6: Offer Details Card Preview
-- Rich card preview showing:
-  - Company & position header with salary tag.
-  - AI Role Summary block.
-  - Must-have requirements checklist.
-  - Action footer ("Edytuj ofertę", "Generuj dedykowane CV").
+- Rich card preview showing: company & position header with salary tag, AI Role Summary block, must-have requirements checklist, and action footer ("Edytuj ofertę", "Generuj dedykowane CV").
 
 ---
 
@@ -89,15 +80,13 @@ To enable objective, side-by-side comparison between different visual styles, **
 Inspect `frontend/src/components/test-views/` to determine the next available number `<N>`, then follow this procedure:
 
 ### Step 3.1: Create the Test Page Component
-Create `frontend/src/components/test-views/TestPage<N>.tsx`:
-- Implement the 6 required component sections following the user's requested aesthetic.
-- Accept standard props:
-  ```tsx
-  interface TestPage<N>Props {
-    onBackToMenu: () => void;
-    onSwitchPage: (pageId: TestSubPage) => void;
-  }
-  ```
+Create `frontend/src/components/test-views/TestPage<N>.tsx` implementing the 6 required sections with standard props:
+```tsx
+interface TestPage<N>Props {
+  onBackToMenu: () => void;
+  onSwitchPage: (pageId: TestSubPage) => void;
+}
+```
 
 ### Step 3.2: Update Container Subpage Types & Routing
 In `frontend/src/components/test-views/TestViewsContainer.tsx`:
@@ -106,29 +95,21 @@ In `frontend/src/components/test-views/TestViewsContainer.tsx`:
 
 ### Step 3.3: Register in the Test Menu Hub
 In `frontend/src/components/test-views/TestMenu.tsx`:
-1. Add a new card in the grid for `test-page-<N>`.
-2. Include the style title, Polish description, key aesthetic tags, and an action button calling `onSelectPage("test-page-<N>")`.
+1. Add a new card in the grid for `test-page-<N>` with style title, Polish description, aesthetic tags, and button calling `onSelectPage("test-page-<N>")`.
 
 ### Step 3.4: Update Quick Switchers in Existing Pages
-Ensure that the top quick switcher bar across all existing test pages includes the new `test-page-<N>` button so the user can seamlessly switch between all styles.
+Ensure the top quick-switcher bar across all existing test pages includes the new `test-page-<N>` button.
 
-### Step 3.5: Verify Lint & Build Inside Docker
-Run both frontend quality gates strictly inside the Docker container:
-```bash
-docker compose exec frontend npm run lint
-docker compose exec frontend npm run build
-```
-Ensure 0 ESLint warnings/errors and 0 TypeScript/Vite build errors before presenting to the user.
+### Step 3.5: Verify Static Gates & Visual Rendering
+1. Run both frontend Docker gates defined in the `docker-check` skill (`npm run lint`, `npm run build`).
+2. Follow the Visual Verification Protocol in `frontend/DESIGN_SYSTEM.md` (inspect `/test-menu` and `test-page-<N>` in both Dark and Light Mode via the `browser` subagent).
 
 ---
 
 ## 4. Porting a Chosen Test Style to the Main App
 
 When the user decides to adopt a test style (e.g. *"Zastosuj styl z test-page-1 do całej aplikacji"*):
-1. Identify the specific UI primitives corresponding to the approved style:
-   - Button variants in `frontend/src/components/ui/Button.tsx`.
-   - Card container styles in `frontend/src/components/ui/Card.tsx`.
-   - Badge styles in `frontend/src/components/ui/Badge.tsx`.
-   - Table / row styling in `frontend/src/components/jobs/JobListView.tsx`.
-2. Propose an implementation plan artifact updating these base components systematically.
-3. Test both Light and Dark modes across all main tabs (`list`, `kanban`, `archive`, `analytics`).
+1. Identify the specific UI primitives corresponding to the approved style (`Button.tsx`, `Card.tsx`, `Badge.tsx`, `JobListView.tsx`, etc.).
+2. Update `frontend/DESIGN_SYSTEM.md` if any design token or rule changes.
+3. Propose an implementation plan artifact updating these base components systematically.
+4. Verify both Light and Dark modes across all main tabs (`list`, `kanban`, `archive`, `analytics`) via the `browser` subagent.

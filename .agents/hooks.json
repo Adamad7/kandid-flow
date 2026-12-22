@@ -12,5 +12,37 @@
         ]
       }
     ]
+  },
+  "schema-type-guard": {
+    "PostToolUse": [
+      {
+        "matcher": "edit_file|write_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ./hooks/schema-type-guard.py",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  },
+  "stop-safety-gate": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python3 ./hooks/stop-gate.py",
+        "timeout": 5
+      }
+    ]
+  },
+  "session-context": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "python3 ./hooks/session-context.py",
+        "timeout": 5
+      }
+    ]
   }
 }

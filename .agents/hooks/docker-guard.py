@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
-"""Antigravity PreToolUse hook enforcing KandidFlow's Docker-only execution rule.
+"""Antigravity PreToolUse hook enforcing KandidFlow's Docker-only and Git safety rules.
 
 Reads the PreToolUse JSON payload from stdin and writes a decision JSON object
-to stdout. Blocks direct host execution of Python/Node/dev binaries that must
-run inside Docker containers (`docker compose exec` / `docker compose run`).
+to stdout:
+- Denies direct host execution of Python/Node/dev binaries (including subshell
+  wrappers like `sh -c` / `bash -c` and `python -m ...`).
+- Denies staging `.env` secret files via `git add`.
+- Requires `force_ask` (ignores Always Allow cache) for `git push`.
+- Requires `ask` for `BypassSandbox: true`.
 """
 
 from __future__ import annotations
@@ -24,17 +28,40 @@ FORBIDDEN_HOST_BINARIES = frozenset(
         "npx",
         "yarn",
         "pnpm",
+        "node",
+        "tsx",
+        "eslint",
+        "prettier",
         "ruff",
         "tsc",
         "alembic",
         "pytest",
         "uvicorn",
         "vite",
+        "vitest",
+        "jest",
+        "mypy",
+        "typst",
+        "playwright",
     }
 )
 
+SHELL_BINARIES = frozenset({"sh", "bash", "zsh", "dash", "ksh"})
 ENV_ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=.*$")
 CHAIN_DELIMITERS = {"&&", "||", ";", "|", "&"}
+
+# Git global options that consume a following argument
+GIT_VALUE_FLAGS = frozenset(
+    {
+        "-C",
+        "-c",
+        "--git-dir",
+        "--work-tree",
+        "--namespace",
+        "--super-prefix",
+        "--config-env",
+    }
+)
 
 
 def split_command_segments(command_line: str) -> list[list[str]]:
@@ -69,11 +96,17 @@ def extract_executable(segment: list[str]) -> tuple[str, list[str]]:
     exe = os.path.basename(segment[idx])
     rest = segment[idx + 1 :]
 
-    # Unwrap common wrappers like `env` or `timeout`
-    if exe == "env":
+    if exe in {"env", "nohup"}:
         return extract_executable(rest)
+    if exe == "nice":
+        j = 0
+        while j < len(rest) and rest[j].startswith("-"):
+            if rest[j] == "-n" and j + 1 < len(rest):
+                j += 2
+            else:
+                j += 1
+        return extract_executable(rest[j:])
     if exe == "timeout" and len(rest) >= 2:
-        # Skip optional flags and duration
         j = 0
         while j < len(rest) and rest[j].startswith("-"):
             j += 1
@@ -82,13 +115,41 @@ def extract_executable(segment: list[str]) -> tuple[str, list[str]]:
     return exe, rest
 
 
-def inspect_command(command_line: str) -> tuple[str | None, bool]:
-    """Return (forbidden_binary_or_none, has_git_push)."""
+def extract_git_subcommand(rest: list[str]) -> tuple[str, list[str]]:
+    """Return (subcommand, subcommand_args) for a `git` invocation."""
+    i = 0
+    while i < len(rest):
+        tok = rest[i]
+        if tok in GIT_VALUE_FLAGS:
+            i += 2
+            continue
+        if tok.startswith("-"):
+            i += 1
+            continue
+        return tok, rest[i + 1 :]
+    return "", []
+
+
+def is_secret_env_target(arg: str) -> bool:
+    """Return True if arg targets a `.env` secret file (not `.env.example`/sample)."""
+    if arg.startswith("-"):
+        return False
+    base = os.path.basename(arg.rstrip("/"))
+    if base == ".env":
+        return True
+    if base.startswith(".env.") and base not in {".env.example", ".env.sample", ".env.template"}:
+        return True
+    return False
+
+
+def inspect_command(command_line: str, depth: int = 0) -> tuple[str | None, str | None, bool]:
+    """Return (forbidden_host_bin, secret_leak_reason, has_git_push)."""
+    if depth > 4:
+        return None, None, False
     try:
         segments = split_command_segments(command_line)
     except ValueError:
-        # Unclosed quotes or complex shell syntax; let the shell/runtime handle it.
-        return None, False
+        return None, None, False
 
     has_git_push = False
     for segment in segments:
@@ -100,19 +161,36 @@ def inspect_command(command_line: str) -> tuple[str | None, bool]:
         if exe == "docker":
             continue
 
-        if exe in FORBIDDEN_HOST_BINARIES:
-            return exe, has_git_push
+        # Recursively inspect `sh -c "..."` / `bash -c "..."` subshells
+        if exe in SHELL_BINARIES:
+            for i, tok in enumerate(rest):
+                if tok in {"-c", "-lc", "-ec", "-xc"} and i + 1 < len(rest):
+                    sub_forb, sub_sec, sub_push = inspect_command(rest[i + 1], depth + 1)
+                    if sub_forb or sub_sec:
+                        return sub_forb, sub_sec, has_git_push or sub_push
+                    has_git_push = has_git_push or sub_push
+                    break
+            continue
 
-        # Also catch `python -m pytest|pip|alembic|ruff|uvicorn` on host
+        if exe in FORBIDDEN_HOST_BINARIES:
+            return exe, None, has_git_push
+
+        # Catch `python -m pytest|pip|alembic|ruff|uvicorn|mypy` on host
         if exe in {"python", "python3"} and len(rest) >= 2 and rest[0] == "-m":
             mod = rest[1].split(".")[0]
             if mod in FORBIDDEN_HOST_BINARIES:
-                return f"{exe} -m {mod}", has_git_push
+                return f"{exe} -m {mod}", None, has_git_push
 
-        if exe == "git" and "push" in rest:
-            has_git_push = True
+        if exe == "git":
+            subcmd, subargs = extract_git_subcommand(rest)
+            if subcmd == "push":
+                has_git_push = True
+            elif subcmd == "add":
+                for arg in subargs:
+                    if is_secret_env_target(arg):
+                        return None, f"Refusing to stage secret file '{arg}' via git add.", has_git_push
 
-    return None, has_git_push
+    return None, None, has_git_push
 
 
 def main() -> int:
@@ -126,7 +204,7 @@ def main() -> int:
     command_line = args.get("CommandLine", "")
     bypass_sandbox = bool(args.get("BypassSandbox", False))
 
-    forbidden, has_git_push = inspect_command(command_line)
+    forbidden, secret_leak, has_git_push = inspect_command(command_line)
     if forbidden:
         print(
             json.dumps(
@@ -143,12 +221,27 @@ def main() -> int:
         )
         return 0
 
-    if has_git_push or bypass_sandbox:
+    if secret_leak:
+        print(json.dumps({"decision": "deny", "reason": secret_leak}))
+        return 0
+
+    if has_git_push:
+        print(
+            json.dumps(
+                {
+                    "decision": "force_ask",
+                    "reason": "git push always requires explicit user confirmation.",
+                }
+            )
+        )
+        return 0
+
+    if bypass_sandbox:
         print(
             json.dumps(
                 {
                     "decision": "ask",
-                    "reason": "Requires confirmation for git push or unsandboxed execution.",
+                    "reason": "Requires confirmation for unsandboxed execution.",
                 }
             )
         )
