@@ -88,7 +88,7 @@ export const LanguagesSectionForm: React.FC<LanguagesSectionFormProps> = React.m
                       key={preset}
                       type="button"
                       onClick={() => handleUpdateItem(idx, "level", preset)}
-                      className="px-2 py-0.5 text-[11px] font-medium rounded-lg border border-slate-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-slate-600 dark:text-neutral-300 hover:text-indigo-600 dark:hover:text-indigo-400 hover:border-indigo-500 dark:hover:border-indigo-500 transition-colors cursor-pointer shadow-none"
+                      className="px-2 py-0.5 text-[11px] font-medium rounded-lg border border-slate-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-slate-600 dark:text-neutral-300 hover:text-brand-600 dark:hover:text-brand-400 hover:border-brand-500 dark:hover:border-brand-500 transition-colors cursor-pointer shadow-none"
                     >
                       {preset}
                     </button>
@@ -104,7 +104,7 @@ export const LanguagesSectionForm: React.FC<LanguagesSectionFormProps> = React.m
             size="sm"
             variant="outline"
             onClick={handleAddItem}
-            className="text-xs h-8 border-2 border-indigo-600 text-indigo-600 dark:border-indigo-500 dark:text-indigo-400 rounded-xl"
+            className="text-xs h-8 border-2 border-brand-600 text-brand-600 dark:border-brand-500 dark:text-brand-400 rounded-xl"
           >
             <Plus className="h-3.5 w-3.5 mr-1" />
             Dodaj język

@@ -77,9 +77,9 @@ const STATUS_SELECT_STYLES: Record<
   },
   parsing: {
     select:
-      "bg-indigo-50 text-indigo-700 border border-indigo-300 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-700/70",
-    dot: "bg-indigo-500",
-    chevron: "text-indigo-500 dark:text-indigo-300",
+      "bg-brand-50 text-brand-700 border border-brand-300 dark:bg-brand-950/60 dark:text-brand-300 dark:border-brand-700/70",
+    dot: "bg-brand-500",
+    chevron: "text-brand-500 dark:text-brand-300",
   },
   failed_parsing: {
     select:
@@ -89,9 +89,9 @@ const STATUS_SELECT_STYLES: Record<
   },
   ready: {
     select:
-      "bg-indigo-50 text-indigo-700 border border-indigo-300 hover:bg-indigo-100/70 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-700/70 dark:hover:bg-indigo-950/80",
-    dot: "bg-indigo-500",
-    chevron: "text-indigo-500 dark:text-indigo-300",
+      "bg-brand-50 text-brand-700 border border-brand-300 hover:bg-brand-100/70 dark:bg-brand-950/50 dark:text-brand-300 dark:border-brand-700/70 dark:hover:bg-brand-950/80",
+    dot: "bg-brand-500",
+    chevron: "text-brand-500 dark:text-brand-300",
   },
   applied: {
     select:
@@ -355,7 +355,7 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       maxWidth="4xl"
-      className="p-0 overflow-hidden w-full max-w-4xl h-[85vh] max-h-[85vh] flex flex-col bg-clip-padding bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(199,210,254,0.85)_0%,rgba(224,231,255,0.40)_45%,transparent_100%)] dark:bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(67,56,202,0.50)_0%,rgba(49,46,129,0.22)_45%,transparent_100%)]"
+      className="p-0 overflow-hidden w-full max-w-4xl h-[85vh] max-h-[85vh] flex flex-col kf-panel-glow"
       contentClassName="p-0 flex flex-col flex-1 min-h-0 overflow-hidden h-full"
     >
       {/* Header Container */}
@@ -369,7 +369,7 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="h-8 w-8 flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-200 transition-colors outline-none focus:outline-none focus:ring-2 focus:ring-indigo-500/40 shrink-0 cursor-pointer"
+            className="h-8 w-8 flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-200 transition-colors outline-none focus:outline-none focus:ring-2 focus:ring-brand-500/40 shrink-0 cursor-pointer"
             aria-label="Zamknij"
             title="Zamknij (Esc)"
           >
@@ -380,13 +380,13 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
         {/* Row 2: Company & Location */}
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-slate-600 dark:text-neutral-300">
           <span className="flex items-center gap-1.5 font-semibold text-slate-800 dark:text-neutral-100">
-            <Building className="h-4 w-4 text-indigo-500 shrink-0" />
+            <Building className="h-4 w-4 text-brand-500 shrink-0" />
             <span>{job.company_name || "Nieznana firma"}</span>
           </span>
 
           {job.locations && job.locations.length > 0 && (
             <span className="flex items-center gap-1.5">
-              <MapPin className="h-4 w-4 text-indigo-500 shrink-0" />
+              <MapPin className="h-4 w-4 text-brand-500 shrink-0" />
               <span>{job.locations.join(", ")}</span>
             </span>
           )}
@@ -411,7 +411,7 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
                   onChange={(e) =>
                     handleLanguageChange(e.target.value as JobLanguageType)
                   }
-                  className="appearance-none bg-transparent text-current h-6 pl-6 pr-5 rounded-full text-[11px] font-bold uppercase tracking-wider outline-none focus:outline-none focus:ring-2 focus:ring-indigo-500/40 cursor-pointer transition-colors"
+                  className="appearance-none bg-transparent text-current h-6 pl-6 pr-5 rounded-full text-[11px] font-bold uppercase tracking-wider outline-none focus:outline-none focus:ring-2 focus:ring-brand-500/40 cursor-pointer transition-colors"
                 >
                   <option
                     value="pl"
@@ -506,14 +506,14 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
                 }}
                 placeholder="+ Dodaj tag..."
                 disabled={isAddingTag}
-                className="h-7 w-28 focus:w-36 text-xs rounded-lg border border-slate-200 bg-white px-2.5 text-slate-800 dark:border-transparent dark:bg-neutral-950 dark:focus:bg-neutral-950 dark:text-neutral-200 outline-none focus:outline-none focus:border-indigo-500 dark:focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/30 dark:focus:ring-indigo-500/40 transition-all shadow-none"
+                className="h-7 w-28 focus:w-36 text-xs rounded-lg border border-slate-200 bg-white px-2.5 text-slate-800 dark:border-transparent dark:bg-neutral-950 dark:focus:bg-neutral-950 dark:text-neutral-200 outline-none focus:outline-none focus:border-brand-500 dark:focus:border-brand-500/50 focus:ring-2 focus:ring-brand-500/30 dark:focus:ring-brand-500/40 transition-all shadow-none"
               />
               {newTagInput.trim() && (
                 <button
                   type="button"
                   onClick={handleAddTag}
                   disabled={isAddingTag}
-                  className="p-1 rounded-lg text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-neutral-800 transition-colors outline-none focus:outline-none cursor-pointer"
+                  className="p-1 rounded-lg text-brand-600 hover:bg-brand-50 dark:text-brand-400 dark:hover:bg-neutral-800 transition-colors outline-none focus:outline-none cursor-pointer"
                   title="Dodaj tag"
                   aria-label="Dodaj tag"
                 >
@@ -558,13 +558,13 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
 
         {/* Active Parsing Banner */}
         {isParsing && (
-          <div className="mt-3 rounded-xl bg-indigo-50/80 border border-indigo-200 px-3.5 py-2.5 flex items-center gap-2.5 text-xs text-indigo-800 dark:bg-indigo-950/40 dark:border-transparent dark:text-indigo-300 shadow-none">
-            <RefreshCw className="h-4 w-4 text-indigo-600 dark:text-indigo-400 animate-spin shrink-0" />
+          <div className="mt-3 rounded-xl bg-brand-50/80 border border-brand-200 px-3.5 py-2.5 flex items-center gap-2.5 text-xs text-brand-800 dark:bg-brand-950/40 dark:border-transparent dark:text-brand-300 shadow-none">
+            <RefreshCw className="h-4 w-4 text-brand-600 dark:text-brand-400 animate-spin shrink-0" />
             <div>
-              <p className="font-semibold text-indigo-950 dark:text-indigo-200">
+              <p className="font-semibold text-brand-950 dark:text-brand-200">
                 {realtimeHint?.message || "Trwa analiza oferty pracy..."}
               </p>
-              <p className="mt-0.5 text-indigo-700 dark:text-indigo-300/90">
+              <p className="mt-0.5 text-brand-700 dark:text-brand-300/90">
                 Po zakończeniu przetwarzania dane strukturalne zaktualizują się automatycznie.
               </p>
             </div>
@@ -589,9 +589,9 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
                 variant="outline"
                 onClick={() => handleReparse("ai")}
                 isLoading={isReparsing}
-                className="text-xs rounded-lg bg-white border-indigo-200 text-indigo-700 hover:bg-indigo-50 dark:bg-neutral-900 dark:border-indigo-900/60 dark:text-indigo-400 dark:hover:bg-neutral-800 shadow-none"
+                className="text-xs rounded-lg bg-white border-brand-200 text-brand-700 hover:bg-brand-50 dark:bg-neutral-900 dark:border-brand-900/60 dark:text-brand-400 dark:hover:bg-neutral-800 shadow-none"
               >
-                <Sparkles className="h-3 w-3 mr-1 text-indigo-600 dark:text-indigo-400" />
+                <Sparkles className="h-3 w-3 mr-1 text-brand-600 dark:text-brand-400" />
                 Parsuj przez AI
               </Button>
               <Button
@@ -618,7 +618,7 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
                 Oczekuje w kolejce
               </span>
             ) : isParsing ? (
-              <span className="inline-flex items-center gap-1.5 h-8 text-xs font-semibold px-3 rounded-lg border bg-indigo-50 text-indigo-700 border-indigo-300 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-700/70">
+              <span className="inline-flex items-center gap-1.5 h-8 text-xs font-semibold px-3 rounded-lg border bg-brand-50 text-brand-700 border-brand-300 dark:bg-brand-950/60 dark:text-brand-300 dark:border-brand-700/70">
                 <RefreshCw className="h-3.5 w-3.5 animate-spin shrink-0" />
                 Parsowanie AI...
               </span>
@@ -637,7 +637,7 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
                     handleStatusChange(e.target.value as JobStatusType)
                   }
                   className={cn(
-                    "appearance-none h-8 pl-6 pr-7 rounded-lg text-xs font-semibold cursor-pointer outline-none focus:outline-none focus:ring-2 focus:ring-indigo-500/40 transition-colors",
+                    "appearance-none h-8 pl-6 pr-7 rounded-lg text-xs font-semibold cursor-pointer outline-none focus:outline-none focus:ring-2 focus:ring-brand-500/40 transition-colors",
                     statusStyle.select
                   )}
                 >
@@ -763,7 +763,7 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
               <button
                 type="button"
                 onClick={() => setIsStatusModalOpen(true)}
-                className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium text-slate-700 bg-white border border-slate-200/90 hover:bg-slate-50 dark:text-neutral-200 dark:bg-neutral-900 dark:border-neutral-700/80 dark:hover:bg-neutral-800 transition-colors cursor-pointer outline-none focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium text-slate-700 bg-white border border-slate-200/90 hover:bg-slate-50 dark:text-neutral-200 dark:bg-neutral-900 dark:border-neutral-700/80 dark:hover:bg-neutral-800 transition-colors cursor-pointer outline-none focus:outline-none focus:ring-2 focus:ring-brand-500/40"
                 title="Kliknij, aby edytować datę wysłania, notatki lub dokumenty powiązane z aplikacją"
               >
                 <Send className="h-3 w-3 text-sky-600 dark:text-sky-400 shrink-0" />
@@ -784,7 +784,7 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
                     href={normalizeJobOfferUrl(job.source_url)}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium text-indigo-600 bg-indigo-50/80 hover:bg-indigo-100 border border-indigo-200/60 dark:text-indigo-300 dark:bg-indigo-950/40 dark:hover:bg-indigo-950/70 dark:border-indigo-800/50 transition-colors"
+                    className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium text-brand-600 bg-brand-50/80 hover:bg-brand-100 border border-brand-200/60 dark:text-brand-300 dark:bg-brand-950/40 dark:hover:bg-brand-950/70 dark:border-brand-800/50 transition-colors"
                     title={`${sourceLabel} — Otwórz oryginalną ofertę pracy w nowej karcie`}
                   >
                     <span className="max-w-[240px] truncate">{sourceLabel}</span>
@@ -853,7 +853,7 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
                     onClick={() => handleStatusChange("ready")}
                     className="text-xs rounded-lg border border-slate-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-slate-700 dark:text-neutral-200 hover:bg-slate-50 hover:text-slate-900 dark:hover:bg-neutral-800 dark:hover:text-white shadow-none"
                   >
-                    <CheckCircle className="h-3.5 w-3.5 mr-1 text-indigo-600 dark:text-indigo-400" />
+                    <CheckCircle className="h-3.5 w-3.5 mr-1 text-brand-600 dark:text-brand-400" />
                     Do aplikacji
                   </Button>
                   <Button
@@ -887,9 +887,9 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
                   size="sm"
                   variant="outline"
                   onClick={() => setIsFollowUpModalOpen(true)}
-                  className="text-xs rounded-lg border border-indigo-200 dark:border-indigo-900/60 bg-white dark:bg-neutral-900 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 hover:text-indigo-800 dark:hover:bg-neutral-800 dark:hover:text-indigo-200 shadow-none"
+                  className="text-xs rounded-lg border border-brand-200 dark:border-brand-900/60 bg-white dark:bg-neutral-900 text-brand-700 dark:text-brand-300 hover:bg-brand-50 hover:text-brand-800 dark:hover:bg-neutral-800 dark:hover:text-brand-200 shadow-none"
                 >
-                  <MessageSquare className="h-3.5 w-3.5 mr-1 text-indigo-600 dark:text-indigo-400" />
+                  <MessageSquare className="h-3.5 w-3.5 mr-1 text-brand-600 dark:text-brand-400" />
                   Follow-up
                 </Button>
                 <Button
@@ -937,7 +937,7 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
                 <button
                   type="button"
                   onClick={() => handleStatusChange("rejected")}
-                  className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-rose-600 hover:border-rose-200 hover:bg-rose-50 dark:border-neutral-700/80 dark:bg-neutral-900 dark:text-neutral-400 dark:hover:text-rose-400 dark:hover:border-rose-800/60 dark:hover:bg-rose-950/40 transition-colors cursor-pointer outline-none focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                  className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-rose-600 hover:border-rose-200 hover:bg-rose-50 dark:border-neutral-700/80 dark:bg-neutral-900 dark:text-neutral-400 dark:hover:text-rose-400 dark:hover:border-rose-800/60 dark:hover:bg-rose-950/40 transition-colors cursor-pointer outline-none focus:outline-none focus:ring-2 focus:ring-brand-500/40"
                   aria-label="Odrzuć ofertę"
                   title="Odrzuć ofertę"
                 >
@@ -946,7 +946,7 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
                 <button
                   type="button"
                   onClick={() => handleStatusChange("archived")}
-                  className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-stone-700 hover:border-stone-300 hover:bg-stone-100 dark:border-neutral-700/80 dark:bg-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-200 dark:hover:border-neutral-600 dark:hover:bg-neutral-800 transition-colors cursor-pointer outline-none focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                  className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-stone-700 hover:border-stone-300 hover:bg-stone-100 dark:border-neutral-700/80 dark:bg-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-200 dark:hover:border-neutral-600 dark:hover:bg-neutral-800 transition-colors cursor-pointer outline-none focus:outline-none focus:ring-2 focus:ring-brand-500/40"
                   aria-label="Zarchiwizuj ofertę"
                   title="Zarchiwizuj ofertę"
                 >
@@ -967,7 +967,7 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
             className={cn(
               "inline-flex items-center gap-1.5 px-3 py-2.5 border-b-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer outline-none focus:outline-none",
               activeTab === "structured"
-                ? "border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400"
+                ? "border-brand-600 text-brand-600 dark:border-brand-400 dark:text-brand-400"
                 : "border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300 dark:text-neutral-400 dark:hover:text-neutral-200 dark:hover:border-neutral-700"
             )}
           >
@@ -979,7 +979,7 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
             className={cn(
               "inline-flex items-center gap-1.5 px-3 py-2.5 border-b-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer outline-none focus:outline-none",
               activeTab === "timeline"
-                ? "border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400"
+                ? "border-brand-600 text-brand-600 dark:border-brand-400 dark:text-brand-400"
                 : "border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300 dark:text-neutral-400 dark:hover:text-neutral-200 dark:hover:border-neutral-700"
             )}
           >
@@ -992,7 +992,7 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
             className={cn(
               "inline-flex items-center gap-1.5 px-3 py-2.5 border-b-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer outline-none focus:outline-none",
               activeTab === "attachments"
-                ? "border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400"
+                ? "border-brand-600 text-brand-600 dark:border-brand-400 dark:text-brand-400"
                 : "border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300 dark:text-neutral-400 dark:hover:text-neutral-200 dark:hover:border-neutral-700"
             )}
           >
@@ -1005,7 +1005,7 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
             className={cn(
               "inline-flex items-center gap-1.5 px-3 py-2.5 border-b-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer outline-none focus:outline-none",
               activeTab === "versions"
-                ? "border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400"
+                ? "border-brand-600 text-brand-600 dark:border-brand-400 dark:text-brand-400"
                 : "border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300 dark:text-neutral-400 dark:hover:text-neutral-200 dark:hover:border-neutral-700"
             )}
           >
@@ -1018,7 +1018,7 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
             className={cn(
               "inline-flex items-center gap-1.5 px-3 py-2.5 border-b-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer outline-none focus:outline-none",
               activeTab === "notes"
-                ? "border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400"
+                ? "border-brand-600 text-brand-600 dark:border-brand-400 dark:text-brand-400"
                 : "border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300 dark:text-neutral-400 dark:hover:text-neutral-200 dark:hover:border-neutral-700"
             )}
           >
@@ -1031,7 +1031,7 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
             className={cn(
               "inline-flex items-center gap-1.5 px-3 py-2.5 border-b-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer outline-none focus:outline-none",
               activeTab === "raw"
-                ? "border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400"
+                ? "border-brand-600 text-brand-600 dark:border-brand-400 dark:text-brand-400"
                 : "border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300 dark:text-neutral-400 dark:hover:text-neutral-200 dark:hover:border-neutral-700"
             )}
           >
@@ -1056,8 +1056,8 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
               <>
                 {/* Panel 1: Role Summary */}
                 {structured.role_summary && (
-                  <div className="rounded-xl border border-indigo-200/70 bg-indigo-50/50 dark:border-transparent dark:bg-indigo-950/25 p-4">
-                    <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                  <div className="rounded-xl border border-brand-200/70 bg-brand-50/50 dark:border-transparent dark:bg-brand-950/25 p-4">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-brand-600 dark:text-brand-400">
                       <Sparkles className="h-3.5 w-3.5 shrink-0" />
                       <span>Podsumowanie roli</span>
                     </div>
@@ -1133,7 +1133,7 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
                   {/* Nice to Have */}
                   <div className="pt-5 border-t border-slate-200/70 dark:border-neutral-800/80">
                     <div className="flex items-center gap-2 mb-3">
-                      <span className="h-6 w-6 rounded-lg bg-indigo-500/10 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                      <span className="h-6 w-6 rounded-lg bg-brand-500/10 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400 flex items-center justify-center shrink-0">
                         <Plus className="h-3.5 w-3.5" />
                       </span>
                       <h4 className="text-sm font-semibold text-slate-900 dark:text-white">
@@ -1145,7 +1145,7 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
                         {structured.nice_to_have.map((item, idx) => (
                           <li key={idx} className="flex items-start gap-2.5">
                             <span
-                              className="mt-2 h-2 w-2 rounded-full bg-indigo-500 dark:bg-indigo-400 shrink-0"
+                              className="mt-2 h-2 w-2 rounded-full bg-brand-500 dark:bg-brand-400 shrink-0"
                               aria-hidden="true"
                             />
                             <span className="leading-relaxed">{item}</span>
@@ -1363,7 +1363,7 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
                 isLoading={isReparsing}
                 className="text-xs rounded-xl"
               >
-                <Sparkles className="h-3.5 w-3.5 mr-1.5 text-indigo-600 dark:text-indigo-400" />
+                <Sparkles className="h-3.5 w-3.5 mr-1.5 text-brand-600 dark:text-brand-400" />
                 Parsuj przez AI
               </Button>
               <Button

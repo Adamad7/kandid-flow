@@ -50,7 +50,7 @@ export const TestPageThree: React.FC<TestPageThreeProps> = ({
             <button
               type="button"
               onClick={onBackToMenu}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 text-xs font-semibold text-slate-700 dark:text-neutral-300 hover:border-indigo-500 hover:text-indigo-600 dark:hover:border-indigo-400 dark:hover:text-indigo-400 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 text-xs font-semibold text-slate-700 dark:text-neutral-300 hover:border-brand-500 hover:text-brand-600 dark:hover:border-brand-400 dark:hover:text-brand-400 transition-colors cursor-pointer"
             >
               <ArrowLeft className="h-4 w-4" />
               <span>Wróć do menu testowego</span>
@@ -78,7 +78,7 @@ export const TestPageThree: React.FC<TestPageThreeProps> = ({
               <button
                 type="button"
                 onClick={() => onSwitchPage("test-page-3")}
-                className="px-3.5 py-1 rounded-full font-bold bg-indigo-600 text-white shadow-none cursor-pointer"
+                className="px-3.5 py-1 rounded-full font-bold bg-brand-600 text-white shadow-none cursor-pointer"
               >
                 test-page-3
               </button>
@@ -86,11 +86,11 @@ export const TestPageThree: React.FC<TestPageThreeProps> = ({
           </div>
 
           {/* Style Banner Card - Flat Curves, No Heavy Shadows, Open & Breathable */}
-          <div className="rounded-2xl bg-linear-to-r from-indigo-50/60 via-purple-50/30 to-white dark:from-neutral-900 dark:via-neutral-900 dark:to-neutral-950 p-6 sm:p-8 shadow-none border-0">
+          <div className="rounded-2xl bg-linear-to-r from-brand-50/60 via-purple-50/30 to-white dark:from-neutral-900 dark:via-neutral-900 dark:to-neutral-950 p-6 sm:p-8 shadow-none border-0">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
               <div className="space-y-2">
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-900/60 dark:text-indigo-300 text-xs font-semibold">
-                  <Sparkles className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-100 text-brand-700 dark:bg-brand-900/60 dark:text-brand-300 text-xs font-semibold">
+                  <Sparkles className="h-3.5 w-3.5 text-brand-600 dark:text-brand-400" />
                   <span>test-page-3</span>
                 </div>
                 <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white tracking-tight">
@@ -104,7 +104,7 @@ export const TestPageThree: React.FC<TestPageThreeProps> = ({
                 </p>
               </div>
               <div className="shrink-0 flex md:flex-col items-start md:items-end gap-2">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-indigo-600/10 text-indigo-700 dark:bg-indigo-950/80 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 font-semibold text-xs">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-brand-600/10 text-brand-700 dark:bg-brand-950/80 dark:text-brand-300 border border-brand-200 dark:border-brand-800 font-semibold text-xs">
                   Wariant zoptymalizowany
                 </span>
                 <span className="text-xs text-slate-500 dark:text-neutral-400 hidden md:inline">
@@ -119,7 +119,7 @@ export const TestPageThree: React.FC<TestPageThreeProps> = ({
         <section className="space-y-4">
           <div className="flex items-center justify-between border-b border-slate-200 dark:border-neutral-800 pb-2">
             <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-indigo-600"></span>
+              <span className="h-2 w-2 rounded-full bg-brand-600"></span>
               1. Przyciski i akcje (Vibrant Actions & Flat Curves)
             </h2>
             <span className="text-xs font-medium text-slate-500 dark:text-neutral-400">
@@ -136,7 +136,7 @@ export const TestPageThree: React.FC<TestPageThreeProps> = ({
             <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
-                className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs sm:text-sm shadow-none active:scale-[0.98] transition-all cursor-pointer flex items-center gap-2"
+                className="px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-semibold text-xs sm:text-sm shadow-none active:scale-[0.98] transition-all cursor-pointer flex items-center gap-2"
               >
                 <Plus className="h-4 w-4" />
                 <span>Dodaj ofertę (Electric Indigo)</span>
@@ -184,7 +184,7 @@ export const TestPageThree: React.FC<TestPageThreeProps> = ({
             <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
-                className="px-4 py-2 rounded-xl border-2 border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400 hover:bg-indigo-600 hover:text-white dark:hover:bg-indigo-500 dark:hover:text-white font-semibold text-xs sm:text-sm transition-colors cursor-pointer flex items-center gap-2"
+                className="px-4 py-2 rounded-xl border-2 border-brand-600 text-brand-600 dark:border-brand-400 dark:text-brand-400 hover:bg-brand-600 hover:text-white dark:hover:bg-brand-500 dark:hover:text-white font-semibold text-xs sm:text-sm transition-colors cursor-pointer flex items-center gap-2"
               >
                 <FileText className="h-4 w-4" />
                 <span>Podgląd CV</span>
@@ -230,28 +230,28 @@ export const TestPageThree: React.FC<TestPageThreeProps> = ({
             <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
-                className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs transition-colors cursor-pointer"
+                className="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-500 text-white font-semibold text-xs transition-colors cursor-pointer"
               >
                 Mały (sm)
               </button>
 
               <button
                 type="button"
-                className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm transition-colors cursor-pointer"
+                className="px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-semibold text-sm transition-colors cursor-pointer"
               >
                 Standardowy (md)
               </button>
 
               <button
                 type="button"
-                className="px-6 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-base transition-colors cursor-pointer"
+                className="px-6 py-3 rounded-2xl bg-brand-600 hover:bg-brand-500 text-white font-bold text-base transition-colors cursor-pointer"
               >
                 Duży (lg)
               </button>
 
               <button
                 type="button"
-                className="px-4 py-2.5 rounded-xl bg-indigo-600/80 text-white font-semibold text-xs sm:text-sm flex items-center gap-2 cursor-wait"
+                className="px-4 py-2.5 rounded-xl bg-brand-600/80 text-white font-semibold text-xs sm:text-sm flex items-center gap-2 cursor-wait"
               >
                 <Loader2 className="h-4 w-4 animate-spin text-white" />
                 <span>Generowanie...</span>
@@ -302,8 +302,8 @@ export const TestPageThree: React.FC<TestPageThreeProps> = ({
                 <button
                   type="button"
                   onClick={() => setToggleActive(!toggleActive)}
-                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-indigo-500/30 ${
-                    toggleActive ? "bg-indigo-600" : "bg-slate-200 dark:bg-neutral-700"
+                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-brand-500/30 ${
+                    toggleActive ? "bg-brand-600" : "bg-slate-200 dark:bg-neutral-700"
                   }`}
                 >
                   <span
@@ -323,7 +323,7 @@ export const TestPageThree: React.FC<TestPageThreeProps> = ({
                     onChange={(e) =>
                       setCheckboxState({ ...checkboxState, opt1: e.target.checked })
                     }
-                    className="h-4 w-4 rounded-md border-slate-300 dark:border-neutral-700 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                    className="h-4 w-4 rounded-md border-slate-300 dark:border-neutral-700 text-brand-600 focus:ring-brand-500 cursor-pointer"
                   />
                   <span className="text-xs font-medium text-slate-700 dark:text-neutral-300 group-hover:text-slate-900 dark:group-hover:text-white transition-colors">
                     Pokazuj wyłącznie oferty z jawnymi widełkami płacowymi
@@ -337,7 +337,7 @@ export const TestPageThree: React.FC<TestPageThreeProps> = ({
                     onChange={(e) =>
                       setCheckboxState({ ...checkboxState, opt2: e.target.checked })
                     }
-                    className="h-4 w-4 rounded-md border-slate-300 dark:border-neutral-700 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                    className="h-4 w-4 rounded-md border-slate-300 dark:border-neutral-700 text-brand-600 focus:ring-brand-500 cursor-pointer"
                   />
                   <span className="text-xs font-medium text-slate-700 dark:text-neutral-300 group-hover:text-slate-900 dark:group-hover:text-white transition-colors">
                     Uwzględniaj tylko pozycje z pracą w pełni zdalną (100% remote)
@@ -351,7 +351,7 @@ export const TestPageThree: React.FC<TestPageThreeProps> = ({
                     onChange={(e) =>
                       setCheckboxState({ ...checkboxState, opt3: e.target.checked })
                     }
-                    className="h-4 w-4 rounded-md border-slate-300 dark:border-neutral-700 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                    className="h-4 w-4 rounded-md border-slate-300 dark:border-neutral-700 text-brand-600 focus:ring-brand-500 cursor-pointer"
                   />
                   <span className="text-xs font-medium text-slate-700 dark:text-neutral-300 group-hover:text-slate-900 dark:group-hover:text-white transition-colors">
                     Automatycznie generuj draft dopasowanego CV
@@ -371,13 +371,13 @@ export const TestPageThree: React.FC<TestPageThreeProps> = ({
                   Szukaj ofert:
                 </label>
                 <div className="relative">
-                  <Search className="absolute left-3.5 top-2.5 h-4 w-4 text-indigo-500 dark:text-indigo-400" />
+                  <Search className="absolute left-3.5 top-2.5 h-4 w-4 text-brand-500 dark:text-brand-400" />
                   <input
                     type="text"
                     placeholder="np. Python, Kubernetes, Fullstack..."
                     value={filterText}
                     onChange={(e) => setFilterText(e.target.value)}
-                    className="w-full pl-10 pr-3.5 py-2 text-xs font-medium rounded-xl border border-slate-200 dark:border-neutral-700 bg-slate-50/60 dark:bg-neutral-950 text-slate-900 dark:text-white focus:bg-white dark:focus:bg-neutral-900 focus:border-indigo-500 dark:focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none transition-all"
+                    className="w-full pl-10 pr-3.5 py-2 text-xs font-medium rounded-xl border border-slate-200 dark:border-neutral-700 bg-slate-50/60 dark:bg-neutral-950 text-slate-900 dark:text-white focus:bg-white dark:focus:bg-neutral-900 focus:border-brand-500 dark:focus:border-brand-400 focus:ring-2 focus:ring-brand-500/20 focus:outline-none transition-all"
                   />
                 </div>
               </div>
@@ -390,7 +390,7 @@ export const TestPageThree: React.FC<TestPageThreeProps> = ({
                   <select
                     value={selectedWorkModel}
                     onChange={(e) => setSelectedWorkModel(e.target.value)}
-                    className="w-full px-3.5 py-2 text-xs font-medium rounded-xl border border-slate-200 dark:border-neutral-700 bg-slate-50/60 dark:bg-neutral-950 text-slate-900 dark:text-white focus:bg-white dark:focus:bg-neutral-900 focus:border-indigo-500 dark:focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none transition-all cursor-pointer"
+                    className="w-full px-3.5 py-2 text-xs font-medium rounded-xl border border-slate-200 dark:border-neutral-700 bg-slate-50/60 dark:bg-neutral-950 text-slate-900 dark:text-white focus:bg-white dark:focus:bg-neutral-900 focus:border-brand-500 dark:focus:border-brand-400 focus:ring-2 focus:ring-brand-500/20 focus:outline-none transition-all cursor-pointer"
                   >
                     <option value="all">Wszystkie modele (Zdalnie / Hybryda / Biuro)</option>
                     <option value="remote">Tylko praca zdalna (Remote)</option>
@@ -426,8 +426,8 @@ export const TestPageThree: React.FC<TestPageThreeProps> = ({
                 {STATUS_LABELS.inbox}
               </span>
 
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border-2 border-indigo-400 dark:border-indigo-600 shadow-none">
-                <span className="h-1.5 w-1.5 rounded-full bg-indigo-600"></span>
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-brand-50 text-brand-700 dark:bg-brand-950/60 dark:text-brand-300 border-2 border-brand-400 dark:border-brand-600 shadow-none">
+                <span className="h-1.5 w-1.5 rounded-full bg-brand-600"></span>
                 {STATUS_LABELS.ready}
               </span>
 
@@ -471,7 +471,7 @@ export const TestPageThree: React.FC<TestPageThreeProps> = ({
               ].map((tag) => (
                 <span
                   key={tag}
-                  className="px-3 py-1 rounded-full text-xs font-medium bg-slate-100 dark:bg-neutral-800/80 text-slate-700 dark:text-neutral-300 hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-950/50 dark:hover:text-indigo-300 hover:border-indigo-300 dark:hover:border-indigo-700 border border-transparent transition-colors cursor-default"
+                  className="px-3 py-1 rounded-full text-xs font-medium bg-slate-100 dark:bg-neutral-800/80 text-slate-700 dark:text-neutral-300 hover:bg-brand-50 hover:text-brand-600 dark:hover:bg-brand-950/50 dark:hover:text-brand-300 hover:border-brand-300 dark:hover:border-brand-700 border border-transparent transition-colors cursor-default"
                 >
                   #{tag}
                 </span>
@@ -485,7 +485,7 @@ export const TestPageThree: React.FC<TestPageThreeProps> = ({
       <section className="space-y-4">
         <div className="flex items-center justify-between border-b border-slate-200 dark:border-neutral-800 pb-2">
           <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full bg-indigo-600"></span>
+            <span className="h-2 w-2 rounded-full bg-brand-600"></span>
             4. Wiersze listy ofert pracy (Flat Curves — Hardcoded)
           </h2>
           <span className="text-xs font-medium text-slate-500 dark:text-neutral-400">
@@ -502,7 +502,7 @@ export const TestPageThree: React.FC<TestPageThreeProps> = ({
                 onClick={() => setSelectedRowId(job.id)}
                 className={`rounded-2xl transition-all p-4 sm:p-5 cursor-pointer shadow-none border-0 ${
                   isSelected
-                    ? "ring-2 ring-indigo-600 dark:ring-indigo-500 bg-indigo-50/20 dark:bg-neutral-900"
+                    ? "ring-2 ring-brand-600 dark:ring-brand-500 bg-brand-50/20 dark:bg-neutral-900"
                     : "bg-white dark:bg-neutral-900 hover:bg-slate-50/80 dark:hover:bg-neutral-850"
                 }`}
               >
@@ -519,7 +519,7 @@ export const TestPageThree: React.FC<TestPageThreeProps> = ({
 
                     <div className="flex items-center gap-4 text-xs text-slate-500 dark:text-neutral-400 flex-wrap">
                       <span className="flex items-center gap-1.5 font-semibold text-slate-700 dark:text-neutral-300">
-                        <Building2 className="h-3.5 w-3.5 text-indigo-500" />
+                        <Building2 className="h-3.5 w-3.5 text-brand-500" />
                         {job.company_name}
                       </span>
                       <span className="flex items-center gap-1">
@@ -547,7 +547,7 @@ export const TestPageThree: React.FC<TestPageThreeProps> = ({
                   <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
-                      className="px-3.5 py-1.5 rounded-xl border border-slate-200 dark:border-neutral-700 text-slate-700 dark:text-neutral-300 hover:bg-indigo-600 hover:text-white hover:border-indigo-600 dark:hover:bg-indigo-600 dark:hover:text-white dark:hover:border-indigo-600 font-semibold text-xs transition-colors cursor-pointer flex items-center gap-1"
+                      className="px-3.5 py-1.5 rounded-xl border border-slate-200 dark:border-neutral-700 text-slate-700 dark:text-neutral-300 hover:bg-brand-600 hover:text-white hover:border-brand-600 dark:hover:bg-brand-600 dark:hover:text-white dark:hover:border-brand-600 font-semibold text-xs transition-colors cursor-pointer flex items-center gap-1"
                     >
                       <span>Szczegóły</span>
                       <ChevronRight className="h-3.5 w-3.5" />
@@ -580,7 +580,7 @@ export const TestPageThree: React.FC<TestPageThreeProps> = ({
                 <span className="px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-neutral-800 text-slate-700 dark:text-neutral-300 text-xs font-bold uppercase tracking-wider">
                   {selectedJob.source_portal}
                 </span>
-                <span className="px-3 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-semibold border-2 border-indigo-400 dark:border-indigo-600 shadow-none">
+                <span className="px-3 py-0.5 rounded-full bg-brand-50 dark:bg-brand-950/60 text-brand-700 dark:text-brand-300 text-xs font-semibold border-2 border-brand-400 dark:border-brand-600 shadow-none">
                   {STATUS_LABELS[selectedJob.status]}
                 </span>
               </div>
@@ -609,8 +609,8 @@ export const TestPageThree: React.FC<TestPageThreeProps> = ({
 
           {/* AI Role Summary - Clean typography block without nested box */}
           {selectedJob.structured_data?.role_summary && (
-            <div className="space-y-1.5 border-l-2 border-indigo-500 pl-4 py-0.5">
-              <div className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5">
+            <div className="space-y-1.5 border-l-2 border-brand-500 pl-4 py-0.5">
+              <div className="text-xs font-bold uppercase tracking-wider text-brand-600 dark:text-brand-400 flex items-center gap-1.5">
                 <Sparkles className="h-3.5 w-3.5" />
                 <span>Podsumowanie stanowiska (AI Summary)</span>
               </div>

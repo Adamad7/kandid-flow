@@ -30,7 +30,7 @@ export const Badge: React.FC<BadgeProps> = ({
     danger:
       "bg-rose-50 text-rose-700 border-red-400 dark:bg-rose-950/60 dark:text-rose-300 dark:border-red-600",
     info:
-      "bg-indigo-50 text-indigo-700 border-indigo-400 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-600",
+      "bg-brand-50 text-brand-700 border-brand-400 dark:bg-brand-950/60 dark:text-brand-300 dark:border-brand-600",
     outline:
       "bg-transparent text-slate-700 border-slate-300 dark:text-neutral-300 dark:border-neutral-700",
   };

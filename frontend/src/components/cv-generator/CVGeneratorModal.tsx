@@ -593,8 +593,8 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
         <div className="py-12 px-4 flex flex-col items-center justify-center text-center space-y-6">
           <div className="relative">
             {/* Pulsing ring animation */}
-            <div className="absolute -inset-4 rounded-full bg-indigo-500/20 animate-ping" />
-            <div className="relative h-20 w-20 rounded-2xl bg-gradient-to-tr from-indigo-600 to-violet-600 flex items-center justify-center shadow-none">
+            <div className="absolute -inset-4 rounded-full bg-brand-500/20 animate-ping" />
+            <div className="relative h-20 w-20 rounded-2xl bg-gradient-to-tr from-brand-600 to-brand-400 flex items-center justify-center shadow-none">
               <Sparkles className="h-10 w-10 text-white animate-spin" />
             </div>
           </div>
@@ -603,7 +603,7 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
             <h3 className="text-lg font-bold text-slate-900 dark:text-white">
               Inteligentne dopasowywanie CV w toku...
             </h3>
-            <p className="text-sm font-semibold text-indigo-600 dark:text-indigo-400 animate-pulse">
+            <p className="text-sm font-semibold text-brand-600 dark:text-brand-400 animate-pulse">
               {stages[generationStage]}
             </p>
           </div>
@@ -615,7 +615,7 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
                 key={idx}
                 className={`h-2 rounded-full transition-all duration-500 ${
                   idx <= generationStage
-                    ? "w-8 bg-indigo-600 dark:bg-indigo-500"
+                    ? "w-8 bg-brand-600 dark:bg-brand-500"
                     : "w-2 bg-slate-200 dark:bg-neutral-800"
                 }`}
               />
@@ -676,7 +676,7 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
               <span
                 className={`inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-0.5 rounded-full border ${
                   hasCustomSystemPrompt
-                    ? "bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-neutral-950 dark:border-transparent dark:text-indigo-300"
+                    ? "bg-brand-50 text-brand-700 border-brand-200 dark:bg-neutral-950 dark:border-transparent dark:text-brand-300"
                     : "bg-slate-100 text-slate-600 border-slate-200 dark:bg-neutral-950 dark:border-transparent dark:text-neutral-400"
                 }`}
               >
@@ -725,7 +725,7 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
                     type="checkbox"
                     checked={useDefaultApiKey}
                     onChange={(e) => setUseDefaultApiKey(e.target.checked)}
-                    className="rounded border-slate-300 dark:border-neutral-700 text-indigo-600 focus:ring-indigo-500 h-4 w-4"
+                    className="rounded border-slate-300 dark:border-neutral-700 text-brand-600 focus:ring-brand-500 h-4 w-4"
                   />
                   <span>Użyj domyślnego klucza API z konfiguracji serwera</span>
                 </label>
@@ -778,7 +778,7 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
                   onClick={() => setEnableThinking(true)}
                   className={`px-3 py-1.5 rounded-lg transition-colors duration-150 flex items-center gap-1.5 select-none whitespace-nowrap font-semibold cursor-pointer ${
                     enableThinking
-                      ? "bg-indigo-600 text-white shadow-none dark:bg-indigo-600 dark:text-white"
+                      ? "bg-brand-600 text-white shadow-none dark:bg-brand-600 dark:text-white"
                       : "bg-transparent text-slate-500 hover:text-slate-800 dark:bg-transparent dark:text-neutral-400 dark:hover:text-white"
                   }`}
                 >
@@ -829,7 +829,7 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
           </div>
 
           {/* 4. Short Per-CV Instructions (Prominent Placement Above Sections List) */}
-          <div className="space-y-2.5 p-4 rounded-2xl border border-indigo-200/70 bg-indigo-50/30 dark:border-transparent dark:bg-neutral-950">
+          <div className="space-y-2.5 p-4 rounded-2xl border border-brand-200/70 bg-brand-50/30 dark:border-transparent dark:bg-neutral-950">
             <div className="flex items-center justify-between gap-2">
               <label
                 htmlFor="cv-custom-instructions"
@@ -867,7 +867,7 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
                   key={chip}
                   type="button"
                   onClick={() => handleAppendSuggestion(chip)}
-                  className="px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors cursor-pointer border border-slate-200/80 bg-white text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-200 dark:border-transparent dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-indigo-950/70 dark:hover:text-indigo-300"
+                  className="px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors cursor-pointer border border-slate-200/80 bg-white text-slate-700 hover:bg-brand-50 hover:text-brand-700 hover:border-brand-200 dark:border-transparent dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-brand-950/70 dark:hover:text-brand-300"
                 >
                   + {chip}
                 </button>
@@ -905,7 +905,7 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
                       isOff
                         ? "bg-slate-50/60 dark:bg-neutral-950/40 border-slate-200/60 dark:border-transparent opacity-70"
                         : isAi
-                        ? "bg-indigo-50/30 dark:bg-neutral-900 border-2 border-indigo-200/90 dark:border-indigo-500/40 shadow-none"
+                        ? "bg-brand-50/30 dark:bg-neutral-900 border-2 border-brand-200/90 dark:border-brand-500/40 shadow-none"
                         : "bg-white dark:bg-neutral-900 border border-slate-200/80 dark:border-transparent shadow-none"
                     }`}
                   >
@@ -916,7 +916,7 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
                           isOff
                             ? "bg-slate-200 dark:bg-neutral-800 text-slate-400 dark:text-neutral-500"
                             : isAi
-                            ? "bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400"
+                            ? "bg-brand-100 dark:bg-brand-950/60 text-brand-600 dark:text-brand-400"
                             : "bg-slate-100 dark:bg-neutral-800 text-slate-600 dark:text-neutral-300"
                         }`}
                       >
@@ -983,7 +983,7 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
                           isEmpty
                             ? "bg-transparent opacity-35 cursor-not-allowed text-slate-400 dark:bg-transparent dark:text-neutral-600"
                             : isAi
-                            ? "bg-indigo-600 dark:bg-indigo-600 text-white shadow-none cursor-pointer"
+                            ? "bg-brand-600 dark:bg-brand-600 text-white shadow-none cursor-pointer"
                             : "bg-transparent text-slate-500 hover:text-slate-800 dark:bg-transparent dark:text-neutral-400 dark:hover:text-white cursor-pointer"
                         }`}
                       >

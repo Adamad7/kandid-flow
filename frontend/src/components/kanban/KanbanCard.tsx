@@ -108,10 +108,10 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
         isFailed
           ? "border-2 border-rose-400 bg-rose-50/20 dark:border-rose-800 dark:bg-rose-950/20"
           : isParsing
-          ? "border-2 border-indigo-400 bg-indigo-50/20 dark:border-indigo-600 dark:bg-indigo-950/20 animate-pulse"
+          ? "border-2 border-brand-400 bg-brand-50/20 dark:border-brand-600 dark:bg-brand-950/20 animate-pulse"
           : isQueued
           ? "border-2 border-amber-300 bg-amber-50/20 dark:border-amber-700/80 dark:bg-amber-950/15"
-          : "border-slate-200/80 hover:border-indigo-400 hover:bg-slate-50/60 dark:border-transparent dark:hover:border-neutral-700 dark:hover:bg-neutral-800/35"
+          : "border-slate-200/80 hover:border-brand-400 hover:bg-slate-50/60 dark:border-transparent dark:hover:border-neutral-700 dark:hover:bg-neutral-800/35"
       }`}
     >
       {/* Top Header: Language, Badges & Rating */}
@@ -183,7 +183,7 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
                   setShowMenu(false);
                   onGenerateCV(job);
                 }}
-                className="w-full px-3.5 py-1.5 text-left text-xs text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-neutral-800 flex items-center gap-2 cursor-pointer font-medium"
+                className="w-full px-3.5 py-1.5 text-left text-xs text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-neutral-800 flex items-center gap-2 cursor-pointer font-medium"
               >
                 <Sparkles className="h-3.5 w-3.5" />
                 Generuj CV
@@ -198,7 +198,7 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
                   }}
                   className="w-full px-3.5 py-1.5 text-left text-xs text-slate-700 dark:text-neutral-200 hover:bg-slate-50 dark:hover:bg-neutral-800 flex items-center gap-2 font-medium cursor-pointer"
                 >
-                  <Send className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+                  <Send className="h-3.5 w-3.5 text-brand-600 dark:text-brand-400" />
                   Szczegóły aplikacji
                 </button>
               )}
@@ -210,7 +210,7 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
                     setShowMenu(false);
                     onOpenFollowUp(job);
                   }}
-                  className="w-full px-3.5 py-1.5 text-left text-xs text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-neutral-800 flex items-center gap-2 font-medium cursor-pointer"
+                  className="w-full px-3.5 py-1.5 text-left text-xs text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-neutral-800 flex items-center gap-2 font-medium cursor-pointer"
                 >
                   <MessageSquare className="h-3.5 w-3.5" />
                   Generuj follow-up
@@ -229,7 +229,7 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
                     }}
                     className="w-full px-3.5 py-1.5 text-left text-xs text-slate-700 dark:text-neutral-200 hover:bg-slate-50 dark:hover:bg-neutral-800 flex items-center gap-2 cursor-pointer font-medium"
                   >
-                    <Sparkles className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+                    <Sparkles className="h-3.5 w-3.5 text-brand-600 dark:text-brand-400" />
                     Parsuj przez AI
                   </button>
                   <button
@@ -254,7 +254,7 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
                     setShowMenu(false);
                     onStatusChange(job, e.target.value as JobStatusType);
                   }}
-                  className="w-full text-xs rounded-xl border border-slate-200 dark:border-transparent bg-white dark:bg-neutral-950 py-1.5 px-2 text-slate-700 dark:text-white outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-indigo-500 dark:focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/20 dark:focus:ring-indigo-500/40 transition-colors cursor-pointer"
+                  className="w-full text-xs rounded-xl border border-slate-200 dark:border-transparent bg-white dark:bg-neutral-950 py-1.5 px-2 text-slate-700 dark:text-white outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-brand-500 dark:focus:border-brand-500/50 focus:ring-2 focus:ring-brand-500/20 dark:focus:ring-brand-500/40 transition-colors cursor-pointer"
                 >
                   <option value="inbox">Do przetworzenia</option>
                   <option value="ready">Gotowe</option>
@@ -317,11 +317,11 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
 
       {/* Role Title & Company */}
       <div className="mb-2.5">
-        <h4 className="font-bold text-slate-900 dark:text-white text-sm leading-tight line-clamp-2 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+        <h4 className="font-bold text-slate-900 dark:text-white text-sm leading-tight line-clamp-2 group-hover:text-brand-600 dark:group-hover:text-brand-400 transition-colors">
           {job.role_title || "Nieokreślone stanowisko"}
         </h4>
         <div className="flex items-center gap-1.5 mt-1 text-xs text-slate-600 dark:text-neutral-400 font-medium">
-          <Building className="h-3.5 w-3.5 text-indigo-500 shrink-0" />
+          <Building className="h-3.5 w-3.5 text-brand-500 shrink-0" />
           <span className="truncate">{job.company_name || "Nieznana firma"}</span>
         </div>
 
@@ -421,7 +421,7 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
       )}
 
       {isParsing && (
-        <div className="mb-3 flex items-center gap-2 rounded-xl bg-indigo-50 px-3 py-1.5 text-xs text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300 font-medium">
+        <div className="mb-3 flex items-center gap-2 rounded-xl bg-brand-50 px-3 py-1.5 text-xs text-brand-700 dark:bg-brand-950/50 dark:text-brand-300 font-medium">
           <RefreshCw className="h-3.5 w-3.5 animate-spin shrink-0" />
           <span>{realtimeMessage || "Parsowanie AI w toku..."}</span>
         </div>
@@ -445,7 +445,7 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
               }}
               className="w-full text-xs h-7.5 rounded-xl justify-center font-medium"
             >
-              <Sparkles className="h-3 w-3 mr-1 text-indigo-600 dark:text-indigo-400" />
+              <Sparkles className="h-3 w-3 mr-1 text-brand-600 dark:text-brand-400" />
               Parsuj przez AI
             </Button>
             <Button
@@ -477,7 +477,7 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
             className="text-xs h-9.5 px-2.5 shrink-0 rounded-xl"
             title="Generuj dopasowane CV"
           >
-            <Sparkles className="h-3.5 w-3.5 mr-1 text-indigo-600 dark:text-indigo-400" />
+            <Sparkles className="h-3.5 w-3.5 mr-1 text-brand-600 dark:text-brand-400" />
             CV
           </Button>
         ) : (
@@ -496,7 +496,7 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
               className="text-xs h-9.5 px-2.5 rounded-xl"
               title="Przenieś do gotowych do aplikacji"
             >
-              <CheckCircle className="h-3 w-3 mr-1 text-indigo-600 dark:text-indigo-400" />
+              <CheckCircle className="h-3 w-3 mr-1 text-brand-600 dark:text-brand-400" />
               Do aplikacji
             </Button>
           )}

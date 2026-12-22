@@ -29,10 +29,10 @@ export const STATUS_COLORS: Record<
     dot: "bg-slate-400",
   },
   parsing: {
-    bg: "bg-indigo-50 dark:bg-indigo-950/60",
-    text: "text-indigo-700 dark:text-indigo-300",
-    border: "border-2 border-indigo-300 dark:border-indigo-700",
-    dot: "bg-indigo-500",
+    bg: "bg-brand-50 dark:bg-brand-950/60",
+    text: "text-brand-700 dark:text-brand-300",
+    border: "border-2 border-brand-300 dark:border-brand-700",
+    dot: "bg-brand-500",
   },
   failed_parsing: {
     bg: "bg-rose-50 dark:bg-rose-950/60",
@@ -41,10 +41,10 @@ export const STATUS_COLORS: Record<
     dot: "bg-rose-500",
   },
   ready: {
-    bg: "bg-indigo-50 dark:bg-indigo-950/60",
-    text: "text-indigo-700 dark:text-indigo-300",
-    border: "border-2 border-indigo-400 dark:border-indigo-600",
-    dot: "bg-indigo-600",
+    bg: "bg-brand-50 dark:bg-brand-950/60",
+    text: "text-brand-700 dark:text-brand-300",
+    border: "border-2 border-brand-400 dark:border-brand-600",
+    dot: "bg-brand-600",
   },
   applied: {
     bg: "bg-sky-50 dark:bg-sky-950/60",

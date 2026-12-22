@@ -2,57 +2,14 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Color tokens (:root / .dark CSS variables) are injected automatically from
+ * the single source of truth: frontend/src/theme/palette.js via tailwind.config.js
+ */
+
 html {
   overflow-y: scroll;
   scrollbar-gutter: stable;
-}
-
-@layer base {
-  :root {
-    --background: 40 20% 98.5%;
-    --foreground: 222.2 84% 4.9%;
-    --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
-    --primary: 238.7 83.5% 66.7%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 35 15% 96%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
-    --muted: 35 15% 96%;
-    --muted-foreground: 215.4 16.3% 46.9%;
-    --accent: 238.7 83.5% 66.7%;
-    --accent-foreground: 0 0% 100%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 0 0% 100%;
-    --border: 35 10% 91%;
-    --input: 35 10% 91%;
-    --ring: 238.7 83.5% 66.7%;
-    --radius: 1rem;
-  }
-
-  .dark {
-    color-scheme: dark;
-    --background: 0 0% 3.9%;
-    --foreground: 0 0% 98%;
-    --card: 0 0% 9%;
-    --card-foreground: 0 0% 98%;
-    --popover: 0 0% 9%;
-    --popover-foreground: 0 0% 98%;
-    --primary: 238.7 83.5% 66.7%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 0 0% 14.9%;
-    --secondary-foreground: 0 0% 98%;
-    --muted: 0 0% 14.9%;
-    --muted-foreground: 0 0% 63.9%;
-    --accent: 238.7 83.5% 66.7%;
-    --accent-foreground: 0 0% 100%;
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 0 0% 14.9%;
-    --input: 0 0% 20%;
-    --ring: 238.7 83.5% 66.7%;
-  }
 }
 
 body {
@@ -62,30 +19,26 @@ body {
   color: hsl(var(--foreground));
 }
 
+/* Panel header soft diagonal fade gradient driven by central accent palette */
+.kf-panel-glow {
+  background-clip: padding-box;
+  background-image: var(--kf-panel-glow);
+}
+
 /* Custom smooth horizontal scrollbar for Kanban board */
 .kanban-scrollbar::-webkit-scrollbar {
   height: 8px;
 }
 .kanban-scrollbar::-webkit-scrollbar-track {
-  background: #f5f4f0;
+  background: var(--kf-scrollbar-track);
   border-radius: 9999px;
 }
 .kanban-scrollbar::-webkit-scrollbar-thumb {
-  background: #dcd8d0;
+  background: var(--kf-scrollbar-thumb);
   border-radius: 9999px;
 }
 .kanban-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: #bab4a9;
-}
-
-.dark .kanban-scrollbar::-webkit-scrollbar-track {
-  background: #171717;
-}
-.dark .kanban-scrollbar::-webkit-scrollbar-thumb {
-  background: #262626;
-}
-.dark .kanban-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: #404040;
+  background: var(--kf-scrollbar-thumb-hover);
 }
 
 /* Typst vector SVG preview rendering */
@@ -119,8 +72,8 @@ body {
 .typst-page-svg a[xlink\:href^="kf-target:"]:hover rect,
 .typst-page-svg a[xlink\:href^="kf-target:"].kf-hovered rect,
 .typst-page-svg a[xlink\:href^="kf-target:"].typst-hover-active rect {
-  fill: rgba(99, 102, 241, 0.18) !important;
-  stroke: rgba(99, 102, 241, 0.6) !important;
+  fill: var(--kf-typst-hover-fill) !important;
+  stroke: var(--kf-typst-hover-stroke) !important;
   stroke-width: 1.5px !important;
 }
 

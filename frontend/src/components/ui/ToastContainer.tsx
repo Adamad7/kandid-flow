@@ -40,7 +40,7 @@ const TOAST_VARIANT_STYLES: Record<
   info: {
     icon: Info,
     badgeClassName:
-      "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-400",
+      "bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400",
   },
 };
 
@@ -176,7 +176,7 @@ const ToastCard: React.FC<ToastCardProps> = ({ toast, onDismiss }) => {
             onClick={triggerExit}
             disabled={isExiting}
             aria-label="Zamknij powiadomienie"
-            className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:text-neutral-500 dark:hover:bg-neutral-800 dark:hover:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer transition-colors"
+            className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:text-neutral-500 dark:hover:bg-neutral-800 dark:hover:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-brand-500/30 cursor-pointer transition-colors"
           >
             <X className="h-4 w-4" />
           </button>

@@ -291,7 +291,7 @@ export const PresetsManager: React.FC = () => {
             return (
               <div
                 key={p.id}
-                className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-none hover:border-slate-300 dark:hover:border-neutral-700 transition-colors flex flex-col justify-between dark:border-transparent dark:bg-neutral-900 bg-clip-padding bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(199,210,254,0.85)_0%,rgba(224,231,255,0.40)_45%,transparent_100%)] dark:bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(67,56,202,0.50)_0%,rgba(49,46,129,0.22)_45%,transparent_100%)]"
+                className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-none hover:border-slate-300 dark:hover:border-neutral-700 transition-colors flex flex-col justify-between dark:border-transparent dark:bg-neutral-900 kf-panel-glow"
               >
                 <div>
                   <div className="flex items-start justify-between gap-2 mb-2">
@@ -341,7 +341,7 @@ export const PresetsManager: React.FC = () => {
                     size="sm"
                     variant="outline"
                     onClick={() => handleOpenPreview(p)}
-                    className="text-xs px-2.5 rounded-xl border-2 border-indigo-600 text-indigo-600 dark:border-indigo-500 dark:text-indigo-400 font-semibold shadow-none"
+                    className="text-xs px-2.5 rounded-xl border-2 border-brand-600 text-brand-600 dark:border-brand-500 dark:text-brand-400 font-semibold shadow-none"
                     title="Szybki podgląd Typst"
                   >
                     <Eye className="h-3.5 w-3.5" />

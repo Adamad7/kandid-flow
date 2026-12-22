@@ -84,7 +84,7 @@ const linkifyText = (text: string): React.ReactNode => {
           href={part}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-indigo-600 dark:text-indigo-400 underline decoration-indigo-300 dark:decoration-indigo-700 hover:text-indigo-800 dark:hover:text-indigo-200 inline-flex items-center gap-0.5"
+          className="text-brand-600 dark:text-brand-400 underline decoration-brand-300 dark:decoration-brand-700 hover:text-brand-800 dark:hover:text-brand-200 inline-flex items-center gap-0.5"
         >
           {part}
           <ExternalLink className="h-3 w-3 inline shrink-0" />
@@ -166,7 +166,7 @@ function domNodeToReact(node: Node, key: string | number): React.ReactNode {
             key={key}
             className="text-sm sm:text-base font-semibold text-slate-900 dark:text-neutral-100 mt-4 mb-2 flex items-center gap-2"
           >
-            <span className="h-1.5 w-1.5 rounded-full bg-indigo-500 shrink-0" />
+            <span className="h-1.5 w-1.5 rounded-full bg-brand-500 shrink-0" />
             {children}
           </h4>
         );
@@ -211,7 +211,7 @@ function domNodeToReact(node: Node, key: string | number): React.ReactNode {
             key={key}
             className="flex items-start gap-2.5 text-sm text-slate-700 dark:text-neutral-300 leading-relaxed"
           >
-            <span className="mt-2 h-1.5 w-1.5 rounded-full bg-indigo-500 dark:bg-indigo-400 shrink-0" />
+            <span className="mt-2 h-1.5 w-1.5 rounded-full bg-brand-500 dark:bg-brand-400 shrink-0" />
             <div className="flex-1 min-w-0">{children}</div>
           </li>
         );
@@ -244,7 +244,7 @@ function domNodeToReact(node: Node, key: string | number): React.ReactNode {
             href={rawHref}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-indigo-600 dark:text-indigo-400 underline decoration-indigo-300 dark:decoration-indigo-700 hover:text-indigo-800 dark:hover:text-indigo-300 transition-colors inline-flex items-center gap-0.5"
+            className="text-brand-600 dark:text-brand-400 underline decoration-brand-300 dark:decoration-brand-700 hover:text-brand-800 dark:hover:text-brand-300 transition-colors inline-flex items-center gap-0.5"
           >
             {children}
             <ExternalLink className="h-3 w-3 inline shrink-0" />
@@ -255,7 +255,7 @@ function domNodeToReact(node: Node, key: string | number): React.ReactNode {
         return (
           <blockquote
             key={key}
-            className="border-l-2 border-indigo-500/80 bg-indigo-50/50 dark:bg-indigo-950/20 pl-4 py-2 my-3 rounded-r text-sm text-slate-700 dark:text-neutral-300 italic"
+            className="border-l-2 border-brand-500/80 bg-brand-50/50 dark:bg-brand-950/20 pl-4 py-2 my-3 rounded-r text-sm text-slate-700 dark:text-neutral-300 italic"
           >
             {children}
           </blockquote>
@@ -481,7 +481,7 @@ export const JobOfferDescription: React.FC<JobOfferDescriptionProps> = ({
   if (!rawPayload) {
     return (
       <div className="py-12 px-6 rounded-2xl border border-dashed border-slate-200/90 dark:border-neutral-800 text-center bg-slate-50/50 dark:bg-neutral-900/40">
-        <Loader2 className="mx-auto h-8 w-8 text-indigo-500 dark:text-indigo-400 animate-spin mb-3" />
+        <Loader2 className="mx-auto h-8 w-8 text-brand-500 dark:text-brand-400 animate-spin mb-3" />
         <h4 className="text-sm font-bold text-slate-800 dark:text-white">
           Ładowanie oryginalnej treści ogłoszenia...
         </h4>
@@ -509,7 +509,7 @@ export const JobOfferDescription: React.FC<JobOfferDescriptionProps> = ({
               href={normalizeJobOfferUrl(job.source_url)}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 hover:underline"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-600 dark:text-brand-400 hover:text-brand-700 hover:underline"
             >
               Przejdź do oferty na stronie źródłowej
               <ExternalLink className="h-3.5 w-3.5" />
@@ -561,7 +561,7 @@ export const JobOfferDescription: React.FC<JobOfferDescriptionProps> = ({
           type="button"
           onClick={handleCopy}
           className={cn(
-            "inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium border transition-colors cursor-pointer outline-none focus:outline-none focus:ring-2 focus:ring-indigo-500/40",
+            "inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium border transition-colors cursor-pointer outline-none focus:outline-none focus:ring-2 focus:ring-brand-500/40",
             copied
               ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-transparent"
               : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50 hover:text-slate-900 hover:border-slate-300 dark:bg-neutral-800/70 dark:text-neutral-200 dark:border-transparent dark:hover:bg-neutral-800 dark:hover:text-white"
@@ -610,7 +610,7 @@ export const JobOfferDescription: React.FC<JobOfferDescriptionProps> = ({
                       key={idx}
                       className="text-sm font-semibold text-slate-900 dark:text-white mt-4 first:mt-0 flex items-center gap-2"
                     >
-                      <span className="h-1.5 w-1.5 rounded-full bg-indigo-500 shrink-0" />
+                      <span className="h-1.5 w-1.5 rounded-full bg-brand-500 shrink-0" />
                       {block.content}
                     </h4>
                   );
@@ -624,7 +624,7 @@ export const JobOfferDescription: React.FC<JobOfferDescriptionProps> = ({
                           key={bIdx}
                           className="flex items-start gap-2.5 text-sm text-slate-700 dark:text-neutral-300 leading-relaxed"
                         >
-                          <span className="mt-2 h-1.5 w-1.5 rounded-full bg-indigo-500 shrink-0" />
+                          <span className="mt-2 h-1.5 w-1.5 rounded-full bg-brand-500 shrink-0" />
                           <div className="flex-1 min-w-0">
                             {linkifyText(item)}
                           </div>

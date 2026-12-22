@@ -67,7 +67,7 @@ export const DateInput: React.FC<DateInputProps> = ({
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
           className={cn(
-            "flex h-9.5 w-full rounded-xl border border-slate-200 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950 pl-3.5 pr-9 py-2 text-sm text-slate-900 dark:text-white shadow-none outline-none focus:outline-none placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:bg-white dark:focus:bg-neutral-950 focus:border-indigo-500 dark:focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/20 dark:focus:ring-indigo-500/40 transition-colors",
+            "flex h-9.5 w-full rounded-xl border border-slate-200 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950 pl-3.5 pr-9 py-2 text-sm text-slate-900 dark:text-white shadow-none outline-none focus:outline-none placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:bg-white dark:focus:bg-neutral-950 focus:border-brand-500 dark:focus:border-brand-500/50 focus:ring-2 focus:ring-brand-500/20 dark:focus:ring-brand-500/40 transition-colors",
             error && "border-rose-500 focus:border-rose-500 focus:ring-rose-500/20 dark:border-rose-500",
             className
           )}
@@ -75,7 +75,7 @@ export const DateInput: React.FC<DateInputProps> = ({
         <button
           type="button"
           onClick={openCalendar}
-          className="absolute right-2.5 p-1 text-slate-400 hover:text-indigo-600 dark:text-neutral-500 dark:hover:text-indigo-400 focus:outline-none transition-colors cursor-pointer"
+          className="absolute right-2.5 p-1 text-slate-400 hover:text-brand-600 dark:text-neutral-500 dark:hover:text-brand-400 focus:outline-none transition-colors cursor-pointer"
           title="Wybierz z kalendarza"
         >
           <Calendar className="h-4 w-4" />

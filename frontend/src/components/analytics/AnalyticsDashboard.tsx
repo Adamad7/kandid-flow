@@ -83,7 +83,7 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6 shadow-none dark:border-transparent dark:bg-neutral-900">
         <div>
           <div className="flex items-center gap-2.5">
-            <div className="p-2.5 rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400">
+            <div className="p-2.5 rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-950/60 dark:text-brand-400">
               <BarChart3 className="h-5 w-5" />
             </div>
             <div>
@@ -102,7 +102,7 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({
           variant="outline"
           onClick={fetchAnalytics}
           isLoading={isLoading}
-          className="text-xs self-start sm:self-auto rounded-xl shadow-none font-semibold border-2 border-indigo-600 text-indigo-600 dark:border-indigo-500 dark:text-indigo-400"
+          className="text-xs self-start sm:self-auto rounded-xl shadow-none font-semibold border-2 border-brand-600 text-brand-600 dark:border-brand-500 dark:text-brand-400"
         >
           <RefreshCw className="h-3.5 w-3.5 mr-1.5" />
           Odśwież statystyki
@@ -111,7 +111,7 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({
 
       {isLoading && !data ? (
         <div className="p-16 text-center text-sm text-slate-500 dark:text-neutral-400">
-          <RefreshCw className="h-6 w-6 animate-spin mx-auto text-indigo-600 mb-2" />
+          <RefreshCw className="h-6 w-6 animate-spin mx-auto text-brand-600 mb-2" />
           Obliczanie wskaźników rekrutacyjnych...
         </div>
       ) : !data ? (
@@ -173,12 +173,12 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({
               </span>
             </Card>
 
-            <Card className="p-4 border-slate-200/80 dark:border-transparent bg-indigo-50/20 dark:bg-indigo-950/10 shadow-none">
-              <span className="text-[11px] font-semibold text-indigo-700 dark:text-indigo-400 uppercase tracking-wider flex items-center gap-1">
+            <Card className="p-4 border-slate-200/80 dark:border-transparent bg-brand-50/20 dark:bg-brand-950/10 shadow-none">
+              <span className="text-[11px] font-semibold text-brand-700 dark:text-brand-400 uppercase tracking-wider flex items-center gap-1">
                 <TrendingUp className="h-3 w-3" />
                 Odpowiedzi
               </span>
-              <div className="text-2xl font-black text-indigo-700 dark:text-indigo-300 mt-1">
+              <div className="text-2xl font-black text-brand-700 dark:text-brand-300 mt-1">
                 {data.overall_response_rate}%
               </div>
               <span className="text-[10px] text-slate-400 dark:text-neutral-500">
@@ -285,7 +285,7 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({
                         size="sm"
                         variant="outline"
                         onClick={() => handleOpenFollowUp(app.job_id)}
-                        className="text-xs h-7.5 bg-white dark:bg-neutral-900 text-indigo-700 dark:text-indigo-400 border-2 border-indigo-200 dark:border-indigo-900/60 rounded-xl font-semibold shadow-none"
+                        className="text-xs h-7.5 bg-white dark:bg-neutral-900 text-brand-700 dark:text-brand-400 border-2 border-brand-200 dark:border-brand-900/60 rounded-xl font-semibold shadow-none"
                       >
                         <Sparkles className="h-3 w-3 mr-1" />
                         Generuj follow-up
@@ -329,7 +329,7 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({
                     {/* Progress bar */}
                     <div className="h-2 w-full bg-slate-100 dark:bg-neutral-800 rounded-full overflow-hidden">
                       <div
-                        className="h-full bg-gradient-to-r from-indigo-600 to-violet-600 rounded-full transition-all duration-500"
+                        className="h-full bg-gradient-to-r from-brand-600 to-brand-400 rounded-full transition-all duration-500"
                         style={{ width: `${Math.max(stage.percentage, 2)}%` }}
                       />
                     </div>
@@ -420,7 +420,7 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({
                             p.response_rate >= 20
                               ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800"
                               : p.response_rate >= 10
-                              ? "bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800"
+                              ? "bg-brand-50 text-brand-700 border-brand-200 dark:bg-brand-950/60 dark:text-brand-300 dark:border-brand-800"
                               : "bg-slate-100 text-slate-600 border-slate-200 dark:bg-neutral-800 dark:text-neutral-400 dark:border-neutral-700"
                           }`}
                         >

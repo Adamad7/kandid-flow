@@ -221,14 +221,14 @@ const CVLivePreviewComponent: React.FC<CVLivePreviewProps> = ({
         .typst-page-svg a[xlink\\:href^="kf-target:"]:hover rect,
         .typst-page-svg a[xlink\\:href^="kf-target:"].kf-hovered rect,
         .typst-page-svg a[xlink\\:href^="kf-target:"].typst-hover-active rect {
-          fill: rgba(99, 102, 241, 0.18) !important;
-          stroke: rgba(99, 102, 241, 0.6) !important;
+          fill: var(--kf-typst-hover-fill) !important;
+          stroke: var(--kf-typst-hover-stroke) !important;
           stroke-width: 1.5px !important;
         }
       `}</style>
       {/* Discreet compilation indicator */}
       {isCompiling && (
-        <div className="absolute top-4 right-4 z-20 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/95 dark:bg-neutral-900/95 backdrop-blur-sm border border-slate-200/80 dark:border-neutral-800 shadow-none text-xs font-semibold text-indigo-600 dark:text-indigo-400 select-none animate-pulse">
+        <div className="absolute top-4 right-4 z-20 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/95 dark:bg-neutral-900/95 backdrop-blur-sm border border-slate-200/80 dark:border-neutral-800 shadow-none text-xs font-semibold text-brand-600 dark:text-brand-400 select-none animate-pulse">
           <RefreshCw className="h-3.5 w-3.5 animate-spin" />
           <span>Kompilacja...</span>
         </div>

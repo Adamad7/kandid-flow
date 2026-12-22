@@ -76,8 +76,8 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
     >
       <div className="space-y-4">
         {/* Context banner */}
-        <div className="rounded-2xl bg-indigo-50/60 border-2 border-indigo-200/80 p-4 dark:bg-indigo-950/30 dark:border-indigo-800 flex items-start gap-3.5">
-          <Clock className="h-5 w-5 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
+        <div className="rounded-2xl bg-brand-50/60 border-2 border-brand-200/80 p-4 dark:bg-brand-950/30 dark:border-brand-800 flex items-start gap-3.5">
+          <Clock className="h-5 w-5 text-brand-600 dark:text-brand-400 shrink-0 mt-0.5" />
           <div className="text-xs text-slate-700 dark:text-neutral-300">
             <p className="font-bold text-slate-900 dark:text-neutral-100 text-sm">
               {job.role_title} @ {job.company_name}
@@ -112,11 +112,11 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
                 onClick={() => setPlatform("email")}
                 className={`flex items-center justify-center gap-2 p-2.5 rounded-xl border-2 text-xs font-semibold transition-all duration-150 ${
                   platform === "email"
-                    ? "border-indigo-600 bg-indigo-50/80 text-indigo-700 dark:border-indigo-500 dark:bg-indigo-950/50 dark:text-indigo-300 shadow-none"
+                    ? "border-brand-600 bg-brand-50/80 text-brand-700 dark:border-brand-500 dark:bg-brand-950/50 dark:text-brand-300 shadow-none"
                     : "border-slate-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 hover:border-slate-300 dark:hover:border-neutral-700 text-slate-600 dark:text-neutral-400 shadow-none"
                 }`}
               >
-                <Mail className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+                <Mail className="h-4 w-4 text-brand-600 dark:text-brand-400" />
                 E-mail
               </button>
             </div>
@@ -190,7 +190,7 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
                   className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border-2 text-xs font-semibold transition-all duration-150 ${
                     isCopied
                       ? "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
-                      : "border-indigo-200 bg-indigo-50/60 text-indigo-600 dark:border-indigo-800/80 dark:bg-indigo-950/40 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-900/60"
+                      : "border-brand-200 bg-brand-50/60 text-brand-600 dark:border-brand-800/80 dark:bg-brand-950/40 dark:text-brand-400 hover:bg-brand-100 dark:hover:bg-brand-900/60"
                   }`}
                 >
                   {isCopied ? (

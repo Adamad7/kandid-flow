@@ -91,7 +91,7 @@ export const UpcomingEventsWidget: React.FC<UpcomingEventsWidgetProps> = ({
     <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-none dark:border-transparent dark:bg-neutral-900">
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2.5">
-          <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400">
+          <div className="p-2 rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-950/60 dark:text-brand-400">
             <Calendar className="h-5 w-5" />
           </div>
           <div>
@@ -169,7 +169,7 @@ export const UpcomingEventsWidget: React.FC<UpcomingEventsWidgetProps> = ({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-xs text-slate-500 dark:text-neutral-400">
-                    <span className="flex items-center gap-1 font-semibold text-indigo-600 dark:text-indigo-400">
+                    <span className="flex items-center gap-1 font-semibold text-brand-600 dark:text-brand-400">
                       <Clock className="h-3.5 w-3.5" />
                       {formatDateTime(ev.scheduled_at)}
                       {ev.duration_minutes ? ` (${ev.duration_minutes} min)` : ""}
@@ -182,14 +182,14 @@ export const UpcomingEventsWidget: React.FC<UpcomingEventsWidgetProps> = ({
                             href={ev.location_or_link}
                             target="_blank"
                             rel="noreferrer"
-                            className="flex items-center gap-1 text-indigo-600 dark:text-indigo-400 hover:underline font-medium"
+                            className="flex items-center gap-1 text-brand-600 dark:text-brand-400 hover:underline font-medium"
                           >
                             <Video className="h-3.5 w-3.5" />
                             Dołącz do spotkania
                           </a>
                         ) : (
                           <span className="flex items-center gap-1">
-                            <MapPin className="h-3.5 w-3.5 text-indigo-500" />
+                            <MapPin className="h-3.5 w-3.5 text-brand-500" />
                             {ev.location_or_link}
                           </span>
                         )}

@@ -101,7 +101,7 @@ export const RatingStars: React.FC<RatingStarsProps> = ({
                   onChange?.(starValue);
                 }}
                 onMouseEnter={() => setHoverRating(starValue)}
-                className="p-0.5 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 transition-transform active:scale-95 cursor-pointer"
+                className="p-0.5 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 transition-transform active:scale-95 cursor-pointer"
                 aria-label={starConfig.label}
                 title={starConfig.label}
               >

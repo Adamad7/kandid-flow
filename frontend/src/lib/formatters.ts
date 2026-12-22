@@ -354,8 +354,8 @@ export function getUnifiedJobStatus(
       label: "Parsowanie...",
       detailText: realtimeMessage || "Parsowanie AI oferty pracy jest w toku",
       badgeClass:
-        "bg-indigo-50 text-indigo-700 border-2 border-indigo-400 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-600",
-      dotClass: "bg-indigo-500",
+        "bg-brand-50 text-brand-700 border-2 border-brand-400 dark:bg-brand-950/60 dark:text-brand-300 dark:border-brand-600",
+      dotClass: "bg-brand-500",
       iconType: "refresh",
     };
   }
@@ -392,8 +392,8 @@ export function getUnifiedJobStatus(
       label: "Parsowanie...",
       detailText: realtimeMessage || "Parsowanie AI oferty pracy jest w toku",
       badgeClass:
-        "bg-indigo-50 text-indigo-700 border-2 border-indigo-400 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-600",
-      dotClass: "bg-indigo-500",
+        "bg-brand-50 text-brand-700 border-2 border-brand-400 dark:bg-brand-950/60 dark:text-brand-300 dark:border-brand-600",
+      dotClass: "bg-brand-500",
       iconType: "refresh",
     };
   }
@@ -422,7 +422,7 @@ export function getUnifiedJobStatus(
           ? "bg-orange-500"
           : deadlineInfo.deadlineColor === "yellow"
           ? "bg-yellow-500"
-          : "bg-indigo-600";
+          : "bg-brand-600";
       return {
         label: deadlineInfo.text,
         detailText: deadlineInfo.detailText,

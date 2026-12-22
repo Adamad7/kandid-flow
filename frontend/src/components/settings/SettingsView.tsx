@@ -745,7 +745,7 @@ export const SettingsView: React.FC = () => {
   if (isLoading) {
     return (
       <div className="flex flex-col items-center justify-center p-16 bg-white rounded-2xl border border-slate-200/80 shadow-none dark:border-transparent dark:bg-neutral-900">
-        <div className="animate-spin rounded-full h-9 w-9 border-2 border-indigo-600 dark:border-indigo-400 border-t-transparent" />
+        <div className="animate-spin rounded-full h-9 w-9 border-2 border-brand-600 dark:border-brand-400 border-t-transparent" />
         <p className="mt-4 text-sm text-slate-600 dark:text-neutral-300 font-medium">
           Wczytywanie bazy modeli i ustawień AI...
         </p>
@@ -771,7 +771,7 @@ export const SettingsView: React.FC = () => {
       {/* Header Banner */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-neutral-800">
         <div className="flex items-start gap-3">
-          <div className="p-2.5 rounded-xl bg-indigo-50 text-indigo-600 dark:bg-neutral-800 dark:text-indigo-400 shrink-0">
+          <div className="p-2.5 rounded-xl bg-brand-50 text-brand-600 dark:bg-neutral-800 dark:text-brand-400 shrink-0">
             <Layers className="h-5 w-5" />
           </div>
           <div>
@@ -787,7 +787,7 @@ export const SettingsView: React.FC = () => {
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           {autoSaveStatus === "saving" && (
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 px-3 py-1.5 rounded-full border-2 border-indigo-200 dark:border-indigo-800 whitespace-nowrap">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-600 dark:text-brand-400 bg-brand-50 dark:bg-brand-950/40 px-3 py-1.5 rounded-full border-2 border-brand-200 dark:border-brand-800 whitespace-nowrap">
               <RefreshCw className="h-3.5 w-3.5 animate-spin" />
               Zapisywanie...
             </span>
@@ -832,7 +832,7 @@ export const SettingsView: React.FC = () => {
       <section className="space-y-3 pt-2">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-1">
           <div className="flex items-center gap-2.5">
-            <Cpu className="h-5 w-5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+            <Cpu className="h-5 w-5 text-brand-600 dark:text-brand-400 shrink-0" />
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="font-bold text-lg text-slate-900 dark:text-white tracking-tight">
@@ -862,7 +862,7 @@ export const SettingsView: React.FC = () => {
 
         {models.length === 0 ? (
           <div className="p-8 rounded-2xl border border-dashed border-slate-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 text-center space-y-3">
-            <div className="mx-auto w-11 h-11 rounded-2xl bg-indigo-50 dark:bg-neutral-800 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
+            <div className="mx-auto w-11 h-11 rounded-2xl bg-brand-50 dark:bg-neutral-800 flex items-center justify-center text-brand-600 dark:text-brand-400">
               <Sparkles className="h-5 w-5" />
             </div>
             <div className="space-y-1 max-w-md mx-auto">
@@ -901,14 +901,14 @@ export const SettingsView: React.FC = () => {
               return (
                 <div
                   key={model.id}
-                  className="p-5 sm:p-6 rounded-2xl border border-slate-200/80 bg-white dark:border-transparent dark:bg-neutral-900 bg-clip-padding bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(199,210,254,0.85)_0%,rgba(224,231,255,0.40)_45%,transparent_100%)] dark:bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(67,56,202,0.50)_0%,rgba(49,46,129,0.22)_45%,transparent_100%)] shadow-none transition-colors"
+                  className="p-5 sm:p-6 rounded-2xl border border-slate-200/80 bg-white dark:border-transparent dark:bg-neutral-900 kf-panel-glow shadow-none transition-colors"
                 >
                   <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                     <div className="space-y-1.5 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-900 dark:text-white break-all">
                           {isLocal ? (
-                            <Cpu className="h-4 w-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                            <Cpu className="h-4 w-4 text-brand-600 dark:text-brand-400 shrink-0" />
                           ) : (
                             <Cloud className="h-4 w-4 text-sky-600 dark:text-sky-400 shrink-0" />
                           )}
@@ -918,7 +918,7 @@ export const SettingsView: React.FC = () => {
                         <span
                           className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold ${
                             isLocal
-                              ? "bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/50 dark:border-indigo-900/60 dark:text-indigo-300"
+                              ? "bg-brand-50 text-brand-700 border border-brand-200 dark:bg-brand-950/50 dark:border-brand-900/60 dark:text-brand-300"
                               : "bg-sky-50 text-sky-700 border border-sky-200 dark:bg-sky-950/50 dark:border-sky-900/60 dark:text-sky-300"
                           }`}
                         >
@@ -960,7 +960,7 @@ export const SettingsView: React.FC = () => {
                           </span>
                         )}
                         {usedInTasks.length > 0 && (
-                          <span className="text-indigo-600 dark:text-indigo-400 font-medium">
+                          <span className="text-brand-600 dark:text-brand-400 font-medium">
                             Aktywny w: {usedInTasks.join(", ")}
                           </span>
                         )}
@@ -1045,7 +1045,7 @@ export const SettingsView: React.FC = () => {
       <section className="space-y-3 pt-2">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1">
           <div className="flex items-center gap-2.5">
-            <Sparkles className="h-5 w-5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+            <Sparkles className="h-5 w-5 text-brand-600 dark:text-brand-400 shrink-0" />
             <div>
               <h3 className="font-bold text-lg text-slate-900 dark:text-white tracking-tight">
                 Przypisanie modeli do akcji
@@ -1058,8 +1058,8 @@ export const SettingsView: React.FC = () => {
         </div>
 
         {models.length === 1 && (
-          <div className="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200/80 flex items-center gap-2.5 text-xs text-indigo-900 dark:bg-indigo-950/30 dark:border-indigo-900/50 dark:text-indigo-200">
-            <Info className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
+          <div className="p-3 rounded-xl bg-brand-50/70 border border-brand-200/80 flex items-center gap-2.5 text-xs text-brand-900 dark:bg-brand-950/30 dark:border-brand-900/50 dark:text-brand-200">
+            <Info className="h-4 w-4 shrink-0 text-brand-600 dark:text-brand-400" />
             <span>
               W bazie znajduje się jeden model (<strong>{models[0].name}</strong>) — jest
               on domyślnie przypisany do wszystkich poniższych akcji.
@@ -1077,11 +1077,11 @@ export const SettingsView: React.FC = () => {
             return (
               <div
                 key={taskMeta.key}
-                className="p-5 sm:p-6 rounded-2xl border border-slate-200/80 bg-white dark:border-transparent dark:bg-neutral-900 bg-clip-padding bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(199,210,254,0.85)_0%,rgba(224,231,255,0.40)_45%,transparent_100%)] dark:bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(67,56,202,0.50)_0%,rgba(49,46,129,0.22)_45%,transparent_100%)] shadow-none space-y-4"
+                className="p-5 sm:p-6 rounded-2xl border border-slate-200/80 bg-white dark:border-transparent dark:bg-neutral-900 kf-panel-glow shadow-none space-y-4"
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div className="flex items-start gap-2.5">
-                    <Icon className="h-4 w-4 text-indigo-600 dark:text-indigo-400 mt-1 shrink-0" />
+                    <Icon className="h-4 w-4 text-brand-600 dark:text-brand-400 mt-1 shrink-0" />
                     <div>
                       <h4 className="text-sm font-semibold text-slate-900 dark:text-white">
                         {taskMeta.title}
@@ -1102,7 +1102,7 @@ export const SettingsView: React.FC = () => {
                             e.target.checked ? "auto_ollama_fallback_api" : "manual"
                           );
                         }}
-                        className="rounded border-slate-300 dark:border-neutral-700 text-indigo-600 focus:ring-indigo-500 h-4 w-4"
+                        className="rounded border-slate-300 dark:border-neutral-700 text-brand-600 focus:ring-brand-500 h-4 w-4"
                       />
                       <span>Automatyczne parsowanie po zapisaniu</span>
                     </label>
@@ -1171,7 +1171,7 @@ export const SettingsView: React.FC = () => {
       {/* ===================================================================== */}
       <section className="space-y-3 pt-2">
         <div className="flex items-center gap-2.5 px-1">
-          <Server className="h-5 w-5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+          <Server className="h-5 w-5 text-brand-600 dark:text-brand-400 shrink-0" />
           <div>
             <h3 className="font-bold text-lg text-slate-900 dark:text-white tracking-tight">
               Środowisko Ollama i klucze API (.env)
@@ -1183,7 +1183,7 @@ export const SettingsView: React.FC = () => {
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-none dark:border-transparent dark:bg-neutral-900 bg-clip-padding bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(199,210,254,0.85)_0%,rgba(224,231,255,0.40)_45%,transparent_100%)] dark:bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(67,56,202,0.50)_0%,rgba(49,46,129,0.22)_45%,transparent_100%)]">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-none dark:border-transparent dark:bg-neutral-900 kf-panel-glow">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-end">
             <Input
               label="Domyślny adres instancji Ollama (Base URL)"
@@ -1240,14 +1240,14 @@ export const SettingsView: React.FC = () => {
       <section className="space-y-3 pt-2">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-1">
           <div className="flex items-start sm:items-center gap-2.5">
-            <ScrollText className="h-5 w-5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+            <ScrollText className="h-5 w-5 text-brand-600 dark:text-brand-400 shrink-0" />
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="font-bold text-lg text-slate-900 dark:text-neutral-100 tracking-tight">
                   Prompt systemowy — Generowanie CV pod ofertę
                 </h3>
                 {isCvPromptModified ? (
-                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-neutral-950 dark:border-transparent dark:text-indigo-300">
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-brand-50 text-brand-700 border border-brand-200 dark:bg-neutral-950 dark:border-transparent dark:text-brand-300">
                     Zmodyfikowany
                   </span>
                 ) : (
@@ -1283,7 +1283,7 @@ export const SettingsView: React.FC = () => {
           </Button>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-none dark:border-transparent dark:bg-neutral-900 bg-clip-padding bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(199,210,254,0.85)_0%,rgba(224,231,255,0.40)_45%,transparent_100%)] dark:bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(67,56,202,0.50)_0%,rgba(49,46,129,0.22)_45%,transparent_100%)] space-y-3">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-none dark:border-transparent dark:bg-neutral-900 kf-panel-glow space-y-3">
           <Textarea
             id="cv-generation-system-prompt"
             rows={10}
@@ -1305,7 +1305,7 @@ export const SettingsView: React.FC = () => {
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
             <p className="text-[11px] text-slate-500 dark:text-neutral-400 flex items-start gap-1.5 leading-relaxed">
-              <Info className="h-3.5 w-3.5 text-indigo-500 dark:text-indigo-400 shrink-0 mt-0.5" />
+              <Info className="h-3.5 w-3.5 text-brand-500 dark:text-brand-400 shrink-0 mt-0.5" />
               <span>
                 Struktura wyjściowa JSON oraz zabezpieczenia przed halucynacjami
                 (anti-hallucination guardrails) są automatycznie utrzymywane przez backend.
@@ -1363,11 +1363,11 @@ export const SettingsView: React.FC = () => {
                 onClick={() => handleModalKindChange("local")}
                 className={`p-3 rounded-xl border text-left transition-colors cursor-pointer flex items-center gap-2.5 ${
                   formKind === "local"
-                    ? "bg-indigo-50 border-indigo-400 text-indigo-900 dark:bg-indigo-950/40 dark:border-indigo-500 dark:text-indigo-100"
+                    ? "bg-brand-50 border-brand-400 text-brand-900 dark:bg-brand-950/40 dark:border-brand-500 dark:text-brand-100"
                     : "bg-slate-50/70 border-slate-200 text-slate-600 hover:border-slate-300 dark:bg-neutral-950 dark:border-neutral-800 dark:text-neutral-300"
                 }`}
               >
-                <Cpu className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
+                <Cpu className="h-4 w-4 shrink-0 text-brand-600 dark:text-brand-400" />
                 <div>
                   <div className="text-xs font-bold">Model lokalny (Ollama)</div>
                   <div className="text-[11px] opacity-75">Uruchamiany lokalnie</div>
@@ -1529,7 +1529,7 @@ export const SettingsView: React.FC = () => {
                 <span className="font-semibold text-slate-700 dark:text-neutral-300">
                   Okno kontekstowe (tokeny)
                 </span>
-                <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400">
+                <span className="font-mono font-bold text-brand-600 dark:text-brand-400">
                   {formContextWindow.toLocaleString("pl-PL")} tok.
                 </span>
               </div>
@@ -1545,7 +1545,7 @@ export const SettingsView: React.FC = () => {
                 onChange={(e) =>
                   setFormContextWindow(Number.parseInt(e.target.value, 10) || 32768)
                 }
-                className="w-full h-1.5 bg-slate-200 dark:bg-neutral-800 rounded-lg appearance-none cursor-pointer accent-indigo-600"
+                className="w-full h-1.5 bg-slate-200 dark:bg-neutral-800 rounded-lg appearance-none cursor-pointer accent-brand-600"
               />
               <div className="flex flex-wrap gap-1.5">
                 {contextPresets.map((preset) => (
@@ -1555,7 +1555,7 @@ export const SettingsView: React.FC = () => {
                     onClick={() => setFormContextWindow(preset)}
                     className={`px-2 py-0.5 rounded-md text-[11px] font-mono border cursor-pointer ${
                       formContextWindow === preset
-                        ? "bg-indigo-100 border-indigo-300 text-indigo-800 dark:bg-indigo-900/50 dark:border-indigo-700 dark:text-indigo-200"
+                        ? "bg-brand-100 border-brand-300 text-brand-800 dark:bg-brand-900/50 dark:border-brand-700 dark:text-brand-200"
                         : "bg-white border-slate-200 text-slate-600 dark:bg-neutral-900 dark:border-neutral-800 dark:text-neutral-400"
                     }`}
                   >
@@ -1588,7 +1588,7 @@ export const SettingsView: React.FC = () => {
                     onClick={() => setFormEnableThinking(true)}
                     className={`px-3 py-1 rounded-lg flex items-center gap-1.5 cursor-pointer ${
                       formEnableThinking
-                        ? "bg-indigo-600 text-white font-semibold"
+                        ? "bg-brand-600 text-white font-semibold"
                         : "text-slate-500 dark:text-neutral-400"
                     }`}
                   >

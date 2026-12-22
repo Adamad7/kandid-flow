@@ -1426,7 +1426,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
         <div className="flex flex-col items-center gap-3">
-          <div className="w-8 h-8 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin" />
+          <div className="w-8 h-8 border-4 border-brand-600 border-t-transparent rounded-full animate-spin" />
           <p className="text-sm font-medium text-slate-500 dark:text-neutral-400">
             Wczytywanie bazy wiedzy o kandydacie...
           </p>
@@ -1519,14 +1519,14 @@ export const KnowledgeBaseEditor: React.FC = () => {
           <Button
             variant="outline"
             onClick={() => setIsAIModalOpen(true)}
-            className="text-sm font-semibold border-2 border-indigo-600 text-indigo-600 hover:bg-indigo-50 dark:border-indigo-500 dark:text-indigo-400 dark:hover:bg-neutral-800 rounded-xl shadow-none"
+            className="text-sm font-semibold border-2 border-brand-600 text-brand-600 hover:bg-brand-50 dark:border-brand-500 dark:text-brand-400 dark:hover:bg-neutral-800 rounded-xl shadow-none"
           >
-            <Sparkles className="h-4 w-4 mr-2 text-indigo-600 dark:text-indigo-400" />
+            <Sparkles className="h-4 w-4 mr-2 text-brand-600 dark:text-brand-400" />
             Uzupełnij za pomocą AI
           </Button>
 
           {autoSaveStatus === "saving" && (
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 px-3 py-1.5 rounded-full border-2 border-indigo-200 dark:border-indigo-800 whitespace-nowrap">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-600 dark:text-brand-400 bg-brand-50 dark:bg-brand-950/40 px-3 py-1.5 rounded-full border-2 border-brand-200 dark:border-brand-800 whitespace-nowrap">
               <RefreshCw className="h-3.5 w-3.5 animate-spin" />
               Zapisywanie...
             </span>
@@ -1553,8 +1553,8 @@ export const KnowledgeBaseEditor: React.FC = () => {
       </div>
 
       {isUninitializedProfile && (
-        <div className="rounded-2xl bg-indigo-50/70 border border-indigo-200/80 p-4 text-sm text-indigo-900 dark:bg-indigo-950/40 dark:border-transparent dark:text-indigo-200 flex items-center gap-3">
-          <AlertCircle className="h-5 w-5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+        <div className="rounded-2xl bg-brand-50/70 border border-brand-200/80 p-4 text-sm text-brand-900 dark:bg-brand-950/40 dark:border-transparent dark:text-brand-200 flex items-center gap-3">
+          <AlertCircle className="h-5 w-5 text-brand-600 dark:text-brand-400 shrink-0" />
           <span>
             Profil kandydata nie został jeszcze zapisany w bazie danych. Wypełnij swoje dane (w tym imię i nazwisko) lub użyj funkcji{" "}
             <strong>Uzupełnij za pomocą AI</strong> — zmiany zapiszą się automatycznie.
@@ -1588,12 +1588,12 @@ export const KnowledgeBaseEditor: React.FC = () => {
       {/* Basic Contact Info Block */}
       <section className="space-y-3 pt-1">
         <div className="flex items-center gap-2.5 px-1">
-          <User className="h-5 w-5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+          <User className="h-5 w-5 text-brand-600 dark:text-brand-400 shrink-0" />
           <h3 className="font-bold text-lg text-slate-900 dark:text-neutral-100 tracking-tight">
             Dane kontaktowe i identyfikacja
           </h3>
         </div>
-        <div className="bg-white dark:bg-neutral-900 bg-clip-padding bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(199,210,254,0.85)_0%,rgba(224,231,255,0.40)_45%,transparent_100%)] dark:bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(67,56,202,0.50)_0%,rgba(49,46,129,0.22)_45%,transparent_100%)] rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-5">
+        <div className="bg-white dark:bg-neutral-900 kf-panel-glow rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-5">
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <Input
@@ -1760,7 +1760,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
                     isOff
                       ? "bg-slate-50/50 dark:bg-neutral-950/40 border-slate-200/60 dark:border-transparent opacity-60"
                       : isAi
-                      ? "bg-indigo-50/30 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/70 shadow-none"
+                      ? "bg-brand-50/30 dark:bg-brand-950/30 border border-brand-200 dark:border-brand-800/70 shadow-none"
                       : "bg-white dark:bg-neutral-950/60 border border-slate-200/80 dark:border-transparent shadow-none"
                   }`}
                 >
@@ -1770,8 +1770,8 @@ export const KnowledgeBaseEditor: React.FC = () => {
                         isOff
                           ? "bg-slate-200 dark:bg-neutral-800 text-slate-400 dark:text-neutral-500"
                           : isAi
-                          ? "bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400"
-                          : "bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400"
+                          ? "bg-brand-100 dark:bg-brand-950 text-brand-600 dark:text-brand-400"
+                          : "bg-brand-50 dark:bg-brand-950/50 text-brand-600 dark:text-brand-400"
                       }`}
                     >
                       <IconComp className="h-4 w-4" />
@@ -1823,7 +1823,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
                       onClick={() => handleSetDefaultSectionMode(sec.id, "ai")}
                       className={`px-2.5 py-1 rounded-lg transition-colors duration-150 flex items-center gap-1 select-none whitespace-nowrap font-semibold cursor-pointer ${
                         isAi
-                          ? "bg-indigo-600 text-white shadow-none"
+                          ? "bg-brand-600 text-white shadow-none"
                           : "text-slate-500 hover:text-slate-800 dark:text-neutral-400 dark:hover:text-neutral-200"
                       }`}
                     >
@@ -1844,18 +1844,18 @@ export const KnowledgeBaseEditor: React.FC = () => {
         <section className="space-y-3 pt-2">
           <div className="flex items-center justify-between px-1">
             <div className="flex items-center gap-2 flex-1 mr-4">
-              <User className="h-5 w-5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+              <User className="h-5 w-5 text-brand-600 dark:text-brand-400 shrink-0" />
               <input
                 type="text"
                 value={summarySection.title}
                 onChange={(e) => updateSectionTitle("summary", e.target.value)}
-                className="font-bold text-lg text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-indigo-500 outline-none focus:outline-none px-1 py-0.5 tracking-tight"
+                className="font-bold text-lg text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-brand-500 outline-none focus:outline-none px-1 py-0.5 tracking-tight"
                 placeholder="Tytuł sekcji"
               />
               <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(Summary)</span>
             </div>
           </div>
-          <div className="bg-white dark:bg-neutral-900 bg-clip-padding bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(199,210,254,0.85)_0%,rgba(224,231,255,0.40)_45%,transparent_100%)] dark:bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(67,56,202,0.50)_0%,rgba(49,46,129,0.22)_45%,transparent_100%)] rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-4">
+          <div className="bg-white dark:bg-neutral-900 kf-panel-glow rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-4">
           <Textarea
             value={summarySection.content}
             onChange={(e) => updateSummaryContent(e.target.value)}
@@ -1876,7 +1876,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
                 type="text"
                 value={skillsSection.title}
                 onChange={(e) => updateSectionTitle(skillsSection.id, e.target.value)}
-                className="font-bold text-lg text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-indigo-500 outline-none focus:outline-none px-1 py-0.5 tracking-tight"
+                className="font-bold text-lg text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-brand-500 outline-none focus:outline-none px-1 py-0.5 tracking-tight"
                 placeholder="Tytuł sekcji"
               />
               <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(Skills)</span>
@@ -1887,7 +1887,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
             {skillsSection.items.map((cat, idx) => (
               <div
                 key={idx}
-                className="bg-white dark:bg-neutral-900 bg-clip-padding bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(199,210,254,0.85)_0%,rgba(224,231,255,0.40)_45%,transparent_100%)] dark:bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(67,56,202,0.50)_0%,rgba(49,46,129,0.22)_45%,transparent_100%)] rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-4"
+                className="bg-white dark:bg-neutral-900 kf-panel-glow rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-4"
               >
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex-1 min-w-0">
@@ -1896,7 +1896,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
                       value={cat.category}
                       onChange={(e) => updateSkillCategoryTitle(idx, e.target.value)}
                       placeholder="Nazwa kategorii (np. Umiejętności twarde, Miękkie, Chmura...)"
-                      className="font-semibold text-base text-slate-900 dark:text-neutral-100 bg-transparent border-b border-dashed border-transparent hover:border-indigo-300 dark:hover:border-indigo-700 focus:border-indigo-500 focus:border-solid outline-none focus:outline-none py-0.5 w-full transition-colors placeholder:text-slate-400 dark:placeholder:text-neutral-500 placeholder:font-normal"
+                      className="font-semibold text-base text-slate-900 dark:text-neutral-100 bg-transparent border-b border-dashed border-transparent hover:border-brand-300 dark:hover:border-brand-700 focus:border-brand-500 focus:border-solid outline-none focus:outline-none py-0.5 w-full transition-colors placeholder:text-slate-400 dark:placeholder:text-neutral-500 placeholder:font-normal"
                     />
                   </div>
                   <button
@@ -1976,7 +1976,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
                         return (
                           <div
                             key={sIdx}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-indigo-500 bg-white dark:bg-neutral-900 shadow-xs"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-brand-500 bg-white dark:bg-neutral-900 shadow-xs"
                           >
                             <input
                               type="text"
@@ -2057,7 +2057,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
                               onClick={() =>
                                 setEditingSkill({ catIndex: idx, skillIndex: sIdx, value: skill })
                               }
-                              className="text-slate-400 hover:text-indigo-600 dark:text-neutral-500 dark:hover:text-indigo-400 p-0.5 rounded transition-colors cursor-pointer"
+                              className="text-slate-400 hover:text-brand-600 dark:text-neutral-500 dark:hover:text-brand-400 p-0.5 rounded transition-colors cursor-pointer"
                               title="Edytuj umiejętność"
                             >
                               <Edit2 className="h-3.5 w-3.5" />
@@ -2099,12 +2099,12 @@ export const KnowledgeBaseEditor: React.FC = () => {
         <section className="space-y-3 pt-2">
           <div className="flex items-center justify-between px-1">
             <div className="flex items-center gap-2 flex-1 mr-4">
-              <Briefcase className="h-5 w-5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+              <Briefcase className="h-5 w-5 text-brand-600 dark:text-brand-400 shrink-0" />
               <input
                 type="text"
                 value={expSection.title}
                 onChange={(e) => updateSectionTitle(expSection.id, e.target.value)}
-                className="font-bold text-lg text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-indigo-500 outline-none focus:outline-none px-1 py-0.5 tracking-tight"
+                className="font-bold text-lg text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-brand-500 outline-none focus:outline-none px-1 py-0.5 tracking-tight"
                 placeholder="Tytuł sekcji"
               />
               <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(Experience)</span>
@@ -2115,7 +2115,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
             {expSection.items.map((exp, idx) => (
               <div
                 key={idx}
-                className="bg-white dark:bg-neutral-900 bg-clip-padding bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(199,210,254,0.85)_0%,rgba(224,231,255,0.40)_45%,transparent_100%)] dark:bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(67,56,202,0.50)_0%,rgba(49,46,129,0.22)_45%,transparent_100%)] rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-4"
+                className="bg-white dark:bg-neutral-900 kf-panel-glow rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-4"
               >
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex-1 min-w-0">
@@ -2128,7 +2128,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
                       placeholder="Stanowisko / Rola"
                       aria-label="Stanowisko / Rola"
                       required
-                      className="font-semibold text-base text-slate-900 dark:text-neutral-100 bg-transparent border-b border-dashed border-transparent hover:border-indigo-300 dark:hover:border-indigo-700 focus:border-indigo-500 focus:border-solid outline-none focus:outline-none py-0.5 w-full transition-colors placeholder:text-slate-400 dark:placeholder:text-neutral-500 placeholder:font-normal"
+                      className="font-semibold text-base text-slate-900 dark:text-neutral-100 bg-transparent border-b border-dashed border-transparent hover:border-brand-300 dark:hover:border-brand-700 focus:border-brand-500 focus:border-solid outline-none focus:outline-none py-0.5 w-full transition-colors placeholder:text-slate-400 dark:placeholder:text-neutral-500 placeholder:font-normal"
                     />
                   </div>
                   <button
@@ -2217,7 +2217,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
                 type="text"
                 value={projectsSection.title}
                 onChange={(e) => updateSectionTitle(projectsSection.id, e.target.value)}
-                className="font-bold text-lg text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-indigo-500 outline-none focus:outline-none px-1 py-0.5 tracking-tight"
+                className="font-bold text-lg text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-brand-500 outline-none focus:outline-none px-1 py-0.5 tracking-tight"
                 placeholder="Tytuł sekcji"
               />
               <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(Projects)</span>
@@ -2228,7 +2228,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
             {projectsSection.items.map((proj, idx) => (
               <div
                 key={idx}
-                className="bg-white dark:bg-neutral-900 bg-clip-padding bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(199,210,254,0.85)_0%,rgba(224,231,255,0.40)_45%,transparent_100%)] dark:bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(67,56,202,0.50)_0%,rgba(49,46,129,0.22)_45%,transparent_100%)] rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-4"
+                className="bg-white dark:bg-neutral-900 kf-panel-glow rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-4"
               >
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex-1 min-w-0">
@@ -2241,7 +2241,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
                       placeholder="Nazwa projektu"
                       aria-label="Nazwa projektu"
                       required
-                      className="font-semibold text-base text-slate-900 dark:text-neutral-100 bg-transparent border-b border-dashed border-transparent hover:border-indigo-300 dark:hover:border-indigo-700 focus:border-indigo-500 focus:border-solid outline-none focus:outline-none py-0.5 w-full transition-colors placeholder:text-slate-400 dark:placeholder:text-neutral-500 placeholder:font-normal"
+                      className="font-semibold text-base text-slate-900 dark:text-neutral-100 bg-transparent border-b border-dashed border-transparent hover:border-brand-300 dark:hover:border-brand-700 focus:border-brand-500 focus:border-solid outline-none focus:outline-none py-0.5 w-full transition-colors placeholder:text-slate-400 dark:placeholder:text-neutral-500 placeholder:font-normal"
                     />
                   </div>
                   <button
@@ -2324,12 +2324,12 @@ export const KnowledgeBaseEditor: React.FC = () => {
         <section className="space-y-3 pt-2">
           <div className="flex items-center justify-between px-1">
             <div className="flex items-center gap-2 flex-1 mr-4">
-              <GraduationCap className="h-5 w-5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+              <GraduationCap className="h-5 w-5 text-brand-600 dark:text-brand-400 shrink-0" />
               <input
                 type="text"
                 value={eduSection.title}
                 onChange={(e) => updateSectionTitle(eduSection.id, e.target.value)}
-                className="font-bold text-lg text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-indigo-500 outline-none focus:outline-none px-1 py-0.5 tracking-tight"
+                className="font-bold text-lg text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-brand-500 outline-none focus:outline-none px-1 py-0.5 tracking-tight"
                 placeholder="Tytuł sekcji"
               />
               <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(Education)</span>
@@ -2340,7 +2340,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
             {eduSection.items.map((edu, idx) => (
               <div
                 key={idx}
-                className="bg-white dark:bg-neutral-900 bg-clip-padding bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(199,210,254,0.85)_0%,rgba(224,231,255,0.40)_45%,transparent_100%)] dark:bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(67,56,202,0.50)_0%,rgba(49,46,129,0.22)_45%,transparent_100%)] rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-4"
+                className="bg-white dark:bg-neutral-900 kf-panel-glow rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-4"
               >
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex-1 min-w-0">
@@ -2353,7 +2353,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
                       placeholder="Uczelnia / Szkoła"
                       aria-label="Uczelnia / Szkoła"
                       required
-                      className="font-semibold text-base text-slate-900 dark:text-neutral-100 bg-transparent border-b border-dashed border-transparent hover:border-indigo-300 dark:hover:border-indigo-700 focus:border-indigo-500 focus:border-solid outline-none focus:outline-none py-0.5 w-full transition-colors placeholder:text-slate-400 dark:placeholder:text-neutral-500 placeholder:font-normal"
+                      className="font-semibold text-base text-slate-900 dark:text-neutral-100 bg-transparent border-b border-dashed border-transparent hover:border-brand-300 dark:hover:border-brand-700 focus:border-brand-500 focus:border-solid outline-none focus:outline-none py-0.5 w-full transition-colors placeholder:text-slate-400 dark:placeholder:text-neutral-500 placeholder:font-normal"
                     />
                   </div>
                   <button
@@ -2428,7 +2428,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
                 type="text"
                 value={certsSection.title}
                 onChange={(e) => updateSectionTitle(certsSection.id, e.target.value)}
-                className="font-bold text-lg text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-indigo-500 outline-none focus:outline-none px-1 py-0.5 tracking-tight"
+                className="font-bold text-lg text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-brand-500 outline-none focus:outline-none px-1 py-0.5 tracking-tight"
                 placeholder="Tytuł sekcji"
               />
               <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(Certificates)</span>
@@ -2439,7 +2439,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
             {certsSection.items.map((cert, idx) => (
               <div
                 key={idx}
-                className="bg-white dark:bg-neutral-900 bg-clip-padding bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(199,210,254,0.85)_0%,rgba(224,231,255,0.40)_45%,transparent_100%)] dark:bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(67,56,202,0.50)_0%,rgba(49,46,129,0.22)_45%,transparent_100%)] rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-4"
+                className="bg-white dark:bg-neutral-900 kf-panel-glow rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-4"
               >
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex-1 min-w-0">
@@ -2452,7 +2452,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
                       placeholder="Nazwa certyfikatu"
                       aria-label="Nazwa certyfikatu"
                       required
-                      className="font-semibold text-base text-slate-900 dark:text-neutral-100 bg-transparent border-b border-dashed border-transparent hover:border-indigo-300 dark:hover:border-indigo-700 focus:border-indigo-500 focus:border-solid outline-none focus:outline-none py-0.5 w-full transition-colors placeholder:text-slate-400 dark:placeholder:text-neutral-500 placeholder:font-normal"
+                      className="font-semibold text-base text-slate-900 dark:text-neutral-100 bg-transparent border-b border-dashed border-transparent hover:border-brand-300 dark:hover:border-brand-700 focus:border-brand-500 focus:border-solid outline-none focus:outline-none py-0.5 w-full transition-colors placeholder:text-slate-400 dark:placeholder:text-neutral-500 placeholder:font-normal"
                     />
                   </div>
                   <button
@@ -2511,7 +2511,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
                 type="text"
                 value={languagesSection.title}
                 onChange={(e) => updateSectionTitle(languagesSection.id, e.target.value)}
-                className="font-bold text-lg text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-indigo-500 outline-none focus:outline-none px-1 py-0.5 tracking-tight"
+                className="font-bold text-lg text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-brand-500 outline-none focus:outline-none px-1 py-0.5 tracking-tight"
                 placeholder="Tytuł sekcji"
               />
               <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(Languages)</span>
@@ -2522,7 +2522,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
             {(languagesSection.items || []).map((lang, idx) => (
               <div
                 key={idx}
-                className="bg-white dark:bg-neutral-900 bg-clip-padding bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(199,210,254,0.85)_0%,rgba(224,231,255,0.40)_45%,transparent_100%)] dark:bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(67,56,202,0.50)_0%,rgba(49,46,129,0.22)_45%,transparent_100%)] rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-3"
+                className="bg-white dark:bg-neutral-900 kf-panel-glow rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-3"
               >
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex-1 min-w-0">
@@ -2533,7 +2533,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
                       placeholder="Nazwa języka (np. Angielski, Niemiecki, Polski)"
                       aria-label="Nazwa języka"
                       required
-                      className="font-semibold text-base text-slate-900 dark:text-neutral-100 bg-transparent border-b border-dashed border-transparent hover:border-indigo-300 dark:hover:border-indigo-700 focus:border-indigo-500 focus:border-solid outline-none focus:outline-none py-0.5 w-full transition-colors placeholder:text-slate-400 dark:placeholder:text-neutral-500 placeholder:font-normal"
+                      className="font-semibold text-base text-slate-900 dark:text-neutral-100 bg-transparent border-b border-dashed border-transparent hover:border-brand-300 dark:hover:border-brand-700 focus:border-brand-500 focus:border-solid outline-none focus:outline-none py-0.5 w-full transition-colors placeholder:text-slate-400 dark:placeholder:text-neutral-500 placeholder:font-normal"
                     />
                   </div>
                   <button
@@ -2593,7 +2593,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
                 type="text"
                 value={trainingsSection.title}
                 onChange={(e) => updateSectionTitle(trainingsSection.id, e.target.value)}
-                className="font-bold text-lg text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-indigo-500 outline-none focus:outline-none px-1 py-0.5 tracking-tight"
+                className="font-bold text-lg text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-brand-500 outline-none focus:outline-none px-1 py-0.5 tracking-tight"
                 placeholder="Tytuł sekcji"
               />
               <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(Trainings)</span>
@@ -2604,7 +2604,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
             {(trainingsSection.items || []).map((trn, idx) => (
               <div
                 key={idx}
-                className="bg-white dark:bg-neutral-900 bg-clip-padding bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(199,210,254,0.85)_0%,rgba(224,231,255,0.40)_45%,transparent_100%)] dark:bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(67,56,202,0.50)_0%,rgba(49,46,129,0.22)_45%,transparent_100%)] rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-4"
+                className="bg-white dark:bg-neutral-900 kf-panel-glow rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-4"
               >
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex-1 min-w-0">
@@ -2615,7 +2615,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
                       placeholder="Nazwa szkolenia / kursu (np. Kubernetes Administrator Bootcamp)"
                       aria-label="Nazwa szkolenia / kursu"
                       required
-                      className="font-semibold text-base text-slate-900 dark:text-neutral-100 bg-transparent border-b border-dashed border-transparent hover:border-indigo-300 dark:hover:border-indigo-700 focus:border-indigo-500 focus:border-solid outline-none focus:outline-none py-0.5 w-full transition-colors placeholder:text-slate-400 dark:placeholder:text-neutral-500 placeholder:font-normal"
+                      className="font-semibold text-base text-slate-900 dark:text-neutral-100 bg-transparent border-b border-dashed border-transparent hover:border-brand-300 dark:hover:border-brand-700 focus:border-brand-500 focus:border-solid outline-none focus:outline-none py-0.5 w-full transition-colors placeholder:text-slate-400 dark:placeholder:text-neutral-500 placeholder:font-normal"
                     />
                   </div>
                   <button
@@ -2678,7 +2678,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
                 type="text"
                 value={achievementsSection.title}
                 onChange={(e) => updateSectionTitle(achievementsSection.id, e.target.value)}
-                className="font-bold text-lg text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-indigo-500 outline-none focus:outline-none px-1 py-0.5 tracking-tight"
+                className="font-bold text-lg text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-brand-500 outline-none focus:outline-none px-1 py-0.5 tracking-tight"
                 placeholder="Tytuł sekcji"
               />
               <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(Achievements)</span>
@@ -2689,7 +2689,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
             {(achievementsSection.items || []).map((ach, idx) => (
               <div
                 key={idx}
-                className="bg-white dark:bg-neutral-900 bg-clip-padding bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(199,210,254,0.85)_0%,rgba(224,231,255,0.40)_45%,transparent_100%)] dark:bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(67,56,202,0.50)_0%,rgba(49,46,129,0.22)_45%,transparent_100%)] rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-4"
+                className="bg-white dark:bg-neutral-900 kf-panel-glow rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-4"
               >
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex-1 min-w-0">
@@ -2700,7 +2700,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
                       placeholder="Nazwa osiągnięcia / nagrody (np. Laureat 1. miejsca w Hackathonie)"
                       aria-label="Nazwa osiągnięcia / nagrody"
                       required
-                      className="font-semibold text-base text-slate-900 dark:text-neutral-100 bg-transparent border-b border-dashed border-transparent hover:border-indigo-300 dark:hover:border-indigo-700 focus:border-indigo-500 focus:border-solid outline-none focus:outline-none py-0.5 w-full transition-colors placeholder:text-slate-400 dark:placeholder:text-neutral-500 placeholder:font-normal"
+                      className="font-semibold text-base text-slate-900 dark:text-neutral-100 bg-transparent border-b border-dashed border-transparent hover:border-brand-300 dark:hover:border-brand-700 focus:border-brand-500 focus:border-solid outline-none focus:outline-none py-0.5 w-full transition-colors placeholder:text-slate-400 dark:placeholder:text-neutral-500 placeholder:font-normal"
                     />
                   </div>
                   <button
@@ -2760,13 +2760,13 @@ export const KnowledgeBaseEditor: React.FC = () => {
                 type="text"
                 value={interestsSection.title}
                 onChange={(e) => updateSectionTitle(interestsSection.id, e.target.value)}
-                className="font-bold text-lg text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-indigo-500 outline-none focus:outline-none px-1 py-0.5 tracking-tight"
+                className="font-bold text-lg text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-brand-500 outline-none focus:outline-none px-1 py-0.5 tracking-tight"
                 placeholder="Tytuł sekcji"
               />
               <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(Interests)</span>
             </div>
           </div>
-          <div className="bg-white dark:bg-neutral-900 bg-clip-padding bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(199,210,254,0.85)_0%,rgba(224,231,255,0.40)_45%,transparent_100%)] dark:bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(67,56,202,0.50)_0%,rgba(49,46,129,0.22)_45%,transparent_100%)] rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-4">
+          <div className="bg-white dark:bg-neutral-900 kf-panel-glow rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-4">
 
           <div className="space-y-4">
             <Textarea
@@ -2814,7 +2814,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
                   value={cs.title}
                   onChange={(e) => updateSectionTitle(cs.id, e.target.value)}
                   placeholder="Wpisz nazwę sekcji (np. Języki obce, Zainteresowania, Publikacje)..."
-                  className="font-bold text-lg text-slate-900 dark:text-neutral-100 bg-transparent border-b border-dashed border-slate-300 dark:border-neutral-700 hover:border-indigo-500 focus:border-indigo-500 outline-none focus:outline-none px-1 py-0.5 w-full max-w-md tracking-tight"
+                  className="font-bold text-lg text-slate-900 dark:text-neutral-100 bg-transparent border-b border-dashed border-slate-300 dark:border-neutral-700 hover:border-brand-500 focus:border-brand-500 outline-none focus:outline-none px-1 py-0.5 w-full max-w-md tracking-tight"
                 />
               </div>
               <button
@@ -2854,7 +2854,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
           type="button"
           variant="outline"
           onClick={addCustomSection}
-          className="border-dashed border-slate-300 dark:border-neutral-700 hover:border-indigo-500 dark:hover:border-indigo-500 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50/50 dark:hover:bg-indigo-950/20 py-4 px-6 text-sm font-medium w-full max-w-md"
+          className="border-dashed border-slate-300 dark:border-neutral-700 hover:border-brand-500 dark:hover:border-brand-500 hover:text-brand-600 dark:hover:text-brand-400 hover:bg-brand-50/50 dark:hover:bg-brand-950/20 py-4 px-6 text-sm font-medium w-full max-w-md"
         >
           <Plus className="h-4 w-4 mr-2" />
           Dodaj własną sekcję do bazy wiedzy
@@ -2866,18 +2866,18 @@ export const KnowledgeBaseEditor: React.FC = () => {
         <section className="space-y-3 pt-2">
           <div className="flex items-center justify-between px-1">
             <div className="flex items-center gap-2 flex-1 mr-4">
-              <ShieldCheck className="h-5 w-5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+              <ShieldCheck className="h-5 w-5 text-brand-600 dark:text-brand-400 shrink-0" />
               <input
                 type="text"
                 value={clauseSection.title}
                 onChange={(e) => updateSectionTitle(clauseSection.id, e.target.value)}
-                className="font-bold text-lg text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-indigo-500 outline-none focus:outline-none px-1 py-0.5 tracking-tight"
+                className="font-bold text-lg text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-brand-500 outline-none focus:outline-none px-1 py-0.5 tracking-tight"
                 placeholder="Tytuł sekcji"
               />
               <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(RODO / GDPR)</span>
             </div>
           </div>
-          <div className="bg-white dark:bg-neutral-900 bg-clip-padding bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(199,210,254,0.85)_0%,rgba(224,231,255,0.40)_45%,transparent_100%)] dark:bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(67,56,202,0.50)_0%,rgba(49,46,129,0.22)_45%,transparent_100%)] rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-4">
+          <div className="bg-white dark:bg-neutral-900 kf-panel-glow rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-4">
           <Textarea
             value={clauseSection.content || ""}
             onChange={(e) => updateClauseContent(e.target.value)}

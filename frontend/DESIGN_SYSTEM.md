@@ -8,7 +8,7 @@ This document is the authoritative visual specification for the KandidFlow web U
 
 - **Dual Theme Parity:** KandidFlow strictly supports both **Dark Mode** (enabled by default via `useTheme`) and **Light Mode**. Every component, dialog, badge, and form control MUST deliver high contrast, visual harmony, and zero clipping across both themes.
 - **Polish UI Copy:** All user-facing labels, buttons, empty states, tooltips, and notifications MUST be written in Polish.
-- **CSS Token Source:** Base HSL variables live in `frontend/src/index.css` (`:root` and `.dark`). Do not hardcode ad-hoc hex colors where Tailwind tokens or CSS variables apply.
+- **Central Color Token Source:** All application colors live in `frontend/src/theme/palette.js`, with a single `ACCENT_COLOR` constant (currently `#00BFFF`). `tailwind.config.js` automatically derives the `brand-50`..`brand-950` scale and injects all `:root` / `.dark` CSS variables (including `--primary`, `--ring`, `--kf-panel-glow`, scrollbar colors, and Typst hover variables). Never hardcode ad-hoc hex colors or `indigo-*` classes in components — always use `brand-*` or semantic CSS tokens.
 
 ---
 
@@ -28,7 +28,7 @@ This document is the authoritative visual specification for the KandidFlow web U
 - **Header / Footer / Pagination Strips:** Harmonize shade and opacity with table/section headers (e.g., `dark:bg-neutral-800/80`).
 
 ### Primary & Semantic Accents
-- **Primary Accent (Indigo):** `--primary: 238.7 83.5% 66.7%` (`indigo-500`), `--ring: 238.7 83.5% 66.7%`.
+- **Primary Accent:** Defined once as `ACCENT_COLOR = "#00BFFF"` in `frontend/src/theme/palette.js` (auto-generating `brand-50`..`brand-950`, `--primary`, `--ring`, and `--accent`).
 - **Destructive:** Light `--destructive: 0 84.2% 60.2%`, Dark `--destructive: 0 62.8% 30.6%`.
 - **Base Radius:** `--radius: 1rem`.
 
@@ -38,11 +38,7 @@ This document is the authoritative visual specification for the KandidFlow web U
 - **Exception:** Compact interactive controls (buttons, inputs, selects, segmented switches, pills/badges) and temporary overlays (dropdowns, tooltips, modals) are not treated as nested content panels.
 
 ### Panel Header Gradient
-- **Localized Soft Fade Gradient:** All titled panels, entry cards, and detail modals (e.g., Knowledge Base entry cards, offer details modal) SHOULD apply a soft diagonal gradient starting strongest in the top-left corner that covers **only the title area and a small upper-left portion of the panel**, fading smoothly into `transparent` with **no sharp cutoff strip or bottom divider line**:
-  ```text
-  bg-clip-padding bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(199,210,254,0.85)_0%,rgba(224,231,255,0.40)_45%,transparent_100%)] dark:bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(67,56,202,0.50)_0%,rgba(49,46,129,0.22)_45%,transparent_100%)]
-  ```
-  Always include `bg-clip-padding` so the gradient never bleeds through `1px` semi-transparent / `dark:border-transparent` rounded borders.
+- **Localized Soft Fade Gradient:** All titled panels, entry cards, and detail modals (e.g., Knowledge Base entry cards, offer details modal) SHOULD apply the centralized `.kf-panel-glow` class (defined in `frontend/src/index.css`, driven by `--kf-panel-glow` generated from `ACCENT_COLOR` in `frontend/src/theme/palette.js`). It includes `background-clip: padding-box` so the gradient never bleeds through `1px` semi-transparent / `dark:border-transparent` rounded borders.
 - **Clean Alignment:** Align panel titles flush with the left content edge (no decorative pencil/edit icon before editable inline titles).
 - **Header Top Padding:** Every panel and modal MUST provide generous top padding above its title (e.g., `pt-5`–`pt-6` / `px-6 pt-6 pb-4` on modals, `p-5 sm:p-6` on cards) so headings never sit too close to the top edge. Never use undefined spacing tokens (such as `py-4.5`).
 
@@ -70,9 +66,9 @@ For `Input`, `Textarea`, `DateInput`, `Select`, and custom controls:
 1. **Idle Dark State:** Borderless (`dark:border-transparent`) on deep background (`dark:bg-neutral-950`).
 2. **Background Stability:** Focused/active inputs in Dark Mode MUST keep the exact same background shade (`dark:focus:bg-neutral-950`) — never lighten on focus.
 3. **Suppress Native Outline Flash:** Always include `outline-none focus:outline-none` in base input classes to eliminate the browser's default `-webkit-focus-ring-color` flash on mousedown.
-4. **Accent Focus Glow:** Active focus states in Dark Mode MUST activate the indigo accent ring:
+4. **Accent Focus Glow:** Active focus states in Dark Mode MUST activate the centralized `brand` accent ring:
    ```text
-   transition-colors dark:focus:border-indigo-500/50 dark:focus:ring-2 dark:focus:ring-indigo-500/40
+   transition-colors dark:focus:border-brand-500/50 dark:focus:ring-2 dark:focus:ring-brand-500/40
    ```
 
 ---
@@ -81,7 +77,7 @@ For `Input`, `Textarea`, `DateInput`, `Select`, and custom controls:
 
 - **Layout Stability:** `html { overflow-y: scroll; scrollbar-gutter: stable; }` prevents horizontal jumps when opening modals or switching tabs.
 - **GPU-Composited Animations:** Reuse `.kf-backdrop-in/out`, `.kf-dialog-pop-down/up/center-in/out`, and `.kf-toast-in/out` from `frontend/src/index.css`. All custom animations MUST respect `@media (prefers-reduced-motion: reduce)`.
-- **Typst Live Preview:** `.typst-page-svg` uses indigo hover highlights (`rgba(99, 102, 241, 0.18)` fill, `0.6` stroke) for interactive `kf-target:` blocks.
+- **Typst Live Preview:** `.typst-page-svg` uses centralized accent hover highlights (`--kf-typst-hover-fill` / `--kf-typst-hover-stroke`, derived from `ACCENT_COLOR`) for interactive `kf-target:` blocks.
 - **Responsive CV Editor:** Desktop Split-View (block editor left, 400ms debounced multi-page SVG preview right) collapses cleanly into mobile tabs (*Edycja* / *Podgląd*).
 
 ---

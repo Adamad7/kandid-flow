@@ -331,8 +331,8 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
         /* Analyzing / Loading View */
         <div className="py-12 px-4 flex flex-col items-center justify-center text-center space-y-6">
           <div className="relative">
-            <div className="absolute -inset-4 rounded-full bg-indigo-500/20 animate-ping" />
-            <div className="relative h-20 w-20 rounded-full bg-gradient-to-tr from-indigo-600 to-violet-600 flex items-center justify-center shadow-none">
+            <div className="absolute -inset-4 rounded-full bg-brand-500/20 animate-ping" />
+            <div className="relative h-20 w-20 rounded-full bg-gradient-to-tr from-brand-600 to-brand-400 flex items-center justify-center shadow-none">
               <Sparkles className="h-10 w-10 text-white animate-spin" />
             </div>
           </div>
@@ -341,15 +341,15 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
             <h3 className="text-lg font-bold text-slate-900 dark:text-neutral-100">
               Analizowanie i strukturyzacja danych...
             </h3>
-            <p className="text-sm font-medium text-indigo-600 dark:text-indigo-400 animate-pulse">
+            <p className="text-sm font-medium text-brand-600 dark:text-brand-400 animate-pulse">
               Model AI analizuje wprowadzony materiał i dopasowuje go do struktury bazy wiedzy...
             </p>
           </div>
 
           <div className="flex items-center gap-2 pt-2">
-            <div className="h-2 w-8 rounded-full bg-indigo-600 dark:bg-indigo-500 animate-pulse" />
-            <div className="h-2 w-8 rounded-full bg-indigo-600/70 dark:bg-indigo-500/70 animate-pulse delay-75" />
-            <div className="h-2 w-8 rounded-full bg-indigo-600/40 dark:bg-indigo-500/40 animate-pulse delay-150" />
+            <div className="h-2 w-8 rounded-full bg-brand-600 dark:bg-brand-500 animate-pulse" />
+            <div className="h-2 w-8 rounded-full bg-brand-600/70 dark:bg-brand-500/70 animate-pulse delay-75" />
+            <div className="h-2 w-8 rounded-full bg-brand-600/40 dark:bg-brand-500/40 animate-pulse delay-150" />
           </div>
 
           <p className="text-xs text-slate-400 dark:text-neutral-500 max-w-sm">
@@ -393,15 +393,15 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
                   fileInputRef.current?.click();
                 }
               }}
-              className={`rounded-xl border border-dashed p-4 transition-colors cursor-pointer outline-none focus:outline-none focus:ring-2 focus:ring-indigo-500/40 ${
+              className={`rounded-xl border border-dashed p-4 transition-colors cursor-pointer outline-none focus:outline-none focus:ring-2 focus:ring-brand-500/40 ${
                 isDragging
-                  ? "border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/30 dark:border-indigo-400"
+                  ? "border-brand-500 bg-brand-50/70 dark:bg-brand-950/30 dark:border-brand-400"
                   : "border-slate-300 bg-slate-50/70 hover:bg-slate-100/70 dark:border-neutral-700 dark:bg-neutral-950 dark:hover:bg-neutral-800/40"
               }`}
             >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <div className="h-10 w-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                  <div className="h-10 w-10 rounded-xl bg-brand-50 dark:bg-brand-950/60 text-brand-600 dark:text-brand-400 flex items-center justify-center shrink-0">
                     <Upload className="h-5 w-5" />
                   </div>
                   <div className="space-y-0.5">
@@ -524,12 +524,12 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
                 onClick={() => setMode("merge")}
                 className={`p-4 rounded-2xl border text-left transition-all flex flex-col gap-1.5 cursor-pointer shadow-none outline-none focus:outline-none ${
                   mode === "merge"
-                    ? "border-2 border-indigo-600 bg-indigo-50/50 dark:border-indigo-500 dark:bg-indigo-950/40"
+                    ? "border-2 border-brand-600 bg-brand-50/50 dark:border-brand-500 dark:bg-brand-950/40"
                     : "border border-slate-200/80 dark:border-transparent hover:border-slate-300 bg-white dark:bg-neutral-950 dark:hover:bg-neutral-800/40"
                 }`}
               >
                 <div className="flex items-center gap-2 font-semibold text-xs text-slate-900 dark:text-neutral-100">
-                  <GitMerge className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+                  <GitMerge className="h-4 w-4 text-brand-600 dark:text-brand-400" />
                   <span>Scal z istniejącymi danymi (zalecane)</span>
                 </div>
                 <p className="text-[11px] text-slate-500 dark:text-neutral-400 leading-relaxed">

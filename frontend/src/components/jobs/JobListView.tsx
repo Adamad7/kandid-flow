@@ -36,6 +36,7 @@ import type {
 import type { JobRealtimeHint } from "../../hooks/useRealtime";
 import { FollowUpModal } from "../modals/FollowUpModal";
 import { AddManualJobModal } from "./AddManualJobModal";
+import { JobsViewToggle, type JobsViewMode } from "./JobsViewToggle";
 import {
   LANGUAGE_BADGE_STYLES,
   LANGUAGE_LABELS,
@@ -116,7 +117,8 @@ interface JobListViewProps {
   onGenerateCV: (job: JobOfferSummaryRead | JobOfferRead) => void;
   refreshTrigger?: number;
   jobRealtimeHints?: Record<string, JobRealtimeHint>;
-  onSwitchView?: (view: "kanban" | "list") => void;
+  viewMode?: JobsViewMode;
+  onSwitchView?: (view: JobsViewMode) => void;
 }
 
 export const JobListView: React.FC<JobListViewProps> = ({
@@ -126,6 +128,8 @@ export const JobListView: React.FC<JobListViewProps> = ({
   onGenerateCV,
   refreshTrigger,
   jobRealtimeHints,
+  viewMode = "list",
+  onSwitchView,
 }) => {
   const [jobs, setJobs] = useState<(JobOfferSummaryRead | JobOfferRead)[]>([]);
   const confirm = useConfirm();
@@ -791,9 +795,9 @@ export const JobListView: React.FC<JobListViewProps> = ({
       {/* Control Bar: Search & Filters */}
       <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-none dark:border-transparent dark:bg-neutral-900">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-1 items-center gap-3 min-w-[260px] max-w-xl">
-            <div className="relative flex-1">
-              <Search className="absolute left-3.5 top-2.5 h-4 w-4 text-indigo-500 dark:text-indigo-400" />
+          <div className="flex flex-1 flex-wrap items-center gap-3 min-w-[260px]">
+            <div className="relative flex-1 min-w-[200px] max-w-md">
+              <Search className="absolute left-3.5 top-2.5 h-4 w-4 text-brand-500 dark:text-brand-400" />
               <Input
                 placeholder="Szukaj po stanowisku, firmie, technologii..."
                 value={searchTerm}
@@ -811,11 +815,15 @@ export const JobListView: React.FC<JobListViewProps> = ({
               <Filter className="h-3.5 w-3.5 mr-1.5" />
               Filtry
               {(workModelFilter !== "all" || statusFilter !== "all" || locationFilter !== "all" || tagFilter !== "all" || ratingFilter !== "all" || languageFilter !== "all") && (
-                <span className="ml-1.5 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300 px-1.5 py-0.2 text-[10px] font-bold">
+                <span className="ml-1.5 rounded-full bg-brand-100 text-brand-700 dark:bg-brand-950 dark:text-brand-300 px-1.5 py-0.2 text-[10px] font-bold">
                   !
                 </span>
               )}
             </Button>
+
+            {!isArchive && onSwitchView && (
+              <JobsViewToggle mode={viewMode} onChange={onSwitchView} />
+            )}
 
             <Button
               size="sm"
@@ -852,7 +860,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
               <select
                 value={workModelFilter}
                 onChange={(e) => setWorkModelFilter(e.target.value)}
-                className="w-full text-xs font-medium rounded-xl border border-slate-200 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950 px-2.5 py-2 text-slate-800 dark:text-neutral-200 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-indigo-500 dark:focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/20 dark:focus:ring-indigo-500/40 transition-colors cursor-pointer"
+                className="w-full text-xs font-medium rounded-xl border border-slate-200 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950 px-2.5 py-2 text-slate-800 dark:text-neutral-200 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-brand-500 dark:focus:border-brand-500/50 focus:ring-2 focus:ring-brand-500/20 dark:focus:ring-brand-500/40 transition-colors cursor-pointer"
               >
                 <option value="all">Wszystkie tryby</option>
                 <option value="remote">Tylko zdalnie</option>
@@ -868,7 +876,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
               <select
                 value={locationFilter}
                 onChange={(e) => setLocationFilter(e.target.value)}
-                className="w-full text-xs font-medium rounded-xl border border-slate-200 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950 px-2.5 py-2 text-slate-800 dark:text-neutral-200 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-indigo-500 dark:focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/20 dark:focus:ring-indigo-500/40 transition-colors cursor-pointer"
+                className="w-full text-xs font-medium rounded-xl border border-slate-200 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950 px-2.5 py-2 text-slate-800 dark:text-neutral-200 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-brand-500 dark:focus:border-brand-500/50 focus:ring-2 focus:ring-brand-500/20 dark:focus:ring-brand-500/40 transition-colors cursor-pointer"
               >
                 <option value="all">Wszystkie lokalizacje</option>
                 {availableLocations.map((loc) => (
@@ -887,7 +895,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
                 <select
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
-                  className="w-full text-xs font-medium rounded-xl border border-slate-200 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950 px-2.5 py-2 text-slate-800 dark:text-neutral-200 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-indigo-500 dark:focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/20 dark:focus:ring-indigo-500/40 transition-colors cursor-pointer"
+                  className="w-full text-xs font-medium rounded-xl border border-slate-200 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950 px-2.5 py-2 text-slate-800 dark:text-neutral-200 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-brand-500 dark:focus:border-brand-500/50 focus:ring-2 focus:ring-brand-500/20 dark:focus:ring-brand-500/40 transition-colors cursor-pointer"
                 >
                   <option value="all">Wszystkie statusy w archiwum</option>
                   <option value="rejected">Odrzucone</option>
@@ -902,7 +910,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
                 <select
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
-                  className="w-full text-xs font-medium rounded-xl border border-slate-200 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950 px-2.5 py-2 text-slate-800 dark:text-neutral-200 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-indigo-500 dark:focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/20 dark:focus:ring-indigo-500/40 transition-colors cursor-pointer"
+                  className="w-full text-xs font-medium rounded-xl border border-slate-200 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950 px-2.5 py-2 text-slate-800 dark:text-neutral-200 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-brand-500 dark:focus:border-brand-500/50 focus:ring-2 focus:ring-brand-500/20 dark:focus:ring-brand-500/40 transition-colors cursor-pointer"
                 >
                   <option value="all">Wszystkie statusy</option>
                   <option value="inbox">Do przetworzenia</option>
@@ -921,7 +929,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
               <select
                 value={ratingFilter}
                 onChange={(e) => setRatingFilter(e.target.value)}
-                className="w-full text-xs font-medium rounded-xl border border-slate-200 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950 px-2.5 py-2 text-slate-800 dark:text-neutral-200 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-indigo-500 dark:focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/20 dark:focus:ring-indigo-500/40 transition-colors cursor-pointer"
+                className="w-full text-xs font-medium rounded-xl border border-slate-200 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950 px-2.5 py-2 text-slate-800 dark:text-neutral-200 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-brand-500 dark:focus:border-brand-500/50 focus:ring-2 focus:ring-brand-500/20 dark:focus:ring-brand-500/40 transition-colors cursor-pointer"
               >
                 <option value="all">Wszystkie rangi</option>
                 <option value="5">★★★★★ (5 gwiazdek)</option>
@@ -941,7 +949,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
               <select
                 value={tagFilter}
                 onChange={(e) => setTagFilter(e.target.value)}
-                className="w-full text-xs font-medium rounded-xl border border-slate-200 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950 px-2.5 py-2 text-slate-800 dark:text-neutral-200 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-indigo-500 dark:focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/20 dark:focus:ring-indigo-500/40 transition-colors cursor-pointer"
+                className="w-full text-xs font-medium rounded-xl border border-slate-200 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950 px-2.5 py-2 text-slate-800 dark:text-neutral-200 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-brand-500 dark:focus:border-brand-500/50 focus:ring-2 focus:ring-brand-500/20 dark:focus:ring-brand-500/40 transition-colors cursor-pointer"
               >
                 <option value="all">Wszystkie tagi</option>
                 {availableTags.map((t) => (
@@ -959,7 +967,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
               <select
                 value={languageFilter}
                 onChange={(e) => setLanguageFilter(e.target.value)}
-                className="w-full text-xs font-medium rounded-xl border border-slate-200 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950 px-2.5 py-2 text-slate-800 dark:text-neutral-200 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-indigo-500 dark:focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/20 dark:focus:ring-indigo-500/40 transition-colors cursor-pointer"
+                className="w-full text-xs font-medium rounded-xl border border-slate-200 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950 px-2.5 py-2 text-slate-800 dark:text-neutral-200 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-brand-500 dark:focus:border-brand-500/50 focus:ring-2 focus:ring-brand-500/20 dark:focus:ring-brand-500/40 transition-colors cursor-pointer"
               >
                 <option value="all">Wszystkie języki</option>
                 <option value="pl">Polski (PL)</option>
@@ -991,12 +999,12 @@ export const JobListView: React.FC<JobListViewProps> = ({
 
       {/* Bulk Actions Bar */}
       {selectedJobIds.size > 0 && (
-        <div className="rounded-2xl border-2 border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/90 dark:bg-neutral-900 p-3.5 shadow-none flex flex-wrap items-center justify-between gap-3 animate-in fade-in slide-in-from-top-2 duration-150">
+        <div className="rounded-2xl border-2 border-brand-200 dark:border-brand-900/60 bg-brand-50/90 dark:bg-neutral-900 p-3.5 shadow-none flex flex-wrap items-center justify-between gap-3 animate-in fade-in slide-in-from-top-2 duration-150">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-indigo-600 text-xs font-bold text-white shadow-none">
+            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-600 text-xs font-bold text-white shadow-none">
               {selectedJobIds.size}
             </span>
-            <span className="text-xs font-semibold text-indigo-950 dark:text-neutral-100">
+            <span className="text-xs font-semibold text-brand-950 dark:text-neutral-100">
               Zaznaczono: {selectedJobIds.size}{" "}
               {selectedJobIds.size === 1
                 ? "ofertę"
@@ -1004,7 +1012,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
                 ? "oferty"
                 : "ofert"}
               {visibleJobIds.length > 0 && (
-                <span className="font-normal text-indigo-700 dark:text-indigo-300 ml-1">
+                <span className="font-normal text-brand-700 dark:text-brand-300 ml-1">
                   (z {visibleJobIds.length} widocznych)
                 </span>
               )}
@@ -1013,7 +1021,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
               type="button"
               onClick={() => setSelectedJobIds(new Set())}
               disabled={isBatchProcessing}
-              className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline font-medium ml-2 disabled:opacity-50 cursor-pointer"
+              className="text-xs text-brand-600 dark:text-brand-400 hover:underline font-medium ml-2 disabled:opacity-50 cursor-pointer"
             >
               Odznacz wszystkie
             </button>
@@ -1042,7 +1050,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
                     value={bulkStatus}
                     onChange={(e) => setBulkStatus(e.target.value as JobStatusType)}
                     disabled={isBatchProcessing}
-                    className="h-8.5 rounded-xl border border-slate-200 dark:border-transparent bg-white dark:bg-neutral-950 px-3 py-1 text-xs text-slate-800 dark:text-neutral-200 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-indigo-500 dark:focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/20 dark:focus:ring-indigo-500/40 transition-colors disabled:opacity-50 cursor-pointer"
+                    className="h-8.5 rounded-xl border border-slate-200 dark:border-transparent bg-white dark:bg-neutral-950 px-3 py-1 text-xs text-slate-800 dark:text-neutral-200 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-brand-500 dark:focus:border-brand-500/50 focus:ring-2 focus:ring-brand-500/20 dark:focus:ring-brand-500/40 transition-colors disabled:opacity-50 cursor-pointer"
                   >
                     <option value="inbox">Do przetworzenia</option>
                     <option value="ready">Gotowe do aplikacji</option>
@@ -1079,7 +1087,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
               </>
             )}
 
-            <div className="h-4 w-px bg-indigo-200 dark:border-neutral-800 mx-1 hidden sm:block" />
+            <div className="h-4 w-px bg-brand-200 dark:border-neutral-800 mx-1 hidden sm:block" />
 
             <Button
               size="sm"
@@ -1109,7 +1117,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
                   type="checkbox"
                   checked={allVisibleSelected}
                   onChange={handleToggleSelectAll}
-                  className="h-4 w-4 rounded-md border-slate-300 text-indigo-600 focus:ring-indigo-500 dark:border-neutral-700 dark:bg-neutral-950 cursor-pointer"
+                  className="h-4 w-4 rounded-md border-slate-300 text-brand-600 focus:ring-brand-500 dark:border-neutral-700 dark:bg-neutral-950 cursor-pointer"
                   aria-label="Zaznacz wszystkie widoczne oferty"
                   title="Zaznacz wszystkie widoczne oferty"
                 />
@@ -1231,7 +1239,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
                       }}
                       className={cn(
                         "group px-6 py-4 hover:bg-slate-50/80 dark:hover:bg-neutral-800/35 transition-colors cursor-pointer grid grid-cols-1 md:grid-cols-[40px_minmax(65px,0.45fr)_minmax(160px,2fr)_minmax(95px,0.95fr)_minmax(95px,1fr)_minmax(100px,1.1fr)_minmax(85px,0.9fr)_minmax(100px,1.1fr)_minmax(160px,1.6fr)] gap-3 md:gap-4 items-center",
-                        isSelected && "ring-2 ring-indigo-600 dark:ring-indigo-500 bg-indigo-50/20 dark:bg-neutral-900"
+                        isSelected && "ring-2 ring-brand-600 dark:ring-brand-500 bg-brand-50/20 dark:bg-neutral-900"
                       )}
                     >
                       {/* Checkbox (Kolumna 1) */}
@@ -1244,7 +1252,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
                             type="checkbox"
                             checked={isSelected}
                             onChange={(e) => handleToggleSelectJob(job.id, e)}
-                            className="h-4 w-4 rounded-md border-slate-300 text-indigo-600 focus:ring-indigo-500 dark:border-neutral-700 dark:bg-neutral-950 cursor-pointer"
+                            className="h-4 w-4 rounded-md border-slate-300 text-brand-600 focus:ring-brand-500 dark:border-neutral-700 dark:bg-neutral-950 cursor-pointer"
                             aria-label={`Wybierz ofertę ${job.role_title || ""}`}
                           />
                           <span className="md:hidden text-xs font-medium text-slate-600 dark:text-neutral-400">
@@ -1273,7 +1281,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
                       {/* Stanowisko */}
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-semibold text-[0.8rem] text-slate-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors break-words">
+                          <span className="font-semibold text-[0.8rem] text-slate-900 dark:text-white group-hover:text-brand-600 dark:group-hover:text-brand-400 transition-colors break-words">
                             {job.role_title || "Nieokreślone stanowisko"}
                           </span>
 
@@ -1299,7 +1307,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
                             {job.tags.map((t) => (
                               <span
                                 key={t}
-                                className="inline-flex items-center text-[10px] px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 dark:bg-neutral-800 dark:text-neutral-300 font-mono border border-transparent hover:border-indigo-300 dark:hover:border-indigo-700 transition-colors"
+                                className="inline-flex items-center text-[10px] px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 dark:bg-neutral-800 dark:text-neutral-300 font-mono border border-transparent hover:border-brand-300 dark:hover:border-brand-700 transition-colors"
                               >
                                 #{t}
                               </span>
@@ -1318,13 +1326,13 @@ export const JobListView: React.FC<JobListViewProps> = ({
 
                         {/* Mobile-only company view */}
                         <div className="md:hidden flex items-start gap-1.5 mt-1 text-xs text-slate-500 dark:text-neutral-400 font-medium">
-                          <Building className="h-3.5 w-3.5 text-indigo-500 shrink-0 mt-0.5" />
+                          <Building className="h-3.5 w-3.5 text-brand-500 shrink-0 mt-0.5" />
                           <span className="break-words">{job.company_name || "Nieznana firma"}</span>
                         </div>
 
                         {/* Mobile-only location view */}
                         <div className="md:hidden flex items-start gap-1.5 mt-1 text-xs text-slate-500 dark:text-neutral-400 font-medium">
-                          <MapPin className="h-3.5 w-3.5 text-indigo-500 shrink-0 mt-0.5" />
+                          <MapPin className="h-3.5 w-3.5 text-brand-500 shrink-0 mt-0.5" />
                           <span className="break-words">{locationDisplay}</span>
                         </div>
                       </div>
@@ -1339,7 +1347,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
 
                       {/* Firma */}
                       <div className="hidden md:flex items-start gap-1.5 text-xs text-slate-600 dark:text-neutral-400 font-medium min-w-0">
-                        <Building className="h-3.5 w-3.5 text-indigo-500 shrink-0 mt-0.5" />
+                        <Building className="h-3.5 w-3.5 text-brand-500 shrink-0 mt-0.5" />
                         <span className="break-words" title={job.company_name || undefined}>
                           {job.company_name || "Nieznana firma"}
                         </span>
@@ -1347,7 +1355,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
 
                       {/* Lokalizacja firmy */}
                       <div className="hidden md:flex items-start gap-1.5 text-xs text-slate-600 dark:text-neutral-400 font-medium min-w-0">
-                        <MapPin className="h-3.5 w-3.5 text-indigo-500 shrink-0 mt-0.5" />
+                        <MapPin className="h-3.5 w-3.5 text-brand-500 shrink-0 mt-0.5" />
                         <span
                           className="break-words line-clamp-2"
                           title={locationDisplay !== "Brak danych" ? locationDisplay : undefined}
@@ -1510,7 +1518,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
                             className={cn(
                               "p-1.5 rounded-xl transition-colors cursor-pointer",
                               isMenuOpen
-                                ? "text-indigo-600 bg-indigo-50 dark:text-indigo-400 dark:bg-neutral-800"
+                                ? "text-brand-600 bg-brand-50 dark:text-brand-400 dark:bg-neutral-800"
                                 : "text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:text-neutral-500 dark:hover:text-neutral-300 dark:hover:bg-neutral-800"
                             )}
                             title="Opcje oferty"
@@ -1626,7 +1634,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
                   }}
                   className="w-full px-4 py-2 text-left text-xs text-slate-700 dark:text-neutral-200 hover:bg-slate-50 dark:hover:bg-neutral-800 flex items-center gap-2 cursor-pointer"
                 >
-                  <Sparkles className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+                  <Sparkles className="h-3.5 w-3.5 text-brand-600 dark:text-brand-400" />
                   Generuj CV
                 </button>
 
@@ -1638,7 +1646,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
                       setActiveMenu(null);
                       setFollowUpJob(currentJob);
                     }}
-                    className="w-full px-4 py-2 text-left text-xs text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-neutral-800 flex items-center gap-2 font-medium cursor-pointer"
+                    className="w-full px-4 py-2 text-left text-xs text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-neutral-800 flex items-center gap-2 font-medium cursor-pointer"
                   >
                     <MessageSquare className="h-3.5 w-3.5" />
                     Generuj follow-up
@@ -1657,7 +1665,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
                       }}
                       className="w-full px-4 py-2 text-left text-xs text-slate-700 dark:text-neutral-200 hover:bg-slate-50 dark:hover:bg-neutral-800 flex items-center gap-2 cursor-pointer"
                     >
-                      <Sparkles className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+                      <Sparkles className="h-3.5 w-3.5 text-brand-600 dark:text-brand-400" />
                       Parsuj przez AI
                     </button>
 
@@ -1767,7 +1775,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
                 className="pointer-events-none rounded-2xl border border-slate-200/80 bg-white p-3 text-xs shadow-xl dark:border-transparent dark:bg-neutral-900 animate-in fade-in zoom-in-95 duration-100"
               >
                 <div className="flex items-center gap-1.5 font-semibold text-slate-800 dark:text-neutral-200 mb-1">
-                  <HelpCircle className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                  <HelpCircle className="h-3.5 w-3.5 text-brand-600 dark:text-brand-400 shrink-0" />
                   <span>Szczegóły trybu pracy</span>
                 </div>
                 <p className="text-slate-600 dark:text-neutral-300 leading-relaxed break-words whitespace-pre-wrap">

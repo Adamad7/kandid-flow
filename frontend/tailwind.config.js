@@ -1,4 +1,13 @@
 import colors from "tailwindcss/colors";
+import plugin from "tailwindcss/plugin";
+import { ACCENT_SCALE, PALETTE, buildCssVariables } from "./src/theme/palette.js";
+
+const brandColors = Object.fromEntries(
+  Object.keys(ACCENT_SCALE).map((stop) => [
+    stop,
+    `rgb(var(--kf-brand-${stop}) / <alpha-value>)`,
+  ])
+);
 
 /** @type {import('tailwindcss').Config} */
 export default {
@@ -14,44 +23,49 @@ export default {
         "9.5": "2.375rem",
       },
       colors: {
+        brand: brandColors,
         slate: {
           ...colors.slate,
-          50: "#faf9f7",
+          50: PALETTE.light.canvasHex,
         },
         neutral: {
-          850: "#1f1f1f",
+          850: PALETTE.dark.neutral850Hex,
         },
-        border: "hsl(var(--border, 214.3 31.8% 91.4%))",
-        input: "hsl(var(--input, 214.3 31.8% 91.4%))",
-        ring: "hsl(var(--ring, 238.7 83.5% 66.7%))",
-        background: "hsl(var(--background, 0 0% 100%))",
-        foreground: "hsl(var(--foreground, 222.2 84% 4.9%))",
+        border: "hsl(var(--border))",
+        input: "hsl(var(--input))",
+        ring: "hsl(var(--ring))",
+        background: "hsl(var(--background))",
+        foreground: "hsl(var(--foreground))",
         primary: {
-          DEFAULT: "hsl(var(--primary, 238.7 83.5% 66.7%))",
-          foreground: "hsl(var(--primary-foreground, 0 0% 100%))",
+          DEFAULT: "hsl(var(--primary))",
+          foreground: "hsl(var(--primary-foreground))",
         },
         secondary: {
-          DEFAULT: "hsl(var(--secondary, 210 40% 96.1%))",
-          foreground: "hsl(var(--secondary-foreground, 222.2 47.4% 11.2%))",
+          DEFAULT: "hsl(var(--secondary))",
+          foreground: "hsl(var(--secondary-foreground))",
         },
         destructive: {
-          DEFAULT: "hsl(var(--destructive, 0 84.2% 60.2%))",
-          foreground: "hsl(var(--destructive-foreground, 210 40% 98%))",
+          DEFAULT: "hsl(var(--destructive))",
+          foreground: "hsl(var(--destructive-foreground))",
         },
         muted: {
-          DEFAULT: "hsl(var(--muted, 210 40% 96.1%))",
-          foreground: "hsl(var(--muted-foreground, 215.4 16.3% 46.9%))",
+          DEFAULT: "hsl(var(--muted))",
+          foreground: "hsl(var(--muted-foreground))",
         },
         accent: {
-          DEFAULT: "hsl(var(--accent, 210 40% 96.1%))",
-          foreground: "hsl(var(--accent-foreground, 222.2 47.4% 11.2%))",
+          DEFAULT: "hsl(var(--accent))",
+          foreground: "hsl(var(--accent-foreground))",
         },
         card: {
-          DEFAULT: "hsl(var(--card, 0 0% 100%))",
-          foreground: "hsl(var(--card-foreground, 222.2 84% 4.9%))",
+          DEFAULT: "hsl(var(--card))",
+          foreground: "hsl(var(--card-foreground))",
         },
       },
     },
   },
-  plugins: [],
+  plugins: [
+    plugin(({ addBase }) => {
+      addBase(buildCssVariables());
+    }),
+  ],
 };

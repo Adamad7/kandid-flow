@@ -324,7 +324,7 @@ export const RecruitmentTimeline: React.FC<RecruitmentTimelineProps> = ({
           </Button>
         </div>
       ) : (
-        <div className="relative border-l-2 border-indigo-200 dark:border-neutral-800 ml-4 space-y-6 py-2">
+        <div className="relative border-l-2 border-brand-200 dark:border-neutral-800 ml-4 space-y-6 py-2">
           {events.map((ev) => {
             const isAppSubmitted = ev.event_type === "application_submitted";
 
@@ -349,20 +349,20 @@ export const RecruitmentTimeline: React.FC<RecruitmentTimelineProps> = ({
                   }
                 >
                   {isAppSubmitted ? (
-                    <div className="h-5 w-5 rounded-full bg-indigo-50 dark:bg-neutral-900 flex items-center justify-center border-2 border-indigo-500">
-                      <Send className="h-2.5 w-2.5 text-indigo-600 dark:text-indigo-400" />
+                    <div className="h-5 w-5 rounded-full bg-brand-50 dark:bg-neutral-900 flex items-center justify-center border-2 border-brand-500">
+                      <Send className="h-2.5 w-2.5 text-brand-600 dark:text-brand-400" />
                     </div>
                   ) : ev.is_completed ? (
                     <CheckCircle2 className="h-5 w-5 text-emerald-500" />
                   ) : (
-                    <Circle className="h-5 w-5 text-slate-400 dark:text-neutral-500 hover:text-indigo-500" />
+                    <Circle className="h-5 w-5 text-slate-400 dark:text-neutral-500 hover:text-brand-500" />
                   )}
                 </button>
 
                 <div
                   className={`rounded-2xl border p-4 shadow-none transition-colors ${
                     isAppSubmitted
-                      ? "border-2 border-indigo-200 bg-indigo-50/30 dark:border-indigo-900/60 dark:bg-neutral-900 hover:border-indigo-300"
+                      ? "border-2 border-brand-200 bg-brand-50/30 dark:border-brand-900/60 dark:bg-neutral-900 hover:border-brand-300"
                       : "border-slate-200/80 bg-white hover:border-slate-300 dark:border-neutral-800 dark:bg-neutral-900 dark:hover:border-neutral-700"
                   }`}
                 >
@@ -384,7 +384,7 @@ export const RecruitmentTimeline: React.FC<RecruitmentTimelineProps> = ({
                       </div>
 
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-xs text-slate-500 dark:text-neutral-400">
-                        <span className="flex items-center gap-1 font-semibold text-indigo-600 dark:text-indigo-400">
+                        <span className="flex items-center gap-1 font-semibold text-brand-600 dark:text-brand-400">
                           <Clock className="h-3.5 w-3.5" />
                           {formatDateTime(ev.scheduled_at)}
                           {ev.duration_minutes && !isAppSubmitted
@@ -399,14 +399,14 @@ export const RecruitmentTimeline: React.FC<RecruitmentTimelineProps> = ({
                                 href={ev.location_or_link}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="flex items-center gap-1 text-indigo-600 dark:text-indigo-400 hover:underline font-medium"
+                                className="flex items-center gap-1 text-brand-600 dark:text-brand-400 hover:underline font-medium"
                               >
                                 <Video className="h-3.5 w-3.5" />
                                 Link do spotkania
                               </a>
                             ) : (
                               <span className="flex items-center gap-1">
-                                <MapPin className="h-3.5 w-3.5 text-indigo-500" />
+                                <MapPin className="h-3.5 w-3.5 text-brand-500" />
                                 {ev.location_or_link}
                               </span>
                             )}
@@ -451,7 +451,7 @@ export const RecruitmentTimeline: React.FC<RecruitmentTimelineProps> = ({
                           href={att.download_url}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-white dark:bg-neutral-950 border border-slate-200/80 dark:border-neutral-800 text-indigo-600 dark:text-indigo-400 hover:bg-slate-50 dark:hover:bg-neutral-850 transition-colors shadow-none"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-white dark:bg-neutral-950 border border-slate-200/80 dark:border-neutral-800 text-brand-600 dark:text-brand-400 hover:bg-slate-50 dark:hover:bg-neutral-850 transition-colors shadow-none"
                         >
                           <Paperclip className="h-3 w-3 text-slate-400" />
                           <span className="truncate max-w-[220px]">{att.file_name}</span>
@@ -588,7 +588,7 @@ export const RecruitmentTimeline: React.FC<RecruitmentTimelineProps> = ({
               onChange={(e) =>
                 setFormData({ ...formData, is_completed: e.target.checked })
               }
-              className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 h-4 w-4"
+              className="rounded border-slate-300 text-brand-600 focus:ring-brand-500 h-4 w-4"
             />
             <label
               htmlFor="is_completed"

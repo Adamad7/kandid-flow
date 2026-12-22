@@ -237,7 +237,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
       <div className="flex items-center justify-between pb-1 border-b border-slate-200/80 dark:border-neutral-800">
         <div>
           <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <Sliders className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
+            <Sliders className="h-5 w-5 text-brand-600 dark:text-brand-400" />
             <span>Stylizowanie dokumentu CV</span>
           </h3>
           <p className="text-xs text-slate-500 dark:text-neutral-400 mt-0.5">
@@ -261,7 +261,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
       <div className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6 shadow-none space-y-4 dark:border-transparent dark:bg-neutral-900">
         <div className="flex items-center justify-between border-b border-slate-100 dark:border-neutral-800 pb-2.5">
           <div className="flex items-center gap-2">
-            <Palette className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+            <Palette className="h-4 w-4 text-brand-600 dark:text-brand-400" />
             <span className="font-bold text-sm text-slate-900 dark:text-white">
               Kolor akcentu CV
             </span>
@@ -306,7 +306,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
                   className={cn(
                     "aspect-square h-8 w-8 sm:h-9 sm:w-9 rounded-xl flex items-center justify-center transition-all cursor-pointer shadow-none border",
                     isSelected
-                      ? "ring-2 ring-indigo-500 ring-offset-2 dark:ring-offset-neutral-900 border-white/50 scale-105"
+                      ? "ring-2 ring-brand-500 ring-offset-2 dark:ring-offset-neutral-900 border-white/50 scale-105"
                       : "border-black/10 dark:border-white/10 hover:scale-105 hover:border-slate-400"
                   )}
                   style={{ backgroundColor: swatch.hex }}
@@ -338,7 +338,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
                 onChange={(e) =>
                   handleAccentColorChange(e.target.value.toLowerCase())
                 }
-                className="h-9 w-12 cursor-pointer rounded-xl border border-slate-200 bg-white p-0.5 shadow-none transition-colors dark:border-neutral-700 dark:bg-neutral-950 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="h-9 w-12 cursor-pointer rounded-xl border border-slate-200 bg-white p-0.5 shadow-none transition-colors dark:border-neutral-700 dark:bg-neutral-950 focus:outline-none focus:ring-2 focus:ring-brand-500"
               />
             </div>
             <div className="relative flex-1">
@@ -355,7 +355,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
                 }}
                 placeholder="#2563eb"
                 maxLength={9}
-                className="block w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-1.5 text-sm font-mono text-slate-900 shadow-none placeholder-slate-400 outline-none focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 dark:border-transparent dark:bg-neutral-950 dark:text-neutral-100 dark:placeholder-neutral-500 dark:focus:bg-neutral-950 dark:focus:border-indigo-500/50 dark:focus:ring-indigo-500/40"
+                className="block w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-1.5 text-sm font-mono text-slate-900 shadow-none placeholder-slate-400 outline-none focus:outline-none focus:bg-white focus:border-brand-500 focus:ring-1 focus:ring-brand-500 dark:border-transparent dark:bg-neutral-950 dark:text-neutral-100 dark:placeholder-neutral-500 dark:focus:bg-neutral-950 dark:focus:border-brand-500/50 dark:focus:ring-brand-500/40"
               />
             </div>
           </div>
@@ -363,7 +363,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
 
         {/* Pomocniczy opis */}
         <p className="text-[11px] text-slate-500 dark:text-neutral-400 flex items-start gap-1.5 pt-0.5">
-          <Sparkles className="h-3.5 w-3.5 text-indigo-500 shrink-0 mt-0.5" />
+          <Sparkles className="h-3.5 w-3.5 text-brand-500 shrink-0 mt-0.5" />
           <span>
             Wybrany kolor akcentu zostanie zastosowany do nazwy stanowiska, nagłówków sekcji oraz linii oddzielających sekcje.
           </span>
@@ -374,7 +374,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
       <div className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6 shadow-none space-y-3 dark:border-transparent dark:bg-neutral-900">
         <div className="flex items-center justify-between border-b border-slate-100 dark:border-neutral-800 pb-2.5">
           <div className="flex items-center gap-2">
-            <Type className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+            <Type className="h-4 w-4 text-brand-600 dark:text-brand-400" />
             <span className="font-bold text-sm text-slate-900 dark:text-white">
               Główny krój czcionki dokumentu
             </span>
@@ -387,7 +387,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
               <RotateCcw className="h-3.5 w-3.5" />
             </button>
           </div>
-          <span className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/50 px-2.5 py-0.5 rounded-full border border-indigo-200 dark:border-indigo-900">
+          <span className="text-[11px] font-semibold text-brand-600 dark:text-brand-400 bg-brand-50 dark:bg-brand-950/50 px-2.5 py-0.5 rounded-full border border-brand-200 dark:border-brand-900">
             Kaskadowa zmiana
           </span>
         </div>
@@ -403,7 +403,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
             id="global-font-select"
             value={currentStyling.document_font_family || "Liberation Sans"}
             onChange={(e) => handleDocumentFontChange(e.target.value)}
-            className="flex h-9.5 w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-1 text-sm text-slate-900 shadow-none transition-colors outline-none focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 cursor-pointer dark:border-transparent dark:bg-neutral-950 dark:text-neutral-100 dark:focus:bg-neutral-950 dark:focus:border-indigo-500/50 dark:focus:ring-indigo-500/40"
+            className="flex h-9.5 w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-1 text-sm text-slate-900 shadow-none transition-colors outline-none focus:outline-none focus:bg-white focus:border-brand-500 focus:ring-1 focus:ring-brand-500 cursor-pointer dark:border-transparent dark:bg-neutral-950 dark:text-neutral-100 dark:focus:bg-neutral-950 dark:focus:border-brand-500/50 dark:focus:ring-brand-500/40"
           >
             {AVAILABLE_FONTS.map((f) => (
               <option key={f.value} value={f.value}>
@@ -412,7 +412,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
             ))}
           </select>
           <p className="text-[11px] text-slate-500 dark:text-neutral-400 flex items-center gap-1 pt-1">
-            <Sparkles className="h-3 w-3 text-indigo-500 shrink-0" />
+            <Sparkles className="h-3 w-3 text-brand-500 shrink-0" />
             <span>
               Wybór czcionki w tym polu automatycznie zaktualizuje krój dla wszystkich elementów dokumentu.
             </span>
@@ -423,7 +423,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
       {/* 3. Individual Typography Elements */}
       <div className="space-y-4">
         <div className="flex items-center gap-2 px-1">
-          <AlignLeft className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+          <AlignLeft className="h-4 w-4 text-brand-600 dark:text-brand-400" />
           <h4 className="font-bold text-sm text-slate-900 dark:text-white">
             Typografia poszczególnych elementów
           </h4>
@@ -483,7 +483,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
                       onChange={(e) =>
                         handleElementStyleChange(elem.key, { font_family: e.target.value })
                       }
-                      className="flex h-9 w-full rounded-xl border border-slate-200 bg-slate-50/60 px-2.5 py-1 text-xs text-slate-900 shadow-none transition-colors outline-none focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 cursor-pointer dark:border-transparent dark:bg-neutral-950 dark:text-neutral-100 dark:focus:bg-neutral-950 dark:focus:border-indigo-500/50 dark:focus:ring-indigo-500/40"
+                      className="flex h-9 w-full rounded-xl border border-slate-200 bg-slate-50/60 px-2.5 py-1 text-xs text-slate-900 shadow-none transition-colors outline-none focus:outline-none focus:bg-white focus:border-brand-500 focus:ring-1 focus:ring-brand-500 cursor-pointer dark:border-transparent dark:bg-neutral-950 dark:text-neutral-100 dark:focus:bg-neutral-950 dark:focus:border-brand-500/50 dark:focus:ring-brand-500/40"
                     >
                       {AVAILABLE_FONTS.map((f) => (
                         <option key={f.value} value={f.value}>
@@ -503,7 +503,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
                       onChange={(e) =>
                         handleElementStyleChange(elem.key, { font_weight: e.target.value as FontWeight })
                       }
-                      className="flex h-9 w-full rounded-xl border border-slate-200 bg-slate-50/60 px-2.5 py-1 text-xs text-slate-900 shadow-none transition-colors outline-none focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 cursor-pointer dark:border-transparent dark:bg-neutral-950 dark:text-neutral-100 dark:focus:bg-neutral-950 dark:focus:border-indigo-500/50 dark:focus:ring-indigo-500/40"
+                      className="flex h-9 w-full rounded-xl border border-slate-200 bg-slate-50/60 px-2.5 py-1 text-xs text-slate-900 shadow-none transition-colors outline-none focus:outline-none focus:bg-white focus:border-brand-500 focus:ring-1 focus:ring-brand-500 cursor-pointer dark:border-transparent dark:bg-neutral-950 dark:text-neutral-100 dark:focus:bg-neutral-950 dark:focus:border-brand-500/50 dark:focus:ring-brand-500/40"
                     >
                       {FONT_WEIGHTS.map((w) => (
                         <option key={w.value} value={w.value}>
@@ -520,7 +520,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
                     <label className="block text-[11px] font-semibold text-slate-600 dark:text-neutral-400">
                       Rozmiar czcionki (pt)
                     </label>
-                    <span className="text-xs font-mono font-bold text-indigo-600 dark:text-indigo-400">
+                    <span className="text-xs font-mono font-bold text-brand-600 dark:text-brand-400">
                       {sizeVal.toFixed(1)} pt
                     </span>
                   </div>
@@ -545,7 +545,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
                           font_size_pt: parseFloat(e.target.value),
                         })
                       }
-                      className="flex-1 h-1.5 bg-slate-200 dark:bg-neutral-700 rounded-lg appearance-none cursor-pointer accent-indigo-600"
+                      className="flex-1 h-1.5 bg-slate-200 dark:bg-neutral-700 rounded-lg appearance-none cursor-pointer accent-brand-600"
                     />
                     <button
                       type="button"
@@ -570,7 +570,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
                           });
                         }
                       }}
-                      className="w-16 h-8 text-center text-xs font-mono font-bold rounded-xl border border-slate-200 dark:border-transparent bg-white dark:bg-neutral-950 dark:text-neutral-100 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-indigo-500 dark:focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/20 dark:focus:ring-indigo-500/40 transition-colors shadow-none"
+                      className="w-16 h-8 text-center text-xs font-mono font-bold rounded-xl border border-slate-200 dark:border-transparent bg-white dark:bg-neutral-950 dark:text-neutral-100 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-brand-500 dark:focus:border-brand-500/50 focus:ring-2 focus:ring-brand-500/20 dark:focus:ring-brand-500/40 transition-colors shadow-none"
                     />
                   </div>
                 </div>
@@ -583,7 +583,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
       {/* 4. Spacing, Line Height & Margins - Arranged Strictly ONE UNDER ANOTHER */}
       <div className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6 shadow-none space-y-4 dark:border-transparent dark:bg-neutral-900">
         <div className="flex items-center gap-2 border-b border-slate-100 dark:border-neutral-800 pb-2.5">
-          <Maximize2 className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+          <Maximize2 className="h-4 w-4 text-brand-600 dark:text-brand-400" />
           <h4 className="font-semibold text-sm text-slate-900 dark:text-neutral-100">
             Interlinia, odstępy i marginesy
           </h4>
@@ -597,7 +597,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
                 Wysokość linii nagłówków
               </label>
               <div className="flex items-center gap-2">
-                <span className="text-xs font-mono font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 px-2.5 py-0.5 rounded-full border border-indigo-200 dark:border-indigo-900">
+                <span className="text-xs font-mono font-semibold text-brand-600 dark:text-brand-400 bg-brand-50 dark:bg-brand-950/40 px-2.5 py-0.5 rounded-full border border-brand-200 dark:border-brand-900">
                   {currentStyling.heading_line_height_em.toFixed(2)} em
                 </span>
                 <button
@@ -640,7 +640,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
                     heading_line_height_em: parseFloat(e.target.value),
                   })
                 }
-                className="flex-1 h-1.5 bg-slate-200 dark:bg-neutral-800 rounded-lg appearance-none cursor-pointer accent-indigo-600"
+                className="flex-1 h-1.5 bg-slate-200 dark:bg-neutral-800 rounded-lg appearance-none cursor-pointer accent-brand-600"
               />
               <button
                 type="button"
@@ -669,7 +669,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
                     });
                   }
                 }}
-                className="w-16 h-8 text-center text-xs font-mono font-medium rounded-xl border border-slate-200 dark:border-transparent bg-white dark:bg-neutral-950 dark:text-neutral-100 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-indigo-500 dark:focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/20 dark:focus:ring-indigo-500/40 transition-colors shadow-none"
+                className="w-16 h-8 text-center text-xs font-mono font-medium rounded-xl border border-slate-200 dark:border-transparent bg-white dark:bg-neutral-950 dark:text-neutral-100 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-brand-500 dark:focus:border-brand-500/50 focus:ring-2 focus:ring-brand-500/20 dark:focus:ring-brand-500/40 transition-colors shadow-none"
               />
             </div>
             <p className="text-[10px] text-slate-400 dark:text-neutral-500">
@@ -684,7 +684,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
                 Wysokość linii tekstu sekcji
               </label>
               <div className="flex items-center gap-2">
-                <span className="text-xs font-mono font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 px-2.5 py-0.5 rounded-full border border-indigo-200 dark:border-indigo-900">
+                <span className="text-xs font-mono font-semibold text-brand-600 dark:text-brand-400 bg-brand-50 dark:bg-brand-950/40 px-2.5 py-0.5 rounded-full border border-brand-200 dark:border-brand-900">
                   {currentStyling.section_text_line_height_em.toFixed(2)} em
                 </span>
                 <button
@@ -727,7 +727,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
                     section_text_line_height_em: parseFloat(e.target.value),
                   })
                 }
-                className="flex-1 h-1.5 bg-slate-200 dark:bg-neutral-800 rounded-lg appearance-none cursor-pointer accent-indigo-600"
+                className="flex-1 h-1.5 bg-slate-200 dark:bg-neutral-800 rounded-lg appearance-none cursor-pointer accent-brand-600"
               />
               <button
                 type="button"
@@ -756,7 +756,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
                     });
                   }
                 }}
-                className="w-16 h-8 text-center text-xs font-mono font-medium rounded-xl border border-slate-200 dark:border-transparent bg-white dark:bg-neutral-950 dark:text-neutral-100 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-indigo-500 dark:focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/20 dark:focus:ring-indigo-500/40 transition-colors shadow-none"
+                className="w-16 h-8 text-center text-xs font-mono font-medium rounded-xl border border-slate-200 dark:border-transparent bg-white dark:bg-neutral-950 dark:text-neutral-100 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-brand-500 dark:focus:border-brand-500/50 focus:ring-2 focus:ring-brand-500/20 dark:focus:ring-brand-500/40 transition-colors shadow-none"
               />
             </div>
             <p className="text-[10px] text-slate-400 dark:text-neutral-500">
@@ -776,7 +776,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
                 </p>
               </div>
               <div className="flex items-center gap-2">
-                <span className="text-xs font-mono font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 px-2.5 py-0.5 rounded-full border border-indigo-200 dark:border-indigo-900">
+                <span className="text-xs font-mono font-semibold text-brand-600 dark:text-brand-400 bg-brand-50 dark:bg-brand-950/40 px-2.5 py-0.5 rounded-full border border-brand-200 dark:border-brand-900">
                   {currentStyling.section_spacing_em.toFixed(2)} em
                 </span>
                 <button
@@ -819,7 +819,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
                     section_spacing_em: parseFloat(e.target.value),
                   })
                 }
-                className="flex-1 h-1.5 bg-slate-200 dark:bg-neutral-800 rounded-lg appearance-none cursor-pointer accent-indigo-600"
+                className="flex-1 h-1.5 bg-slate-200 dark:bg-neutral-800 rounded-lg appearance-none cursor-pointer accent-brand-600"
               />
               <button
                 type="button"
@@ -848,7 +848,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
                     });
                   }
                 }}
-                className="w-16 h-8 text-center text-xs font-mono font-medium rounded-xl border border-slate-200 dark:border-transparent bg-white dark:bg-neutral-950 dark:text-neutral-100 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-indigo-500 dark:focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/20 dark:focus:ring-indigo-500/40 transition-colors shadow-none"
+                className="w-16 h-8 text-center text-xs font-mono font-medium rounded-xl border border-slate-200 dark:border-transparent bg-white dark:bg-neutral-950 dark:text-neutral-100 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-brand-500 dark:focus:border-brand-500/50 focus:ring-2 focus:ring-brand-500/20 dark:focus:ring-brand-500/40 transition-colors shadow-none"
               />
             </div>
             <p className="text-[10px] text-slate-400 dark:text-neutral-500">
@@ -863,7 +863,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
                 Marginesy boczne (lewy / prawy)
               </label>
               <div className="flex items-center gap-2">
-                <span className="text-xs font-mono font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 px-2.5 py-0.5 rounded-full border border-indigo-200 dark:border-indigo-900">
+                <span className="text-xs font-mono font-semibold text-brand-600 dark:text-brand-400 bg-brand-50 dark:bg-brand-950/40 px-2.5 py-0.5 rounded-full border border-brand-200 dark:border-brand-900">
                   {currentStyling.margin_x_cm.toFixed(1)} cm
                 </span>
                 <button
@@ -906,7 +906,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
                     margin_x_cm: parseFloat(e.target.value),
                   })
                 }
-                className="flex-1 h-1.5 bg-slate-200 dark:bg-neutral-800 rounded-lg appearance-none cursor-pointer accent-indigo-600"
+                className="flex-1 h-1.5 bg-slate-200 dark:bg-neutral-800 rounded-lg appearance-none cursor-pointer accent-brand-600"
               />
               <button
                 type="button"
@@ -935,7 +935,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
                     });
                   }
                 }}
-                className="w-16 h-8 text-center text-xs font-mono font-medium rounded-xl border border-slate-200 dark:border-transparent bg-white dark:bg-neutral-950 dark:text-neutral-100 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-indigo-500 dark:focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/20 dark:focus:ring-indigo-500/40 transition-colors shadow-none"
+                className="w-16 h-8 text-center text-xs font-mono font-medium rounded-xl border border-slate-200 dark:border-transparent bg-white dark:bg-neutral-950 dark:text-neutral-100 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-brand-500 dark:focus:border-brand-500/50 focus:ring-2 focus:ring-brand-500/20 dark:focus:ring-brand-500/40 transition-colors shadow-none"
               />
             </div>
             <p className="text-[10px] text-slate-400 dark:text-neutral-500">
@@ -950,7 +950,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
                 Marginesy pionowe (górny / dolny)
               </label>
               <div className="flex items-center gap-2">
-                <span className="text-xs font-mono font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 px-2.5 py-0.5 rounded-full border border-indigo-200 dark:border-indigo-900">
+                <span className="text-xs font-mono font-semibold text-brand-600 dark:text-brand-400 bg-brand-50 dark:bg-brand-950/40 px-2.5 py-0.5 rounded-full border border-brand-200 dark:border-brand-900">
                   {currentStyling.margin_y_cm.toFixed(1)} cm
                 </span>
                 <button
@@ -993,7 +993,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
                     margin_y_cm: parseFloat(e.target.value),
                   })
                 }
-                className="flex-1 h-1.5 bg-slate-200 dark:bg-neutral-800 rounded-lg appearance-none cursor-pointer accent-indigo-600"
+                className="flex-1 h-1.5 bg-slate-200 dark:bg-neutral-800 rounded-lg appearance-none cursor-pointer accent-brand-600"
               />
               <button
                 type="button"
@@ -1022,7 +1022,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
                     });
                   }
                 }}
-                className="w-16 h-8 text-center text-xs font-mono font-medium rounded-xl border border-slate-200 dark:border-transparent bg-white dark:bg-neutral-950 dark:text-neutral-100 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-indigo-500 dark:focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/20 dark:focus:ring-indigo-500/40 transition-colors shadow-none"
+                className="w-16 h-8 text-center text-xs font-mono font-medium rounded-xl border border-slate-200 dark:border-transparent bg-white dark:bg-neutral-950 dark:text-neutral-100 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-brand-500 dark:focus:border-brand-500/50 focus:ring-2 focus:ring-brand-500/20 dark:focus:ring-brand-500/40 transition-colors shadow-none"
               />
             </div>
             <p className="text-[10px] text-slate-400 dark:text-neutral-500">

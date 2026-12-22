@@ -40,7 +40,7 @@ export interface CVSectionCardProps {
 const getSectionIcon = (type: string) => {
   switch (type) {
     case "summary":
-      return <FileText className="h-4 w-4 text-indigo-600 dark:text-indigo-400 shrink-0" />;
+      return <FileText className="h-4 w-4 text-brand-600 dark:text-brand-400 shrink-0" />;
     case "skills":
       return <Code className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />;
     case "experience":
@@ -138,7 +138,7 @@ const CVSectionCardComponent: React.FC<CVSectionCardProps> = ({
       <div className="flex items-center justify-between gap-2 sm:gap-4">
         {/* Left: Section Icon + Editable Title */}
         <div className="flex items-center gap-2.5 min-w-0 sm:flex-1">
-          <div className="shrink-0 text-indigo-600 dark:text-indigo-400">
+          <div className="shrink-0 text-brand-600 dark:text-brand-400">
             {getSectionIcon(type)}
           </div>
           <input
@@ -146,7 +146,7 @@ const CVSectionCardComponent: React.FC<CVSectionCardProps> = ({
             data-cv-field={`section-title:${id}`}
             value={title || ""}
             onChange={(e) => onUpdateTitle(id, e.target.value)}
-            className="font-semibold text-sm text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-indigo-500 focus:outline-none px-1 py-0.5 truncate w-full max-w-[160px] sm:max-w-xs transition-colors"
+            className="font-semibold text-sm text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-brand-500 focus:outline-none px-1 py-0.5 truncate w-full max-w-[160px] sm:max-w-xs transition-colors"
             title="Kliknij, aby edytować nagłówek sekcji"
           />
         </div>
@@ -183,7 +183,7 @@ const CVSectionCardComponent: React.FC<CVSectionCardProps> = ({
               size="sm"
               variant="outline"
               onClick={() => onRefine(id)}
-              className="text-xs h-8 text-indigo-600 border-2 border-indigo-200 hover:bg-indigo-50 dark:border-indigo-800/80 dark:text-indigo-400 dark:hover:bg-neutral-800 rounded-xl font-semibold shadow-none"
+              className="text-xs h-8 text-brand-600 border-2 border-brand-200 hover:bg-brand-50 dark:border-brand-800/80 dark:text-brand-400 dark:hover:bg-neutral-800 rounded-xl font-semibold shadow-none"
             >
               <Sparkles className="h-3.5 w-3.5 mr-1" />
               <span className="hidden sm:inline">Udoskonal z AI</span>

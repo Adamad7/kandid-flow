@@ -63,7 +63,7 @@ const VARIANT_CONFIG: Record<
   default: {
     icon: Info,
     badgeClassName:
-      "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-400",
+      "bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400",
   },
 };
 

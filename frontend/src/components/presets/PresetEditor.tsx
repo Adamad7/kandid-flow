@@ -636,7 +636,7 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Nazwa szablonu / Stanowisko"
-              className="font-bold text-slate-900 dark:text-neutral-100 text-sm bg-transparent border-b border-dashed border-slate-300 dark:border-neutral-700 hover:border-indigo-500 focus:border-indigo-500 focus:outline-none px-1 py-0.5 min-w-[200px]"
+              className="font-bold text-slate-900 dark:text-neutral-100 text-sm bg-transparent border-b border-dashed border-slate-300 dark:border-neutral-700 hover:border-brand-500 focus:border-brand-500 focus:outline-none px-1 py-0.5 min-w-[200px]"
             />
             <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(Szablon bazowy)</span>
           </div>
@@ -770,12 +770,12 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
             <div className="rounded-2xl border border-slate-200/80 dark:border-transparent bg-white dark:bg-neutral-900 p-5 sm:p-6 shadow-none space-y-3">
               <div className="flex items-center justify-between border-b border-slate-100 dark:border-neutral-800 pb-2.5">
                 <div className="flex items-center gap-2 flex-1 mr-3">
-                  <FileText className="h-4 w-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                  <FileText className="h-4 w-4 text-brand-600 dark:text-brand-400 shrink-0" />
                   <input
                     type="text"
                     value={summaryBlock.title}
                     onChange={(e) => updateSectionTitle("summary", e.target.value)}
-                    className="font-semibold text-sm text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-indigo-500 focus:outline-none px-1 py-0.5"
+                    className="font-semibold text-sm text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-brand-500 focus:outline-none px-1 py-0.5"
                   />
                   <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(Summary)</span>
                 </div>
@@ -809,7 +809,7 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
                     type="text"
                     value={skillsBlock.title}
                     onChange={(e) => updateSectionTitle(skillsBlock.id, e.target.value)}
-                    className="font-semibold text-sm text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-indigo-500 focus:outline-none px-1 py-0.5"
+                    className="font-semibold text-sm text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-brand-500 focus:outline-none px-1 py-0.5"
                   />
                   <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(Skills)</span>
                 </div>
@@ -837,7 +837,7 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
                           value={cat.category}
                           onChange={(e) => updateSkillCategoryTitle(idx, e.target.value)}
                           placeholder="Kategoria umiejętności"
-                          className="font-semibold text-xs text-slate-800 dark:text-neutral-200 bg-transparent border-b border-dashed border-slate-300 dark:border-neutral-700 hover:border-blue-500 focus:border-indigo-500 focus:outline-none px-1 py-0.5 w-full max-w-xs"
+                          className="font-semibold text-xs text-slate-800 dark:text-neutral-200 bg-transparent border-b border-dashed border-slate-300 dark:border-neutral-700 hover:border-blue-500 focus:border-brand-500 focus:outline-none px-1 py-0.5 w-full max-w-xs"
                         />
                       </div>
                       <button
@@ -889,7 +889,7 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
                     type="text"
                     value={expBlock.title}
                     onChange={(e) => updateSectionTitle(expBlock.id, e.target.value)}
-                    className="font-semibold text-sm text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-indigo-500 focus:outline-none px-1 py-0.5"
+                    className="font-semibold text-sm text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-brand-500 focus:outline-none px-1 py-0.5"
                   />
                   <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(Experience)</span>
                 </div>
@@ -989,7 +989,7 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
                     type="text"
                     value={projectsBlock.title}
                     onChange={(e) => updateSectionTitle(projectsBlock.id, e.target.value)}
-                    className="font-semibold text-sm text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-indigo-500 focus:outline-none px-1 py-0.5"
+                    className="font-semibold text-sm text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-brand-500 focus:outline-none px-1 py-0.5"
                   />
                   <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(Projects)</span>
                 </div>
@@ -1085,12 +1085,12 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
             <div className="rounded-2xl border border-slate-200/80 dark:border-transparent bg-white dark:bg-neutral-900 p-5 sm:p-6 shadow-none space-y-4">
               <div className="flex items-center justify-between border-b border-slate-100 dark:border-neutral-800 pb-2.5">
                 <div className="flex items-center gap-2 flex-1 mr-3">
-                  <GraduationCap className="h-4 w-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                  <GraduationCap className="h-4 w-4 text-brand-600 dark:text-brand-400 shrink-0" />
                   <input
                     type="text"
                     value={eduBlock.title}
                     onChange={(e) => updateSectionTitle(eduBlock.id, e.target.value)}
-                    className="font-semibold text-sm text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-indigo-500 focus:outline-none px-1 py-0.5"
+                    className="font-semibold text-sm text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-brand-500 focus:outline-none px-1 py-0.5"
                   />
                   <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(Education)</span>
                 </div>
@@ -1176,7 +1176,7 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
                     type="text"
                     value={certsBlock.title}
                     onChange={(e) => updateSectionTitle(certsBlock.id, e.target.value)}
-                    className="font-semibold text-sm text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-indigo-500 focus:outline-none px-1 py-0.5"
+                    className="font-semibold text-sm text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-brand-500 focus:outline-none px-1 py-0.5"
                   />
                   <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(Certificates)</span>
                 </div>
@@ -1251,7 +1251,7 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
                     value={cs.title}
                     onChange={(e) => updateSectionTitle(cs.id, e.target.value)}
                     placeholder="Tytuł sekcji własnej"
-                    className="font-semibold text-sm text-slate-900 dark:text-neutral-100 bg-transparent border-b border-dashed border-slate-300 dark:border-neutral-700 hover:border-blue-500 focus:border-indigo-500 focus:outline-none px-1 py-0.5 w-full max-w-sm"
+                    className="font-semibold text-sm text-slate-900 dark:text-neutral-100 bg-transparent border-b border-dashed border-slate-300 dark:border-neutral-700 hover:border-blue-500 focus:border-brand-500 focus:outline-none px-1 py-0.5 w-full max-w-sm"
                   />
                 </div>
                 <button

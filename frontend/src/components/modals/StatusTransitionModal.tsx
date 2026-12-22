@@ -202,8 +202,8 @@ export const StatusTransitionModal: React.FC<StatusTransitionModalProps> = ({
       maxWidth="lg"
     >
       <form onSubmit={handleSubmit} className="space-y-5">
-        <div className="rounded-2xl bg-indigo-50/60 border-2 border-indigo-200/80 p-4 dark:bg-indigo-950/40 dark:border-indigo-800 flex items-start gap-3">
-          <Send className="h-5 w-5 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
+        <div className="rounded-2xl bg-brand-50/60 border-2 border-brand-200/80 p-4 dark:bg-brand-950/40 dark:border-brand-800 flex items-start gap-3">
+          <Send className="h-5 w-5 text-brand-600 dark:text-brand-400 shrink-0 mt-0.5" />
           <div className="text-xs text-slate-700 dark:text-neutral-300">
             <p className="font-semibold text-slate-900 dark:text-neutral-100">
               Stanowisko: {job.role_title || "Nieokreślone"} w {job.company_name || "Nieznana firma"}
@@ -219,7 +219,7 @@ export const StatusTransitionModal: React.FC<StatusTransitionModalProps> = ({
         {/* Date & Time Input */}
         <div>
           <label className="block text-xs font-semibold text-slate-700 dark:text-neutral-300 mb-1.5 flex items-center gap-1.5">
-            <Calendar className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+            <Calendar className="h-3.5 w-3.5 text-brand-600 dark:text-brand-400" />
             Dokładna data i godzina wysłania aplikacji:
           </label>
           <Input
@@ -235,7 +235,7 @@ export const StatusTransitionModal: React.FC<StatusTransitionModalProps> = ({
         {existingAttachments.length > 0 && (
           <div className="rounded-xl border border-slate-200/80 dark:border-transparent p-3.5 bg-slate-50/60 dark:bg-neutral-950 space-y-2">
             <label className="block text-xs font-semibold text-slate-700 dark:text-neutral-300 flex items-center gap-1.5">
-              <Paperclip className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+              <Paperclip className="h-3.5 w-3.5 text-brand-600 dark:text-brand-400" />
               Dołączone dokumenty do tej aplikacji:
             </label>
             <div className="space-y-1.5">
@@ -251,7 +251,7 @@ export const StatusTransitionModal: React.FC<StatusTransitionModalProps> = ({
                     href={att.download_url}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-indigo-600 dark:text-indigo-400 hover:underline shrink-0 font-semibold"
+                    className="inline-flex items-center gap-1 text-brand-600 dark:text-brand-400 hover:underline shrink-0 font-semibold"
                   >
                     <Download className="h-3.5 w-3.5" />
                     Pobierz
@@ -265,7 +265,7 @@ export const StatusTransitionModal: React.FC<StatusTransitionModalProps> = ({
         {/* CV Association Option */}
         <div>
           <label className="block text-xs font-semibold text-slate-700 dark:text-neutral-300 mb-2 flex items-center gap-1.5">
-            <FileText className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+            <FileText className="h-3.5 w-3.5 text-brand-600 dark:text-brand-400" />
             {isEditMode ? "Dodaj lub zmień dokument CV:" : "Które CV zostało wysłane?"}
           </label>
 
@@ -278,7 +278,7 @@ export const StatusTransitionModal: React.FC<StatusTransitionModalProps> = ({
                   value="generated"
                   checked={cvOption === "generated"}
                   onChange={() => setCvOption("generated")}
-                  className="text-indigo-600 focus:ring-indigo-500"
+                  className="text-brand-600 focus:ring-brand-500"
                 />
                 <span className="text-xs text-slate-800 dark:text-neutral-200 font-medium">
                   Powiąż wersję wygenerowaną w KandidFlow
@@ -291,7 +291,7 @@ export const StatusTransitionModal: React.FC<StatusTransitionModalProps> = ({
                 <select
                   value={selectedVersionId}
                   onChange={(e) => setSelectedVersionId(e.target.value)}
-                  className="w-full text-xs rounded-xl border border-slate-200 dark:border-transparent bg-white dark:bg-neutral-950 px-3 py-2 text-slate-800 dark:text-neutral-200 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-indigo-500 dark:focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/20 dark:focus:ring-indigo-500/40 transition-colors cursor-pointer"
+                  className="w-full text-xs rounded-xl border border-slate-200 dark:border-transparent bg-white dark:bg-neutral-950 px-3 py-2 text-slate-800 dark:text-neutral-200 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-brand-500 dark:focus:border-brand-500/50 focus:ring-2 focus:ring-brand-500/20 dark:focus:ring-brand-500/40 transition-colors cursor-pointer"
                 >
                   {cvVersions.map((v) => (
                     <option key={v.id} value={v.id}>
@@ -310,7 +310,7 @@ export const StatusTransitionModal: React.FC<StatusTransitionModalProps> = ({
                 value="external"
                 checked={cvOption === "external"}
                 onChange={() => setCvOption("external")}
-                className="text-indigo-600 focus:ring-indigo-500"
+                className="text-brand-600 focus:ring-brand-500"
               />
               <span className="text-xs text-slate-800 dark:text-neutral-200 font-medium">
                 Wgraj nowe zewnętrzne CV (PDF / DOCX przygotowane poza aplikacją)
@@ -327,7 +327,7 @@ export const StatusTransitionModal: React.FC<StatusTransitionModalProps> = ({
                       setExternalFile(e.target.files[0]);
                     }
                   }}
-                  className="block w-full text-xs text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 dark:file:bg-indigo-950/60 dark:file:text-indigo-300"
+                  className="block w-full text-xs text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-brand-50 file:text-brand-700 hover:file:bg-brand-100 dark:file:bg-brand-950/60 dark:file:text-brand-300"
                 />
                 {externalFile && (
                   <p className="mt-1 text-[11px] text-emerald-600 dark:text-emerald-400 flex items-center gap-1 font-medium">
@@ -345,7 +345,7 @@ export const StatusTransitionModal: React.FC<StatusTransitionModalProps> = ({
                 value="none"
                 checked={cvOption === "none"}
                 onChange={() => setCvOption("none")}
-                className="text-indigo-600 focus:ring-indigo-500"
+                className="text-brand-600 focus:ring-brand-500"
               />
               <span className="text-xs text-slate-800 dark:text-neutral-200 font-medium">
                 {isEditMode ? "Nie zmieniaj załączonych dokumentów" : "Nie przypisuj dokumentu CV teraz"}

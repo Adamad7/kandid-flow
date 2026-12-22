@@ -8,6 +8,7 @@ import {
   Send,
   Users,
   Award,
+  Plus,
 } from "lucide-react";
 import { api } from "../../lib/api";
 import type {
@@ -26,6 +27,8 @@ import {
 import { Input } from "../ui/Input";
 import { StatusTransitionModal } from "../modals/StatusTransitionModal";
 import { FollowUpModal } from "../modals/FollowUpModal";
+import { AddManualJobModal } from "../jobs/AddManualJobModal";
+import { JobsViewToggle, type JobsViewMode } from "../jobs/JobsViewToggle";
 
 interface KanbanBoardProps {
   onSelectJob: (job: JobOfferSummaryRead | JobOfferRead) => void;
@@ -33,7 +36,8 @@ interface KanbanBoardProps {
   refreshTrigger?: number;
   isActive?: boolean;
   jobRealtimeHints?: Record<string, JobRealtimeHint>;
-  onSwitchView?: (view: "kanban" | "list") => void;
+  viewMode?: JobsViewMode;
+  onSwitchView?: (view: JobsViewMode) => void;
 }
 
 interface ColumnDef {
@@ -56,8 +60,8 @@ const COLUMNS: ColumnDef[] = [
     id: "ready_col",
     title: "Gotowe do aplikacji",
     statuses: ["ready"],
-    icon: <CheckCircle className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />,
-    headerColor: "bg-indigo-50 text-indigo-700 border-2 border-indigo-400 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-600",
+    icon: <CheckCircle className="h-4 w-4 text-brand-600 dark:text-brand-400" />,
+    headerColor: "bg-brand-50 text-brand-700 border-2 border-brand-400 dark:bg-brand-950/60 dark:text-brand-300 dark:border-brand-600",
   },
   {
     id: "applied_col",
@@ -88,6 +92,8 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   refreshTrigger,
   isActive = true,
   jobRealtimeHints,
+  viewMode = "kanban",
+  onSwitchView,
 }) => {
   const [jobs, setJobs] = useState<(JobOfferSummaryRead | JobOfferRead)[]>([]);
   const confirm = useConfirm();
@@ -112,6 +118,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   const [followUpJob, setFollowUpJob] = useState<
     JobOfferSummaryRead | JobOfferRead | null
   >(null);
+  const [isAddManualModalOpen, setIsAddManualModalOpen] = useState(false);
 
   const fetchJobs = async () => {
     lastFetchedTriggerRef.current = refreshTrigger ?? 0;
@@ -298,10 +305,10 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
     <div className="space-y-4">
       {/* Top Filter and Search Bar */}
       <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-none dark:border-transparent dark:bg-neutral-900">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div className="flex flex-1 items-center gap-3 max-w-xl">
-            <div className="relative flex-1 max-w-md">
-              <Search className="absolute left-3.5 top-2.5 h-4 w-4 text-indigo-500 dark:text-indigo-400" />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-1 flex-wrap items-center gap-3 min-w-[260px]">
+            <div className="relative flex-1 min-w-[200px] max-w-md">
+              <Search className="absolute left-3.5 top-2.5 h-4 w-4 text-brand-500 dark:text-brand-400" />
               <Input
                 placeholder="Szukaj po stanowisku, firmie, technologii..."
                 value={searchTerm}
@@ -319,11 +326,15 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
               <Filter className="h-3.5 w-3.5 mr-1.5" />
               Filtry
               {hasActiveFilters && (
-                <span className="ml-1.5 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300 px-1.5 py-0.2 text-[10px] font-bold">
+                <span className="ml-1.5 rounded-full bg-brand-100 text-brand-700 dark:bg-brand-950 dark:text-brand-300 px-1.5 py-0.2 text-[10px] font-bold">
                   !
                 </span>
               )}
             </Button>
+
+            {onSwitchView && (
+              <JobsViewToggle mode={viewMode} onChange={onSwitchView} />
+            )}
 
             <Button
               size="sm"
@@ -336,6 +347,16 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
               <RefreshCw className="h-3.5 w-3.5" />
             </Button>
           </div>
+
+          <Button
+            size="sm"
+            variant="primary"
+            onClick={() => setIsAddManualModalOpen(true)}
+            className="h-9.5 px-3.5 text-xs shrink-0 rounded-xl"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Dodaj ofertę
+          </Button>
         </div>
 
         {/* Collapsible Filters */}
@@ -348,7 +369,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
               <select
                 value={workModelFilter}
                 onChange={(e) => setWorkModelFilter(e.target.value)}
-                className="w-full text-xs font-medium rounded-xl border border-slate-200 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950 px-2.5 py-2 text-slate-800 dark:text-neutral-200 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-indigo-500 dark:focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/20 dark:focus:ring-indigo-500/40 transition-colors cursor-pointer"
+                className="w-full text-xs font-medium rounded-xl border border-slate-200 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950 px-2.5 py-2 text-slate-800 dark:text-neutral-200 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-brand-500 dark:focus:border-brand-500/50 focus:ring-2 focus:ring-brand-500/20 dark:focus:ring-brand-500/40 transition-colors cursor-pointer"
               >
                 <option value="all">Wszystkie tryby</option>
                 <option value="remote">Tylko zdalnie</option>
@@ -364,7 +385,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
               <select
                 value={portalFilter}
                 onChange={(e) => setPortalFilter(e.target.value)}
-                className="w-full text-xs font-medium rounded-xl border border-slate-200 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950 px-2.5 py-2 text-slate-800 dark:text-neutral-200 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-indigo-500 dark:focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/20 dark:focus:ring-indigo-500/40 transition-colors cursor-pointer"
+                className="w-full text-xs font-medium rounded-xl border border-slate-200 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950 px-2.5 py-2 text-slate-800 dark:text-neutral-200 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-brand-500 dark:focus:border-brand-500/50 focus:ring-2 focus:ring-brand-500/20 dark:focus:ring-brand-500/40 transition-colors cursor-pointer"
               >
                 <option value="all">Wszystkie portale</option>
                 <option value="justjoin">Just Join IT</option>
@@ -383,7 +404,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
               <select
                 value={languageFilter}
                 onChange={(e) => setLanguageFilter(e.target.value)}
-                className="w-full text-xs font-medium rounded-xl border border-slate-200 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950 px-2.5 py-2 text-slate-800 dark:text-neutral-200 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-indigo-500 dark:focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/20 dark:focus:ring-indigo-500/40 transition-colors cursor-pointer"
+                className="w-full text-xs font-medium rounded-xl border border-slate-200 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950 px-2.5 py-2 text-slate-800 dark:text-neutral-200 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-brand-500 dark:focus:border-brand-500/50 focus:ring-2 focus:ring-brand-500/20 dark:focus:ring-brand-500/40 transition-colors cursor-pointer"
               >
                 <option value="all">Wszystkie języki</option>
                 <option value="pl">Polski (PL)</option>
@@ -497,6 +518,18 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
           onClose={() => setFollowUpJob(null)}
         />
       )}
+
+      {/* Manual Job Creation Modal */}
+      <AddManualJobModal
+        isOpen={isAddManualModalOpen}
+        onClose={() => setIsAddManualModalOpen(false)}
+        onCreated={(created) =>
+          setJobs((prev) => [
+            created,
+            ...prev.filter((j) => j.id !== created.id),
+          ])
+        }
+      />
     </div>
   );
 };

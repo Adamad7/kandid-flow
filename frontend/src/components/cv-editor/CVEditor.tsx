@@ -693,7 +693,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
                   handleSwitchVersion(selected);
                 }
               }}
-              className="h-8 rounded-xl border border-slate-200 dark:border-transparent bg-white dark:bg-neutral-950 px-2.5 py-1 text-xs font-semibold text-slate-800 dark:text-neutral-200 shadow-none outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-indigo-500 dark:focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/20 dark:focus:ring-indigo-500/40 transition-colors cursor-pointer"
+              className="h-8 rounded-xl border border-slate-200 dark:border-transparent bg-white dark:bg-neutral-950 px-2.5 py-1 text-xs font-semibold text-slate-800 dark:text-neutral-200 shadow-none outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-brand-500 dark:focus:border-brand-500/50 focus:ring-2 focus:ring-brand-500/20 dark:focus:ring-brand-500/40 transition-colors cursor-pointer"
             >
               {allVersions.map((v) => (
                 <option key={v.id} value={v.id}>
@@ -790,7 +790,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
               onClick={() => setLeftPanelMode("data")}
               className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                 leftPanelMode === "data"
-                  ? "bg-white dark:bg-neutral-850 text-indigo-600 dark:text-indigo-400 shadow-none font-bold"
+                  ? "bg-white dark:bg-neutral-850 text-brand-600 dark:text-brand-400 shadow-none font-bold"
                   : "text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white"
               }`}
             >
@@ -802,7 +802,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
               onClick={() => setLeftPanelMode("style")}
               className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                 leftPanelMode === "style"
-                  ? "bg-white dark:bg-neutral-850 text-indigo-600 dark:text-indigo-400 shadow-none font-bold"
+                  ? "bg-white dark:bg-neutral-850 text-brand-600 dark:text-brand-400 shadow-none font-bold"
                   : "text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white"
               }`}
             >
@@ -846,7 +846,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
                   <button
                     type="button"
                     onClick={expandAllSections}
-                    className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                    className="text-xs font-semibold text-brand-600 dark:text-brand-400 hover:underline cursor-pointer"
                   >
                     Rozwiń wszystkie
                   </button>
@@ -918,17 +918,17 @@ export const CVEditor: React.FC<CVEditorProps> = ({
 
                     {canShowAddPageBreak && (
                       <div className="flex items-center justify-center py-0.5 group">
-                        <div className="h-px bg-slate-200 dark:bg-neutral-800 flex-1 transition-colors group-hover:bg-indigo-300 dark:group-hover:bg-indigo-800" />
+                        <div className="h-px bg-slate-200 dark:bg-neutral-800 flex-1 transition-colors group-hover:bg-brand-300 dark:group-hover:bg-brand-800" />
                         <button
                           type="button"
                           onClick={() => addPageBreakAt(index + 1)}
-                          className="mx-3 inline-flex items-center gap-1.5 px-3 py-1 text-[11px] font-semibold text-slate-500 hover:text-indigo-600 dark:text-neutral-400 dark:hover:text-indigo-400 bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 hover:border-indigo-400 dark:hover:border-indigo-600 rounded-full shadow-none transition-all hover:scale-105 cursor-pointer"
+                          className="mx-3 inline-flex items-center gap-1.5 px-3 py-1 text-[11px] font-semibold text-slate-500 hover:text-brand-600 dark:text-neutral-400 dark:hover:text-brand-400 bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 hover:border-brand-400 dark:hover:border-brand-600 rounded-full shadow-none transition-all hover:scale-105 cursor-pointer"
                           title="Wstaw podział na nową stronę w tym miejscu"
                         >
                           <Plus className="h-3 w-3" />
                           <span>Dodaj separator stron</span>
                         </button>
-                        <div className="h-px bg-slate-200 dark:bg-neutral-800 flex-1 transition-colors group-hover:bg-indigo-300 dark:group-hover:bg-indigo-800" />
+                        <div className="h-px bg-slate-200 dark:bg-neutral-800 flex-1 transition-colors group-hover:bg-brand-300 dark:group-hover:bg-brand-800" />
                       </div>
                     )}
                   </React.Fragment>
@@ -941,7 +941,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
                   type="button"
                   variant="outline"
                   onClick={addCustomSection}
-                  className="rounded-2xl border-dashed border-2 border-slate-300 dark:border-neutral-700 hover:border-indigo-500 dark:hover:border-indigo-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50/50 dark:hover:bg-indigo-950/20 py-3.5 text-xs font-semibold w-full max-w-md shadow-none"
+                  className="rounded-2xl border-dashed border-2 border-slate-300 dark:border-neutral-700 hover:border-brand-500 dark:hover:border-brand-400 hover:text-brand-600 dark:hover:text-brand-400 hover:bg-brand-50/50 dark:hover:bg-brand-950/20 py-3.5 text-xs font-semibold w-full max-w-md shadow-none"
                 >
                   <Plus className="h-3.5 w-3.5 mr-1.5" />
                   Dodaj własną sekcję do CV
@@ -958,9 +958,9 @@ export const CVEditor: React.FC<CVEditorProps> = ({
           aria-valuenow={splitRatio}
           aria-label="Zmień szerokość paneli"
           onMouseDown={handleSplitterMouseDown}
-          className={`hidden lg:flex w-2.5 shrink-0 items-center justify-center cursor-col-resize hover:bg-indigo-500/15 active:bg-indigo-500/25 transition-colors z-20 group select-none border-x border-slate-200/60 dark:border-neutral-800 bg-slate-100/60 dark:bg-neutral-900/60 ${
+          className={`hidden lg:flex w-2.5 shrink-0 items-center justify-center cursor-col-resize hover:bg-brand-500/15 active:bg-brand-500/25 transition-colors z-20 group select-none border-x border-slate-200/60 dark:border-neutral-800 bg-slate-100/60 dark:bg-neutral-900/60 ${
             isDragging
-              ? "bg-indigo-500/20 dark:bg-indigo-900/40 ring-1 ring-indigo-500/30"
+              ? "bg-brand-500/20 dark:bg-brand-900/40 ring-1 ring-brand-500/30"
               : ""
           }`}
           title="Przeciągnij, aby zmienić szerokość paneli"
@@ -968,8 +968,8 @@ export const CVEditor: React.FC<CVEditorProps> = ({
           <div
             className={`w-0.5 h-12 rounded-full transition-colors ${
               isDragging
-                ? "bg-indigo-600 dark:bg-indigo-400"
-                : "bg-slate-300 dark:bg-neutral-700 group-hover:bg-indigo-500 dark:group-hover:bg-indigo-400"
+                ? "bg-brand-600 dark:bg-brand-400"
+                : "bg-slate-300 dark:bg-neutral-700 group-hover:bg-brand-500 dark:group-hover:bg-brand-400"
             }`}
           />
         </div>
@@ -1030,7 +1030,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
                     key={idx}
                     type="button"
                     onClick={() => setRefinementInstruction(action)}
-                    className="text-xs px-2.5 py-1 rounded-xl border border-slate-200 dark:border-neutral-700 bg-slate-50 dark:bg-neutral-950 text-slate-700 dark:text-neutral-300 hover:bg-indigo-50 hover:border-indigo-300 dark:hover:bg-neutral-800 text-left transition-colors cursor-pointer shadow-none"
+                    className="text-xs px-2.5 py-1 rounded-xl border border-slate-200 dark:border-neutral-700 bg-slate-50 dark:bg-neutral-950 text-slate-700 dark:text-neutral-300 hover:bg-brand-50 hover:border-brand-300 dark:hover:bg-neutral-800 text-left transition-colors cursor-pointer shadow-none"
                   >
                     {action}
                   </button>

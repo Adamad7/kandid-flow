@@ -29,19 +29,19 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     ref
   ) => {
     const baseStyles =
-      "inline-flex items-center justify-center font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/30 disabled:opacity-50 disabled:pointer-events-none active:scale-[0.98] cursor-pointer";
+      "inline-flex items-center justify-center font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/30 disabled:opacity-50 disabled:pointer-events-none active:scale-[0.98] cursor-pointer";
 
     const variantStyles = {
       default:
-        "bg-indigo-600 text-white hover:bg-indigo-500 shadow-none dark:bg-indigo-600 dark:hover:bg-indigo-500",
+        "bg-brand-600 text-white hover:bg-brand-500 shadow-none dark:bg-brand-600 dark:hover:bg-brand-500",
       primary:
-        "bg-indigo-600 text-white hover:bg-indigo-500 shadow-none dark:bg-indigo-600 dark:hover:bg-indigo-500",
+        "bg-brand-600 text-white hover:bg-brand-500 shadow-none dark:bg-brand-600 dark:hover:bg-brand-500",
       success:
         "bg-emerald-500 text-white hover:bg-emerald-400 shadow-none dark:bg-emerald-500 dark:hover:bg-emerald-400",
       secondary:
         "bg-slate-100 text-slate-900 hover:bg-slate-200 shadow-none dark:bg-neutral-800 dark:text-neutral-100 dark:hover:bg-neutral-700",
       outline:
-        "border-2 border-indigo-600 text-indigo-600 hover:bg-indigo-600 hover:text-white shadow-none dark:border-indigo-400 dark:text-indigo-400 dark:hover:bg-indigo-500 dark:hover:text-white",
+        "border-2 border-brand-600 text-brand-600 hover:bg-brand-600 hover:text-white shadow-none dark:border-brand-400 dark:text-brand-400 dark:hover:bg-brand-500 dark:hover:text-white",
       ghost:
         "text-slate-600 hover:text-slate-900 hover:bg-slate-100 shadow-none dark:text-neutral-400 dark:hover:text-neutral-100 dark:hover:bg-neutral-800",
       destructive:

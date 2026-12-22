@@ -24,6 +24,7 @@ import { KnowledgeBaseEditor } from "./components/profile/KnowledgeBaseEditor";
 import { PresetsManager } from "./components/presets/PresetsManager";
 import { SettingsView } from "./components/settings/SettingsView";
 import { JobListView } from "./components/jobs/JobListView";
+import type { JobsViewMode } from "./components/jobs/JobsViewToggle";
 import { AnalyticsDashboard } from "./components/analytics/AnalyticsDashboard";
 import { TestViewsContainer } from "./components/test-views/TestViewsContainer";
 import { ThemeToggle } from "./components/ui/ThemeToggle";
@@ -35,15 +36,36 @@ import {
   type JobRealtimeHint,
 } from "./hooks/useRealtime";
 
-type ActiveTab = "list" | "kanban" | "archive" | "analytics" | "profile" | "presets" | "settings" | "test-menu";
+type ActiveTab = "jobs" | "archive" | "analytics" | "profile" | "presets" | "settings" | "test-menu";
+
+const JOBS_VIEW_STORAGE_KEY = "kandid_jobs_view";
 
 export const App: React.FC = () => {
   const toast = useToast();
   const [activeTab, setActiveTab] = useState<ActiveTab>(() =>
     typeof window !== "undefined" && window.location.pathname === "/test-menu"
       ? "test-menu"
-      : "list"
+      : "jobs"
   );
+  const [jobsViewMode, setJobsViewMode] = useState<JobsViewMode>(() => {
+    if (typeof window === "undefined") return "list";
+    try {
+      const saved = window.localStorage.getItem(JOBS_VIEW_STORAGE_KEY);
+      return saved === "kanban" ? "kanban" : "list";
+    } catch {
+      return "list";
+    }
+  });
+
+  const handleSwitchJobsView = (mode: JobsViewMode) => {
+    setJobsViewMode(mode);
+    setActiveTab("jobs");
+    try {
+      window.localStorage.setItem(JOBS_VIEW_STORAGE_KEY, mode);
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   // Selection & Modal States
   const [selectedJob, setSelectedJob] = useState<
@@ -367,15 +389,15 @@ export const App: React.FC = () => {
         <div className="flex items-center justify-between max-w-[1800px] mx-auto">
           {/* Logo & Brand */}
           <div className="flex items-center gap-3">
-            <div className="h-9 w-9 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-600 flex items-center justify-center text-white shadow-none">
+            <div className="h-9 w-9 rounded-xl bg-gradient-to-tr from-brand-600 to-brand-400 flex items-center justify-center text-white shadow-none">
               <Briefcase className="h-5 w-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-lg font-black tracking-tight text-slate-900 dark:text-white">
-                  Kandid<span className="text-indigo-600 dark:text-indigo-400">Flow</span>
+                  Kandid<span className="text-brand-600 dark:text-brand-400">Flow</span>
                 </span>
-                <span className="rounded-full bg-indigo-50 dark:bg-indigo-950/60 px-2.5 py-0.5 text-[10px] font-bold text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/70">
+                <span className="rounded-full bg-brand-50 dark:bg-brand-950/60 px-2.5 py-0.5 text-[10px] font-bold text-brand-700 dark:text-brand-300 border border-brand-200/70 dark:border-brand-800/70">
                   v1.1
                 </span>
 
@@ -420,28 +442,19 @@ export const App: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => setActiveTab("list")}
+                onClick={() => setActiveTab("jobs")}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-                  activeTab === "list"
-                    ? "bg-indigo-600 text-white shadow-none"
+                  activeTab === "jobs"
+                    ? "bg-brand-600 text-white shadow-none"
                     : "text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-neutral-800"
                 }`}
               >
-                <List className="h-4 w-4" />
-                <span className="hidden sm:inline">Lista ofert</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab("kanban")}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-                  activeTab === "kanban"
-                    ? "bg-indigo-600 text-white shadow-none"
-                    : "text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-neutral-800"
-                }`}
-              >
-                <LayoutDashboard className="h-4 w-4" />
-                <span className="hidden sm:inline">Tablica ofert</span>
+                {jobsViewMode === "kanban" ? (
+                  <LayoutDashboard className="h-4 w-4" />
+                ) : (
+                  <List className="h-4 w-4" />
+                )}
+                <span className="hidden sm:inline">Oferty</span>
               </button>
 
               <button
@@ -449,7 +462,7 @@ export const App: React.FC = () => {
                 onClick={() => setActiveTab("archive")}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                   activeTab === "archive"
-                    ? "bg-indigo-600 text-white shadow-none"
+                    ? "bg-brand-600 text-white shadow-none"
                     : "text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-neutral-800"
                 }`}
               >
@@ -462,7 +475,7 @@ export const App: React.FC = () => {
                 onClick={() => setActiveTab("analytics")}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                   activeTab === "analytics"
-                    ? "bg-indigo-600 text-white shadow-none"
+                    ? "bg-brand-600 text-white shadow-none"
                     : "text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-neutral-800"
                 }`}
               >
@@ -475,7 +488,7 @@ export const App: React.FC = () => {
                 onClick={() => setActiveTab("profile")}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                   activeTab === "profile"
-                    ? "bg-indigo-600 text-white shadow-none"
+                    ? "bg-brand-600 text-white shadow-none"
                     : "text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-neutral-800"
                 }`}
               >
@@ -488,7 +501,7 @@ export const App: React.FC = () => {
                 onClick={() => setActiveTab("presets")}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                   activeTab === "presets"
-                    ? "bg-indigo-600 text-white shadow-none"
+                    ? "bg-brand-600 text-white shadow-none"
                     : "text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-neutral-800"
                 }`}
               >
@@ -501,7 +514,7 @@ export const App: React.FC = () => {
                 onClick={() => setActiveTab("settings")}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                   activeTab === "settings"
-                    ? "bg-indigo-600 text-white shadow-none"
+                    ? "bg-brand-600 text-white shadow-none"
                     : "text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-neutral-800"
                 }`}
               >
@@ -514,8 +527,8 @@ export const App: React.FC = () => {
                 onClick={() => setActiveTab("test-menu")}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                   activeTab === "test-menu"
-                    ? "bg-indigo-600 text-white shadow-none"
-                    : "text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-neutral-800"
+                    ? "bg-brand-600 text-white shadow-none"
+                    : "text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-neutral-800"
                 }`}
                 title="Sandbox testowania stylów UI (/test-menu)"
               >
@@ -534,40 +547,38 @@ export const App: React.FC = () => {
 
       {/* Main App Container */}
       <main className="flex-1 max-w-[1800px] mx-auto w-full px-4 sm:px-6 py-6">
-        {/* Upcoming Interviews / Recruitment Events Widget (shared between Kanban and List views) */}
-        <div
-          className={
-            activeTab === "kanban" || activeTab === "list" ? "mb-6" : "hidden"
-          }
-        >
+        {/* Upcoming Interviews / Recruitment Events Widget (shared across List and Kanban modes) */}
+        <div className={activeTab === "jobs" ? "mb-6" : "hidden"}>
           <UpcomingEventsWidget
             onSelectJob={handleSelectJobById}
             refreshTrigger={refreshTrigger}
-            isActive={activeTab === "kanban" || activeTab === "list"}
+            isActive={activeTab === "jobs"}
           />
         </div>
 
         {/* Tab Views */}
-        <div className={activeTab === "kanban" ? "block" : "hidden"}>
+        <div className={activeTab === "jobs" && jobsViewMode === "kanban" ? "block" : "hidden"}>
           <KanbanBoard
             onSelectJob={handleSelectJob}
             onGenerateCV={handleOpenCVGenerator}
             refreshTrigger={refreshTrigger}
-            isActive={activeTab === "kanban"}
+            isActive={activeTab === "jobs" && jobsViewMode === "kanban"}
             jobRealtimeHints={jobRealtimeHints}
-            onSwitchView={(v) => setActiveTab(v)}
+            viewMode={jobsViewMode}
+            onSwitchView={handleSwitchJobsView}
           />
         </div>
 
-        <div className={activeTab === "list" ? "block" : "hidden"}>
+        <div className={activeTab === "jobs" && jobsViewMode === "list" ? "block" : "hidden"}>
           <JobListView
             isArchive={false}
-            isActive={activeTab === "list"}
+            isActive={activeTab === "jobs" && jobsViewMode === "list"}
             onSelectJob={handleSelectJob}
             onGenerateCV={handleOpenCVGenerator}
             refreshTrigger={refreshTrigger}
             jobRealtimeHints={jobRealtimeHints}
-            onSwitchView={(v) => setActiveTab(v)}
+            viewMode={jobsViewMode}
+            onSwitchView={handleSwitchJobsView}
           />
         </div>
 
@@ -579,7 +590,6 @@ export const App: React.FC = () => {
             onGenerateCV={handleOpenCVGenerator}
             refreshTrigger={refreshTrigger}
             jobRealtimeHints={jobRealtimeHints}
-            onSwitchView={(v) => setActiveTab(v)}
           />
         </div>
 

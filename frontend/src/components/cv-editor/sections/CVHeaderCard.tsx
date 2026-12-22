@@ -36,7 +36,7 @@ export const CVHeaderCard: React.FC<CVHeaderCardProps> = React.memo(
           onClick={onToggleExpand}
         >
           <div className="flex items-center gap-2">
-            <User className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+            <User className="h-4 w-4 text-brand-600 dark:text-brand-400" />
             <h3 className="font-semibold text-sm text-slate-900 dark:text-neutral-100">
               Nagłówek dokumentu i dane kontaktowe
             </h3>
@@ -92,9 +92,9 @@ export const CVHeaderCard: React.FC<CVHeaderCardProps> = React.memo(
                       <button
                         type="button"
                         onClick={onApplySuggestedJobTitle}
-                        className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 rounded-xl border border-indigo-200 dark:border-indigo-800 transition-colors cursor-pointer shadow-none"
+                        className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-brand-700 dark:text-brand-300 bg-brand-50 dark:bg-brand-950/50 hover:bg-brand-100 dark:hover:bg-brand-900/60 rounded-xl border border-brand-200 dark:border-brand-800 transition-colors cursor-pointer shadow-none"
                       >
-                        <Sparkles className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+                        <Sparkles className="h-3.5 w-3.5 text-brand-600 dark:text-brand-400" />
                         <span>
                           Użyj z oferty:{" "}
                           <strong className="font-semibold">{suggestedJobTitle}</strong>

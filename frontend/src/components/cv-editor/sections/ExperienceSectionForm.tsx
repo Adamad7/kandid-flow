@@ -160,7 +160,7 @@ export const ExperienceSectionForm: React.FC<ExperienceSectionFormProps> = React
             size="sm"
             variant="outline"
             onClick={handleAddItem}
-            className="text-xs h-8 border-2 border-indigo-600 text-indigo-600 dark:border-indigo-500 dark:text-indigo-400 rounded-xl"
+            className="text-xs h-8 border-2 border-brand-600 text-brand-600 dark:border-brand-500 dark:text-brand-400 rounded-xl"
           >
             <Plus className="h-3.5 w-3.5 mr-1" />
             Dodaj stanowisko

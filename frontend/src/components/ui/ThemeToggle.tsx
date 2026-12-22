@@ -19,7 +19,7 @@ export const ThemeToggle: React.FC<ThemeToggleProps> = ({ className }) => {
       title={isDark ? "Przełącz na tryb jasny" : "Przełącz na tryb ciemny"}
       onClick={toggleTheme}
       className={cn(
-        "relative inline-flex h-[36px] w-[72px] shrink-0 items-center rounded-full border border-slate-300/80 dark:border-neutral-800 bg-slate-200/90 dark:bg-neutral-950 p-1 transition-colors duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 hover:border-slate-400/80 dark:hover:border-neutral-700 cursor-pointer shadow-inner",
+        "relative inline-flex h-[36px] w-[72px] shrink-0 items-center rounded-full border border-slate-300/80 dark:border-neutral-800 bg-slate-200/90 dark:bg-neutral-950 p-1 transition-colors duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 hover:border-slate-400/80 dark:hover:border-neutral-700 cursor-pointer shadow-inner",
         className
       )}
     >
@@ -50,12 +50,12 @@ export const ThemeToggle: React.FC<ThemeToggleProps> = ({ className }) => {
         className={cn(
           "pointer-events-none flex h-7 w-7 items-center justify-center rounded-full shadow-md border transition-transform duration-300 ease-in-out",
           isDark
-            ? "translate-x-[36px] bg-neutral-850 dark:bg-neutral-800 border-neutral-700 text-indigo-400"
+            ? "translate-x-[36px] bg-neutral-850 dark:bg-neutral-800 border-neutral-700 text-brand-400"
             : "translate-x-0 bg-white border-slate-200/90 text-amber-500"
         )}
       >
         {isDark ? (
-          <Moon className="h-4 w-4 fill-indigo-400/30 text-indigo-400" />
+          <Moon className="h-4 w-4 fill-brand-400/30 text-brand-400" />
         ) : (
           <Sun className="h-4 w-4 fill-amber-400/30 text-amber-500" />
         )}

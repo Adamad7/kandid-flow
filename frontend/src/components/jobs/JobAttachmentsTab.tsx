@@ -147,10 +147,10 @@ export const JobAttachmentsTab: React.FC<JobAttachmentsTabProps> = ({
       {isFormOpen && (
         <form
           onSubmit={handleUpload}
-          className="rounded-2xl border-2 border-indigo-200 bg-indigo-50/50 p-4 dark:border-indigo-900/60 dark:bg-neutral-900 space-y-3 shadow-none animate-in fade-in duration-150"
+          className="rounded-2xl border-2 border-brand-200 bg-brand-50/50 p-4 dark:border-brand-900/60 dark:bg-neutral-900 space-y-3 shadow-none animate-in fade-in duration-150"
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-indigo-950 dark:text-indigo-200">
+            <span className="text-xs font-bold text-brand-950 dark:text-brand-200">
               Wgraj nowy dokument do oferty
             </span>
             <button
@@ -175,7 +175,7 @@ export const JobAttachmentsTab: React.FC<JobAttachmentsTabProps> = ({
                   setSelectedFile(e.target.files[0]);
                 }
               }}
-              className="block w-full text-xs text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-indigo-100 file:text-indigo-800 hover:file:bg-indigo-200 dark:file:bg-indigo-950 dark:file:text-indigo-200"
+              className="block w-full text-xs text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-brand-100 file:text-brand-800 hover:file:bg-brand-200 dark:file:bg-brand-950 dark:file:text-brand-200"
             />
           </div>
 
@@ -219,7 +219,7 @@ export const JobAttachmentsTab: React.FC<JobAttachmentsTabProps> = ({
       {/* Attachments List */}
       {isLoading ? (
         <div className="py-8 text-center text-xs text-slate-400 dark:text-neutral-500">
-          <RefreshCw className="h-5 w-5 animate-spin mx-auto text-indigo-600 mb-2" />
+          <RefreshCw className="h-5 w-5 animate-spin mx-auto text-brand-600 mb-2" />
           Ładowanie załączników...
         </div>
       ) : attachments.length === 0 ? (
@@ -248,7 +248,7 @@ export const JobAttachmentsTab: React.FC<JobAttachmentsTabProps> = ({
                 className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/70 border border-slate-200/80 rounded-xl dark:bg-neutral-950/60 dark:border-transparent transition-colors"
               >
                 <div className="flex items-start gap-3 min-w-0">
-                  <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400 shrink-0 mt-0.5">
+                  <div className="p-2 rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-950/60 dark:text-brand-400 shrink-0 mt-0.5">
                     <FileText className="h-4 w-4" />
                   </div>
 
@@ -337,7 +337,7 @@ export const JobAttachmentsTab: React.FC<JobAttachmentsTabProps> = ({
               <a
                 href={api.attachments.getDownloadUrl(jobOfferId, previewAttachment.id)}
                 download={previewAttachment.file_name}
-                className="inline-flex items-center gap-1 text-indigo-600 dark:text-indigo-400 hover:underline font-semibold"
+                className="inline-flex items-center gap-1 text-brand-600 dark:text-brand-400 hover:underline font-semibold"
               >
                 <Download className="h-3.5 w-3.5" />
                 Pobierz kopię

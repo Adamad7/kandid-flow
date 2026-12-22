@@ -252,8 +252,8 @@ export const AddManualJobModal: React.FC<AddManualJobModalProps> = ({
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* AI Auto-fill Info Banner */}
-        <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/70 px-3.5 py-3 flex items-start gap-3 text-xs text-indigo-950 dark:border-transparent dark:bg-indigo-950/35 dark:text-indigo-200">
-          <Sparkles className="h-4 w-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
+        <div className="rounded-xl border border-brand-200/80 bg-brand-50/70 px-3.5 py-3 flex items-start gap-3 text-xs text-brand-950 dark:border-transparent dark:bg-brand-950/35 dark:text-brand-200">
+          <Sparkles className="h-4 w-4 text-brand-600 dark:text-brand-400 shrink-0 mt-0.5" />
           <p className="leading-relaxed">
             Wklej pełną treść ogłoszenia w polu{" "}
             <span className="font-semibold">Opis oferty</span> — AI automatycznie

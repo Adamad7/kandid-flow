@@ -119,7 +119,7 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
           onWheel={onWheel}
           style={{ fieldSizing: "content", ...style } as React.CSSProperties}
           className={cn(
-            "flex w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950 px-3.5 py-2.5 text-sm leading-relaxed text-slate-900 dark:text-white shadow-none outline-none focus:outline-none placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:bg-white dark:focus:bg-neutral-950 focus:border-indigo-500 dark:focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/20 dark:focus:ring-indigo-500/40 transition-colors disabled:cursor-not-allowed disabled:opacity-50 resize-none overflow-hidden",
+            "flex w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950 px-3.5 py-2.5 text-sm leading-relaxed text-slate-900 dark:text-white shadow-none outline-none focus:outline-none placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:bg-white dark:focus:bg-neutral-950 focus:border-brand-500 dark:focus:border-brand-500/50 focus:ring-2 focus:ring-brand-500/20 dark:focus:ring-brand-500/40 transition-colors disabled:cursor-not-allowed disabled:opacity-50 resize-none overflow-hidden",
             error && "border-rose-500 focus:border-rose-500 focus:ring-rose-500/20 dark:border-rose-500",
             className
           )}
