@@ -507,6 +507,10 @@ def build_strict_llm_schema(model: type[BaseModel]) -> dict[str, Any]:
         for k, v in working.items():
             if k in ("$defs", "title", "default"):
                 continue
+            if k == "const":
+                if "enum" not in working:
+                    cleaned["enum"] = [v]
+                continue
             if k == "properties" and isinstance(v, dict):
                 cleaned["properties"] = {
                     prop_name: _resolve(prop_schema, seen_refs)

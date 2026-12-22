@@ -829,6 +829,165 @@ async def test_refine_block_validation_json_prompt_and_db_persistence(
 
 
 @pytest.mark.asyncio
+async def test_refine_block_prevents_custom_fallback_wipe_and_uses_strict_schema(
+    async_client: httpx.AsyncClient,
+    sample_job_offer: JobOffer,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """Verify refine_block never wipes title/data via CustomSectionBlock fallback or empty LLM."""
+    captured_schemas: list[dict[str, Any]] = []
+
+    def _assert_strict_schema(node: Any) -> None:
+        if isinstance(node, dict):
+            assert "$defs" not in node
+            assert "$ref" not in node
+            assert "const" not in node
+            assert "default" not in node
+            if node.get("type") == "object" and isinstance(node.get("properties"), dict):
+                assert set(node.get("required", [])) == set(node["properties"].keys())
+            for val in node.values():
+                _assert_strict_schema(val)
+        elif isinstance(node, list):
+            for item in node:
+                _assert_strict_schema(item)
+
+    initial_sections = [
+        {
+            "id": "experience",
+            "type": "experience",
+            "title": "Doświadczenie zawodowe",
+            "items": [
+                {
+                    "position": "Python Developer",
+                    "company": "Acme Corp",
+                    "location": "Warszawa",
+                    "start_date": "2022-01",
+                    "end_date": "present",
+                    "highlights": ["Built FastAPI services"],
+                }
+            ],
+        },
+        {
+            "id": "summary",
+            "type": "summary",
+            "title": "Podsumowanie zawodowe",
+            "content": "Doświadczony inżynier backendowy.",
+        },
+    ]
+
+    async def mock_gen_initial(**kwargs: Any) -> Any:
+        return {"job_title": "Python Developer", "sections": initial_sections}
+
+    monkeypatch.setattr(llm_client, "generate_json", mock_gen_initial)
+
+    preset_res = await async_client.post(
+        "/api/v1/presets",
+        json={
+            "title": "Refine Anti-Wipe Preset",
+            "language": "pl",
+            "layout_schema": initial_sections,
+        },
+    )
+    assert preset_res.status_code == 201
+    preset_id = preset_res.json()["id"]
+
+    try:
+        gen_res = await async_client.post(
+            "/api/v1/cv/generate",
+            json={"job_offer_id": str(sample_job_offer.id), "preset_id": preset_id},
+        )
+        assert gen_res.status_code == 201
+        cv_id = gen_res.json()["id"]
+
+        bad_responses: list[Any] = [
+            # 1. Malformed items (list[str]) without title previously matched CustomSectionBlock
+            {"id": "experience", "type": "experience", "items": ["Built FastAPI services"]},
+            # 2. Empty title and empty items
+            {"id": "experience", "type": "experience", "title": "", "items": []},
+            # 3. Echoed JSON schema object
+            {
+                "type": "object",
+                "title": "ExperienceSectionBlock",
+                "properties": {"id": {"type": "string"}},
+            },
+            # 4. Mutated id and type
+            {"id": "wrong_id", "type": "custom", "title": "", "content": "", "items": []},
+        ]
+
+        for bad_payload in bad_responses:
+
+            async def mock_bad(payload: Any = bad_payload, **kwargs: Any) -> Any:
+                captured_schemas.append(kwargs["response_schema"])
+                return payload
+
+            monkeypatch.setattr(llm_client, "generate_json", mock_bad)
+            res = await async_client.post(
+                f"/api/v1/cv/{cv_id}/refine-block",
+                json={"block_id": "experience", "instruction": "Ulepsz opisy"},
+            )
+            assert res.status_code == 200
+            block = res.json()["refined_block"]
+            assert block["id"] == "experience"
+            assert block["type"] == "experience"
+            assert block["title"] == "Doświadczenie zawodowe"
+            assert len(block["items"]) == 1
+            assert block["items"][0]["company"] == "Acme Corp"
+
+        # 5. Summary with empty title and empty content must preserve original
+        async def mock_empty_summary(**kwargs: Any) -> Any:
+            captured_schemas.append(kwargs["response_schema"])
+            return {"id": "summary", "type": "summary", "title": "", "content": "   "}
+
+        monkeypatch.setattr(llm_client, "generate_json", mock_empty_summary)
+        sum_res = await async_client.post(
+            f"/api/v1/cv/{cv_id}/refine-block",
+            json={"block_id": "summary", "instruction": "Skróć"},
+        )
+        assert sum_res.status_code == 200
+        sum_block = sum_res.json()["refined_block"]
+        assert sum_block["id"] == "summary"
+        assert sum_block["type"] == "summary"
+        assert sum_block["title"] == "Podsumowanie zawodowe"
+        assert sum_block["content"] == "Doświadczony inżynier backendowy."
+
+        # Verify all schemas sent to LLM were strictly inlined without $defs/$ref/const/default
+        assert len(captured_schemas) == 5
+        for schema in captured_schemas:
+            _assert_strict_schema(schema)
+
+        # 6. Valid refinement with omitted title preserves original title and saves unsaved edit
+        async def mock_valid_no_title(**kwargs: Any) -> Any:
+            assert "Nowy opis roboczy" in kwargs["user_prompt"]
+            return {
+                "id": "summary",
+                "type": "summary",
+                "title": "",
+                "content": "Zwięzłe podsumowanie backend Python.",
+            }
+
+        monkeypatch.setattr(llm_client, "generate_json", mock_valid_no_title)
+        ok_res = await async_client.post(
+            f"/api/v1/cv/{cv_id}/refine-block",
+            json={
+                "block_id": "summary",
+                "instruction": "Skróć",
+                "current_block": {
+                    "id": "summary",
+                    "type": "summary",
+                    "title": "Podsumowanie zawodowe",
+                    "content": "Nowy opis roboczy",
+                },
+            },
+        )
+        assert ok_res.status_code == 200
+        ok_block = ok_res.json()["refined_block"]
+        assert ok_block["title"] == "Podsumowanie zawodowe"
+        assert ok_block["content"] == "Zwięzłe podsumowanie backend Python."
+    finally:
+        await async_client.delete(f"/api/v1/presets/{preset_id}")
+
+
+@pytest.mark.asyncio
 async def test_enable_thinking_none_uses_settings_timeout_and_targeted_mode_locks_sections(
     async_client: httpx.AsyncClient,
     sample_job_offer: JobOffer,

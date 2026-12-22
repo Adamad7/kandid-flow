@@ -35,6 +35,7 @@ from app.schemas.candidate import (
     SkillsSectionBlock,
     SummarySectionBlock,
     TrainingsSectionBlock,
+    build_strict_llm_schema,
 )
 from app.schemas.cv import CVGenerateRequest, CVLayoutSchema, CVTailoredLLMOutput
 from app.services.cv_prompts import (
@@ -1111,6 +1112,29 @@ def _ground_custom(
     }
 
 
+def _has_meaningful_block_data(block: dict[str, Any], block_type: str) -> bool:
+    """Return True if a CV section block contains non-empty content or items."""
+    content = block.get("content")
+    has_content = isinstance(content, str) and bool(content.strip())
+    items = block.get("items")
+    has_items = isinstance(items, list) and len(items) > 0
+
+    if block_type in ("summary", "clause"):
+        return has_content
+    if block_type in (
+        "skills",
+        "experience",
+        "projects",
+        "education",
+        "certificates",
+        "languages",
+        "trainings",
+        "achievements",
+    ):
+        return has_items
+    return has_content or has_items
+
+
 class CVGeneratorService:
     """Service handling AI resume synthesis, archetype baseline resolution, and versioning."""
 
@@ -1753,8 +1777,11 @@ class CVGeneratorService:
                 target_block = copy.deepcopy(sec)
                 break
 
-        if target_block is None and current_block is not None:
-            target_block = current_block.model_dump(mode="json")
+        if current_block is not None:
+            current_dump = current_block.model_dump(mode="json")
+            current_id = current_dump.get("id") or current_dump.get("type")
+            if target_block is None or current_id == block_id:
+                target_block = current_dump
         elif target_block is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -1762,8 +1789,11 @@ class CVGeneratorService:
             )
 
         target_type = str(target_block.get("type") or block_id)
+        original_title = (
+            target_block.get("title") if isinstance(target_block.get("title"), str) else ""
+        )
         block_model_cls = _BLOCK_MODEL_MAP.get(target_type, CustomSectionBlock)
-        block_schema = block_model_cls.model_json_schema()
+        block_schema = build_strict_llm_schema(block_model_cls)
 
         system_prompt = (
             "You are an ATS Resume Editor and Expert Career Strategist. Refine a single resume "
@@ -1777,8 +1807,10 @@ class CVGeneratorService:
             "candidate's past history unless explicitly in their knowledge base.\n"
             "3. STRATEGIC ATS TAILORING: Emphasize genuine candidate skills, achievements, and "
             "keywords that match the job requirements (must-have, nice-to-have, tech stack).\n"
-            "4. SCHEMA INTEGRITY: Maintain the exact JSON structure and fields of the target block "
-            "(id, type, title, and its internal fields like items, content, etc.).\n"
+            "4. SCHEMA INTEGRITY: Return the COMPLETE refined section block with exact 'id', "
+            "'type', non-empty 'title', and ALL internal fields ('items', 'content', etc.) "
+            "matching the target block schema. NEVER return an empty section, empty title, "
+            "or schema metadata.\n"
             "5. Return ONLY a valid JSON object representing the refined section block."
         )
 
@@ -1802,9 +1834,10 @@ class CVGeneratorService:
             "Refine the above section block JSON following all factual grounding rules."
         )
 
-        fallback_block = copy.deepcopy(target_block)
-        if "content" in fallback_block and isinstance(fallback_block["content"], str):
-            fallback_block["content"] = f"{fallback_block['content'].rstrip('. ')}. ({instruction})"
+        original_block = copy.deepcopy(target_block)
+        original_block["id"] = block_id
+        original_block["type"] = target_type
+        original_has_data = _has_meaningful_block_data(original_block, target_type)
 
         provider = llm_provider if llm_provider != "default" else None
 
@@ -1812,7 +1845,7 @@ class CVGeneratorService:
             refined = await llm_client.generate_json(
                 system_prompt=system_prompt,
                 user_prompt=user_prompt,
-                fallback_data=fallback_block,
+                fallback_data=original_block,
                 provider=provider,
                 model=llm_model,
                 enable_thinking=enable_thinking,
@@ -1822,31 +1855,60 @@ class CVGeneratorService:
                 ai_model_id=ai_model_id,
             )
         except Exception as e:
-            logger.warning("LLM block refinement failed, falling back to deterministic: %s", e)
-            refined = fallback_block
+            logger.warning("LLM block refinement failed, preserving original block: %s", e)
+            refined = copy.deepcopy(original_block)
 
-        if not isinstance(refined, dict) or ("type" not in refined and "id" not in refined):
-            refined = copy.deepcopy(fallback_block)
+        def _validated_original() -> dict[str, Any]:
+            try:
+                return block_model_cls.model_validate(original_block).model_dump(mode="json")
+            except ValidationError:
+                block_adapter = TypeAdapter(CandidateSectionBlock)
+                return block_adapter.validate_python(original_block).model_dump(mode="json")
 
-        if "id" not in refined:
-            refined["id"] = block_id
-        if "type" not in refined and "type" in target_block:
-            refined["type"] = target_block["type"]
-
-        block_adapter = TypeAdapter(CandidateSectionBlock)
-        try:
-            validated_block = block_adapter.validate_python(refined)
-            refined_dict = validated_block.model_dump(mode="json")
-        except ValidationError as val_err:
+        did_apply_refinement = False
+        if not isinstance(refined, dict) or (
+            refined.get("type") == "object" and "properties" in refined
+        ):
             logger.warning(
-                "Refined block '%s' failed Pydantic validation, using fallback: %s",
+                "Refined block '%s' was not a valid section object (received %s), "
+                "preserving original block",
                 block_id,
-                val_err,
+                type(refined).__name__,
             )
-            validated_fallback = block_adapter.validate_python(fallback_block)
-            refined_dict = validated_fallback.model_dump(mode="json")
+            refined_dict = _validated_original()
+        else:
+            candidate_block = copy.deepcopy(refined)
+            candidate_block["id"] = block_id
+            candidate_block["type"] = target_type
 
-        if target_idx >= 0:
+            refined_title = candidate_block.get("title")
+            if (not isinstance(refined_title, str) or not refined_title.strip()) and original_title:
+                candidate_block["title"] = original_title
+
+            try:
+                # Validate strictly against the target block class so malformed standard
+                # blocks never silently downgrade to CustomSectionBlock via union fallback.
+                validated_block = block_model_cls.model_validate(candidate_block)
+                refined_dict = validated_block.model_dump(mode="json")
+                if original_has_data and not _has_meaningful_block_data(refined_dict, target_type):
+                    logger.warning(
+                        "Refined block '%s' came back empty while original had data; "
+                        "preserving original block",
+                        block_id,
+                    )
+                    refined_dict = _validated_original()
+                else:
+                    did_apply_refinement = True
+            except ValidationError as val_err:
+                logger.warning(
+                    "Refined block '%s' failed strict %s validation, preserving original block: %s",
+                    block_id,
+                    block_model_cls.__name__,
+                    val_err,
+                )
+                refined_dict = _validated_original()
+
+        if target_idx >= 0 and did_apply_refinement:
             sections[target_idx] = refined_dict
             layout["sections"] = sections
             cv_version.layout_schema = layout
