@@ -399,7 +399,7 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({
                   {data.portals.map((p) => (
                     <tr
                       key={p.portal}
-                      className="hover:bg-slate-50/60 dark:hover:bg-neutral-850/60 transition-colors"
+                      className="hover:bg-slate-50/60 dark:hover:bg-neutral-800/35 transition-colors"
                     >
                       <td className="px-5 py-3 font-semibold text-slate-900 dark:text-neutral-100">
                         {p.label}

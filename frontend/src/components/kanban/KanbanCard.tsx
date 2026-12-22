@@ -111,7 +111,7 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
           ? "border-2 border-indigo-400 bg-indigo-50/20 dark:border-indigo-600 dark:bg-indigo-950/20 animate-pulse"
           : isQueued
           ? "border-2 border-amber-300 bg-amber-50/20 dark:border-amber-700/80 dark:bg-amber-950/15"
-          : "border-slate-200/80 hover:border-indigo-400 hover:bg-slate-50/60 dark:border-neutral-800 dark:hover:border-neutral-700 dark:hover:bg-neutral-850"
+          : "border-slate-200/80 hover:border-indigo-400 hover:bg-slate-50/60 dark:border-transparent dark:hover:border-neutral-700 dark:hover:bg-neutral-800/35"
       }`}
     >
       {/* Top Header: Language, Badges & Rating */}
@@ -164,7 +164,7 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
 
           {showMenu && (
             <div
-              className="absolute right-0 top-8 z-20 w-48 rounded-2xl border border-slate-200/80 bg-white py-2 shadow-xl dark:border-neutral-800 dark:bg-neutral-900"
+              className="absolute right-0 top-8 z-20 w-48 rounded-2xl border border-slate-200/80 bg-white py-2 shadow-xl dark:border-transparent dark:bg-neutral-900"
               onClick={(e) => e.stopPropagation()}
             >
               <button
@@ -254,7 +254,7 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
                     setShowMenu(false);
                     onStatusChange(job, e.target.value as JobStatusType);
                   }}
-                  className="w-full text-xs rounded-xl border border-slate-200 bg-white py-1.5 px-2 text-slate-700 dark:border-neutral-700 dark:bg-neutral-950 dark:text-white cursor-pointer"
+                  className="w-full text-xs rounded-xl border border-slate-200 dark:border-transparent bg-white dark:bg-neutral-950 py-1.5 px-2 text-slate-700 dark:text-white outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-indigo-500 dark:focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/20 dark:focus:ring-indigo-500/40 transition-colors cursor-pointer"
                 >
                   <option value="inbox">Do przetworzenia</option>
                   <option value="ready">Gotowe</option>

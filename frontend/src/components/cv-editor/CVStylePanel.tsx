@@ -570,7 +570,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
                           });
                         }
                       }}
-                      className="w-16 h-8 text-center text-xs font-mono font-bold rounded-xl border border-slate-200 bg-white dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-100 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 shadow-none"
+                      className="w-16 h-8 text-center text-xs font-mono font-bold rounded-xl border border-slate-200 dark:border-transparent bg-white dark:bg-neutral-950 dark:text-neutral-100 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-indigo-500 dark:focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/20 dark:focus:ring-indigo-500/40 transition-colors shadow-none"
                     />
                   </div>
                 </div>
@@ -591,7 +591,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
 
         <div className="space-y-4">
           {/* 1. Wysokość linii nagłówków */}
-          <div className="space-y-1.5 p-3.5 rounded-xl bg-slate-50/60 dark:bg-neutral-950 border border-slate-200/80 dark:border-neutral-800">
+          <div className="space-y-1.5 p-3.5 rounded-xl bg-slate-50/60 dark:bg-neutral-950 border border-slate-200/80 dark:border-transparent">
             <div className="flex items-center justify-between">
               <label className="text-xs font-semibold text-slate-700 dark:text-neutral-300">
                 Wysokość linii nagłówków
@@ -669,7 +669,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
                     });
                   }
                 }}
-                className="w-16 h-8 text-center text-xs font-mono font-medium rounded-xl border border-slate-200 bg-white dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-indigo-500 shadow-none"
+                className="w-16 h-8 text-center text-xs font-mono font-medium rounded-xl border border-slate-200 dark:border-transparent bg-white dark:bg-neutral-950 dark:text-neutral-100 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-indigo-500 dark:focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/20 dark:focus:ring-indigo-500/40 transition-colors shadow-none"
               />
             </div>
             <p className="text-[10px] text-slate-400 dark:text-neutral-500">
@@ -678,7 +678,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
           </div>
 
           {/* 2. Wysokość linii tekstu sekcji */}
-          <div className="space-y-1.5 p-3.5 rounded-xl bg-slate-50/60 dark:bg-neutral-950 border border-slate-200/80 dark:border-neutral-800">
+          <div className="space-y-1.5 p-3.5 rounded-xl bg-slate-50/60 dark:bg-neutral-950 border border-slate-200/80 dark:border-transparent">
             <div className="flex items-center justify-between">
               <label className="text-xs font-semibold text-slate-700 dark:text-neutral-300">
                 Wysokość linii tekstu sekcji
@@ -756,7 +756,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
                     });
                   }
                 }}
-                className="w-16 h-8 text-center text-xs font-mono font-medium rounded-xl border border-slate-200 bg-white dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-indigo-500 shadow-none"
+                className="w-16 h-8 text-center text-xs font-mono font-medium rounded-xl border border-slate-200 dark:border-transparent bg-white dark:bg-neutral-950 dark:text-neutral-100 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-indigo-500 dark:focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/20 dark:focus:ring-indigo-500/40 transition-colors shadow-none"
               />
             </div>
             <p className="text-[10px] text-slate-400 dark:text-neutral-500">
@@ -765,7 +765,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
           </div>
 
           {/* 3. Odstęp między sekcjami */}
-          <div className="space-y-1.5 p-3.5 rounded-xl bg-slate-50/60 dark:bg-neutral-950 border border-slate-200/80 dark:border-neutral-800">
+          <div className="space-y-1.5 p-3.5 rounded-xl bg-slate-50/60 dark:bg-neutral-950 border border-slate-200/80 dark:border-transparent">
             <div className="flex items-center justify-between">
               <div>
                 <label className="text-xs font-semibold text-slate-700 dark:text-neutral-300">
@@ -848,7 +848,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
                     });
                   }
                 }}
-                className="w-16 h-8 text-center text-xs font-mono font-medium rounded-xl border border-slate-200 bg-white dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-indigo-500 shadow-none"
+                className="w-16 h-8 text-center text-xs font-mono font-medium rounded-xl border border-slate-200 dark:border-transparent bg-white dark:bg-neutral-950 dark:text-neutral-100 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-indigo-500 dark:focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/20 dark:focus:ring-indigo-500/40 transition-colors shadow-none"
               />
             </div>
             <p className="text-[10px] text-slate-400 dark:text-neutral-500">
@@ -857,7 +857,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
           </div>
 
           {/* 4. Marginesy boczne (lewy / prawy) */}
-          <div className="space-y-1.5 p-3.5 rounded-xl bg-slate-50/60 dark:bg-neutral-950 border border-slate-200/80 dark:border-neutral-800">
+          <div className="space-y-1.5 p-3.5 rounded-xl bg-slate-50/60 dark:bg-neutral-950 border border-slate-200/80 dark:border-transparent">
             <div className="flex items-center justify-between">
               <label className="text-xs font-semibold text-slate-700 dark:text-neutral-300">
                 Marginesy boczne (lewy / prawy)
@@ -935,7 +935,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
                     });
                   }
                 }}
-                className="w-16 h-8 text-center text-xs font-mono font-medium rounded-xl border border-slate-200 bg-white dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-indigo-500 shadow-none"
+                className="w-16 h-8 text-center text-xs font-mono font-medium rounded-xl border border-slate-200 dark:border-transparent bg-white dark:bg-neutral-950 dark:text-neutral-100 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-indigo-500 dark:focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/20 dark:focus:ring-indigo-500/40 transition-colors shadow-none"
               />
             </div>
             <p className="text-[10px] text-slate-400 dark:text-neutral-500">
@@ -944,7 +944,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
           </div>
 
           {/* 5. Marginesy pionowe (górny / dolny) */}
-          <div className="space-y-1.5 p-3.5 rounded-xl bg-slate-50/60 dark:bg-neutral-950 border border-slate-200/80 dark:border-neutral-800">
+          <div className="space-y-1.5 p-3.5 rounded-xl bg-slate-50/60 dark:bg-neutral-950 border border-slate-200/80 dark:border-transparent">
             <div className="flex items-center justify-between">
               <label className="text-xs font-semibold text-slate-700 dark:text-neutral-300">
                 Marginesy pionowe (górny / dolny)
@@ -1022,7 +1022,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
                     });
                   }
                 }}
-                className="w-16 h-8 text-center text-xs font-mono font-medium rounded-xl border border-slate-200 bg-white dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-indigo-500 shadow-none"
+                className="w-16 h-8 text-center text-xs font-mono font-medium rounded-xl border border-slate-200 dark:border-transparent bg-white dark:bg-neutral-950 dark:text-neutral-100 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-indigo-500 dark:focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/20 dark:focus:ring-indigo-500/40 transition-colors shadow-none"
               />
             </div>
             <p className="text-[10px] text-slate-400 dark:text-neutral-500">

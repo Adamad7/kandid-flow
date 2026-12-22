@@ -355,11 +355,11 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       maxWidth="4xl"
-      className="p-0 overflow-hidden w-full max-w-4xl h-[85vh] max-h-[85vh] flex flex-col"
+      className="p-0 overflow-hidden w-full max-w-4xl h-[85vh] max-h-[85vh] flex flex-col bg-clip-padding bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(199,210,254,0.85)_0%,rgba(224,231,255,0.40)_45%,transparent_100%)] dark:bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(67,56,202,0.50)_0%,rgba(49,46,129,0.22)_45%,transparent_100%)]"
       contentClassName="p-0 flex flex-col flex-1 min-h-0 overflow-hidden h-full"
     >
       {/* Header Container */}
-      <div className="bg-slate-50/90 border-b border-slate-200/80 px-6 pt-5 pb-4 shrink-0 dark:bg-neutral-900 dark:border-neutral-800/70">
+      <div className="bg-transparent border-b border-slate-200/60 px-6 pt-6 pb-4 shrink-0 dark:border-neutral-800/60">
         {/* Row 1: Title + Close */}
         <div className="flex items-start justify-between gap-4">
           <h2 className="min-w-0 text-xl sm:text-2xl font-bold text-slate-900 dark:text-white leading-snug tracking-tight">
@@ -959,7 +959,7 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
       </div>
 
       {/* Navigation Tabs */}
-      <div className="border-b border-slate-200/80 bg-white px-6 shrink-0 dark:border-neutral-800/80 dark:bg-neutral-900">
+      <div className="border-b border-slate-200/80 bg-transparent px-6 shrink-0 dark:border-neutral-800/80">
         <nav className="flex items-center gap-1 text-xs font-semibold overflow-x-auto -mb-px">
           <button
             type="button"
@@ -1286,7 +1286,7 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
                 {cvVersions.map((v) => (
                   <div
                     key={v.id}
-                    className="p-3.5 flex items-center justify-between gap-3 bg-slate-50/70 border border-slate-200/80 rounded-xl dark:bg-neutral-950/60 dark:border-neutral-800"
+                    className="p-3.5 flex items-center justify-between gap-3 bg-slate-50/70 border border-slate-200/80 rounded-xl dark:bg-neutral-950/60 dark:border-transparent"
                   >
                     <div>
                       <div className="flex items-center gap-2">

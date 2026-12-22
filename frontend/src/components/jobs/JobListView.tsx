@@ -1042,7 +1042,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
                     value={bulkStatus}
                     onChange={(e) => setBulkStatus(e.target.value as JobStatusType)}
                     disabled={isBatchProcessing}
-                    className="h-8.5 rounded-xl border border-slate-200 dark:border-transparent bg-white dark:bg-neutral-800 px-3 py-1 text-xs text-slate-800 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-50 cursor-pointer"
+                    className="h-8.5 rounded-xl border border-slate-200 dark:border-transparent bg-white dark:bg-neutral-950 px-3 py-1 text-xs text-slate-800 dark:text-neutral-200 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-indigo-500 dark:focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/20 dark:focus:ring-indigo-500/40 transition-colors disabled:opacity-50 cursor-pointer"
                   >
                     <option value="inbox">Do przetworzenia</option>
                     <option value="ready">Gotowe do aplikacji</option>
@@ -1143,7 +1143,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
               </div>
 
               {/* Firma (NON-SORTABLE by user requirement: "poza nazwą firmy") */}
-              <div className="flex items-center text-slate-500 dark:text-slate-400 font-medium">
+              <div className="flex items-center text-slate-500 dark:text-neutral-400 font-medium">
                 <span>Firma</span>
               </div>
 
@@ -1186,25 +1186,25 @@ export const JobListView: React.FC<JobListViewProps> = ({
 
             {/* List Content */}
             {isLoading && jobs.length === 0 ? (
-              <div className="p-12 text-center text-sm text-slate-500 dark:text-slate-400">
+              <div className="p-12 text-center text-sm text-slate-500 dark:text-neutral-400">
                 <RefreshCw className="h-6 w-6 animate-spin mx-auto text-blue-600 mb-2" />
                 Ładowanie ofert pracy...
               </div>
             ) : filteredAndSortedJobs.length === 0 ? (
               <div className="p-12 text-center">
-                <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                <p className="text-sm font-medium text-slate-700 dark:text-neutral-200">
                   {isArchive && jobs.length === 0
                     ? "Archiwum jest puste"
                     : "Brak ofert spełniających podane kryteria"}
                 </p>
-                <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">
+                <p className="text-xs text-slate-400 dark:text-neutral-500 mt-1">
                   {isArchive && jobs.length === 0
                     ? "Zarchiwizowane lub wygasłe oferty pracy pojawią się w tym miejscu."
                     : "Zmień filtry wyszukiwania lub dodaj nowe ogłoszenia za pomocą wtyczki przeglądarki."}
                 </p>
               </div>
             ) : (
-              <div className="divide-y divide-slate-100 dark:divide-slate-800">
+              <div className="divide-y divide-slate-100 dark:divide-neutral-800">
                 {filteredAndSortedJobs.map((job) => {
                   const salaryText = formatSalary(
                     job.salary_min,
@@ -1384,7 +1384,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
                                 onMouseLeave={() => setWorkModelTooltip(null)}
                               >
                                 <span>{WORK_MODEL_LABELS[job.work_model] || job.work_model}</span>
-                                <HelpCircle className="h-3 w-3 inline-block shrink-0 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors" />
+                                <HelpCircle className="h-3 w-3 inline-block shrink-0 text-slate-400 hover:text-slate-600 dark:hover:text-neutral-200 transition-colors" />
                               </Badge>
                             );
                           })()
@@ -1551,7 +1551,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
                 : { top: `${activeMenu.rect.bottom + 4}px` }),
               zIndex: 9999,
             }}
-            className="w-52 rounded-2xl border border-slate-200/80 bg-white py-2 shadow-xl dark:border-neutral-800 dark:bg-neutral-900 animate-in fade-in zoom-in-95 duration-100"
+            className="w-52 rounded-2xl border border-slate-200/80 bg-white py-2 shadow-xl dark:border-transparent dark:bg-neutral-900 animate-in fade-in zoom-in-95 duration-100"
             onClick={(e) => e.stopPropagation()}
           >
             {isArchive ? (
@@ -1764,7 +1764,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
                     ? { bottom: `${window.innerHeight - rect.top + 6}px` }
                     : { top: `${rect.bottom + 6}px` }),
                 }}
-                className="pointer-events-none rounded-2xl border border-slate-200/80 bg-white p-3 text-xs shadow-xl dark:border-neutral-800 dark:bg-neutral-900 animate-in fade-in zoom-in-95 duration-100"
+                className="pointer-events-none rounded-2xl border border-slate-200/80 bg-white p-3 text-xs shadow-xl dark:border-transparent dark:bg-neutral-900 animate-in fade-in zoom-in-95 duration-100"
               >
                 <div className="flex items-center gap-1.5 font-semibold text-slate-800 dark:text-neutral-200 mb-1">
                   <HelpCircle className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
@@ -1805,7 +1805,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
                     ? { bottom: `${window.innerHeight - rect.top + 6}px` }
                     : { top: `${rect.bottom + 6}px` }),
                 }}
-                className="pointer-events-none rounded-2xl border border-slate-200/80 bg-white p-3 text-xs shadow-xl dark:border-neutral-800 dark:bg-neutral-900 animate-in fade-in zoom-in-95 duration-100"
+                className="pointer-events-none rounded-2xl border border-slate-200/80 bg-white p-3 text-xs shadow-xl dark:border-transparent dark:bg-neutral-900 animate-in fade-in zoom-in-95 duration-100"
               >
                 <div className="flex items-center gap-1.5 font-semibold text-slate-800 dark:text-neutral-200 mb-1">
                   <HelpCircle className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />

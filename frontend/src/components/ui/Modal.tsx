@@ -10,6 +10,7 @@ export interface ModalProps {
   children: React.ReactNode;
   className?: string;
   contentClassName?: string;
+  hideHeaderDivider?: boolean;
   maxWidth?: "sm" | "md" | "lg" | "xl" | "2xl" | "3xl" | "4xl" | "5xl" | "full";
 }
 
@@ -21,6 +22,7 @@ export const Modal: React.FC<ModalProps> = ({
   children,
   className,
   contentClassName,
+  hideHeaderDivider = false,
   maxWidth = "lg",
 }) => {
   useEffect(() => {
@@ -63,7 +65,7 @@ export const Modal: React.FC<ModalProps> = ({
       {/* Modal Dialog */}
       <div
         className={cn(
-          "relative z-10 w-full overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-2xl transition-all flex flex-col max-h-[90vh] dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100",
+          "relative z-10 w-full overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-2xl transition-all flex flex-col max-h-[90vh] dark:border-transparent dark:bg-neutral-900 dark:text-neutral-100",
           maxWidthStyles[maxWidth],
           className
         )}
@@ -71,7 +73,14 @@ export const Modal: React.FC<ModalProps> = ({
         aria-modal="true"
       >
         {(title || description) && (
-          <div className="flex items-start justify-between border-b border-slate-100 dark:border-neutral-800 px-6 py-4.5">
+          <div
+            className={cn(
+              "flex items-start justify-between px-6 pt-6",
+              hideHeaderDivider
+                ? "pb-2"
+                : "border-b border-slate-100 dark:border-neutral-800 pb-4"
+            )}
+          >
             <div>
               {title && (
                 <h3 className="text-lg font-bold text-slate-900 dark:text-white">

@@ -1,12 +1,9 @@
 import React, { useState, useEffect, useRef } from "react";
 import {
   Sparkles,
-  Brain,
-  Zap,
   AlertCircle,
   GitMerge,
   Replace,
-  Sliders,
   Upload,
   FileText,
   X,
@@ -21,17 +18,9 @@ import type {
   TaskModelConfig,
 } from "../../types";
 import { Button } from "../ui/Button";
-import { Input } from "../ui/Input";
-import { Select } from "../ui/Select";
 import { Textarea } from "../ui/Textarea";
 import { Modal } from "../ui/Modal";
 
-const CONTEXT_WINDOW_PRESETS = [
-  { label: "16 384 (16k)", value: 16384 },
-  { label: "32 768 (32k - domyślne)", value: 32768 },
-  { label: "65 536 (64k)", value: 65536 },
-  { label: "131 072 (128k)", value: 131072 },
-];
 
 const MAX_FILE_SIZE_BYTES = 1_048_576; // 1 MB
 const MIN_TEXT_LENGTH = 5;
@@ -87,15 +76,15 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
   const [loadedFileText, setLoadedFileText] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
 
-  const [llmEngine, setLlmEngine] = useState<string>("default");
-  const [useDefaultApiKey, setUseDefaultApiKey] = useState(true);
-  const [customApiKey, setCustomApiKey] = useState("");
-  const [customModel, setCustomModel] = useState("");
+  const [llmEngine] = useState<string>("default");
+  const [useDefaultApiKey] = useState(true);
+  const [customApiKey] = useState("");
+  const [customModel] = useState("");
   const [enableThinking, setEnableThinking] = useState(true);
   const [contextWindow, setContextWindow] = useState<number>(32768);
   const [mode, setMode] = useState<"merge" | "replace">("merge");
 
-  const [settings, setSettings] = useState<AppSettingsRead | null>(null);
+  const [, setSettings] = useState<AppSettingsRead | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -155,19 +144,6 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
     }
   };
 
-  const handleEngineChange = (nextEngine: string) => {
-    setLlmEngine(nextEngine);
-    const taskConfig = settings?.tasks_config?.knowledge_base_parsing;
-    const nextConfig = getActiveModelConfig(settings, taskConfig, nextEngine);
-    if (nextConfig) {
-      if (!hasModifiedThinkingRef.current) {
-        setEnableThinking(nextConfig.enable_thinking);
-      }
-      if (!hasModifiedContextRef.current) {
-        setContextWindow(nextConfig.context_window);
-      }
-    }
-  };
 
   const processSelectedFile = async (file: File) => {
     if (!/\.(txt|md)$/i.test(file.name)) {
@@ -201,7 +177,7 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
       setErrorMessage(null);
       setSelectedFile(file);
       setLoadedFileText(content);
-      setText(content);
+      setText("");
     } catch {
       setErrorMessage("Nie udało się odczytać zawartości wybranego pliku.");
     }
@@ -259,7 +235,7 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
   };
 
   const handleSubmit = async () => {
-    const trimmedText = text.trim();
+    const trimmedText = (selectedFile ? loadedFileText ?? "" : text).trim();
     if (!trimmedText || trimmedText.length < MIN_TEXT_LENGTH) {
       setErrorMessage("Wprowadź tekst o długości minimum 5 znaków.");
       return;
@@ -316,10 +292,7 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
         ai_model_id: selectedAiModelId,
       };
 
-      const isUnmodifiedFile =
-        selectedFile !== null && loadedFileText !== null && text === loadedFileText;
-
-      const updatedProfile = isUnmodifiedFile
+      const updatedProfile = selectedFile
         ? await api.candidate.aiFillFile(selectedFile, commonOptions)
         : await api.candidate.aiFill({
             text: trimmedText,
@@ -340,32 +313,18 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
     }
   };
 
-  const taskConfig = settings?.tasks_config?.knowledge_base_parsing;
-  const registryModels = settings?.models || [];
-  const defaultAssignedModel =
-    registryModels.find((m) => m.id === taskConfig?.primary_model_id) ||
-    (registryModels.length === 1 ? registryModels[0] : undefined);
-  const localModelName =
-    taskConfig?.local_model?.model || settings?.ollama_model || "gemma4:12b";
-  const cloudModelName =
-    taskConfig?.cloud_model?.model || settings?.api_model || "gemini-2.5-flash";
-
-  const charCount = text.length;
+  const charCount = selectedFile ? (loadedFileText?.length ?? 0) : text.length;
   const estimatedTokens = Math.ceil(charCount / 4);
   const isOverCharLimit = charCount > MAX_TEXT_LENGTH;
   const isNearContextLimit =
     contextWindow > 0 && estimatedTokens > contextWindow * 0.75;
 
-  const isFileModified =
-    selectedFile !== null && loadedFileText !== null && text !== loadedFileText;
   const fileLineCount = loadedFileText ? loadedFileText.split(/\r\n|\r|\n/).length : 0;
 
   return (
     <Modal
       isOpen={isOpen}
       onClose={handleClose}
-      title="Inteligentne uzupełnianie Bazy Wiedzy przez AI"
-      description="Wklej swoje CV, profil z LinkedIn, notatki lub wgraj plik .txt / .md — model AI automatycznie wyodrębni informacje i zorganizuje strukturę bazy wiedzy."
       maxWidth="4xl"
     >
       {isAnalyzing ? (
@@ -408,11 +367,8 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
             </div>
           )}
 
-          {/* 1. File Dropzone + Raw Textarea Input */}
+          {/* File Dropzone + Raw Textarea Input */}
           <div className="space-y-3">
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-neutral-300">
-              1. Treść źródłowa (CV, LinkedIn, projekty, notatki lub plik .txt / .md):
-            </label>
 
             <input
               ref={fileInputRef}
@@ -454,7 +410,7 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
                       <span className="font-mono">.md</span> tutaj
                     </p>
                     <p className="text-[11px] text-slate-500 dark:text-neutral-400">
-                      Maksymalny rozmiar pliku: 1 MB · Kodowanie UTF-8 · Zawartość możesz przejrzeć przed wysłaniem
+                      Maksymalny rozmiar pliku: 1 MB · Kodowanie UTF-8
                     </p>
                   </div>
                 </div>
@@ -474,23 +430,16 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
             </div>
 
             {/* Attached File Card */}
-            {selectedFile && (
+            {selectedFile ? (
               <div className="rounded-xl border border-slate-200/80 dark:border-transparent bg-white dark:bg-neutral-950 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="h-9 w-9 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
                     <FileText className="h-4 w-4" />
                   </div>
                   <div className="min-w-0 space-y-0.5">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-xs font-semibold text-slate-900 dark:text-neutral-100 truncate">
-                        {selectedFile.name}
-                      </span>
-                      {isFileModified && (
-                        <span className="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
-                          Treść zmodyfikowana — zostanie wysłana jako tekst
-                        </span>
-                      )}
-                    </div>
+                    <p className="text-xs font-semibold text-slate-900 dark:text-neutral-100 truncate">
+                      Wgrano plik: {selectedFile.name}
+                    </p>
                     <p className="text-[11px] text-slate-500 dark:text-neutral-400">
                       {formatBytes(selectedFile.size)} · {fileLineCount.toLocaleString("pl-PL")}{" "}
                       linii · {(loadedFileText?.length ?? 0).toLocaleString("pl-PL")} znaków
@@ -508,15 +457,15 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
                   Usuń plik
                 </Button>
               </div>
+            ) : (
+              <Textarea
+                placeholder="Wklej tutaj całą treść swojego CV, profil z LinkedIn, listę projektów, osiągnięć lub surowe notatki o Twoim doświadczeniu..."
+                rows={14}
+                className="min-h-[280px] font-mono text-sm leading-relaxed"
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+              />
             )}
-
-            <Textarea
-              placeholder="Wklej tutaj całą treść swojego CV, profil z LinkedIn, listę projektów, osiągnięć lub surowe notatki o Twoim doświadczeniu..."
-              rows={14}
-              className="min-h-[280px] font-mono text-sm leading-relaxed"
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-            />
 
             {/* Character & Approximate Token Counter + Warnings */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
@@ -564,184 +513,10 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
             )}
           </div>
 
-          {/* 2. AI Engine Selector */}
-          <div className="space-y-3">
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-neutral-300">
-              2. Silnik sztucznej inteligencji:
-            </label>
-            <Select
-              value={llmEngine}
-              onChange={(e) => handleEngineChange(e.target.value)}
-            >
-              <option value="default">
-                {defaultAssignedModel
-                  ? `Domyślny dla akcji (${defaultAssignedModel.name})`
-                  : "Domyślnie (zgodnie z konfiguracją systemu)"}
-              </option>
-              {registryModels.map((m) => (
-                <option key={m.id} value={`model:${m.id}`}>
-                  {m.name} ({m.kind === "local" ? "Lokalny" : "Chmura"} •{" "}
-                  {m.is_verified ? "Zweryfikowany" : "Niezweryfikowany"})
-                </option>
-              ))}
-              <option value="local">Własny model lokalny (Ollama)...</option>
-              <option value="api">Własne API w chmurze / inny klucz...</option>
-            </Select>
-
-            {/* API Options */}
-            {llmEngine === "api" && (
-              <div className="p-4 rounded-xl bg-slate-50/60 dark:bg-neutral-950 border border-slate-200/80 dark:border-transparent space-y-3">
-                <label className="flex items-center gap-2.5 cursor-pointer text-xs font-medium text-slate-700 dark:text-neutral-300">
-                  <input
-                    type="checkbox"
-                    checked={useDefaultApiKey}
-                    onChange={(e) => setUseDefaultApiKey(e.target.checked)}
-                    className="rounded-md border-slate-300 dark:border-neutral-700 text-indigo-600 focus:ring-indigo-500 h-4 w-4"
-                  />
-                  <span>Użyj domyślnego klucza API z konfiguracji serwera</span>
-                </label>
-
-                <Input
-                  label="Własny klucz API"
-                  type="password"
-                  placeholder={
-                    useDefaultApiKey
-                      ? "Aktywny klucz domyślny z pliku .env"
-                      : "Wklej swój klucz API (np. AIza... lub sk-...)"
-                  }
-                  value={customApiKey}
-                  onChange={(e) => setCustomApiKey(e.target.value)}
-                  disabled={useDefaultApiKey}
-                  helperText={
-                    useDefaultApiKey
-                      ? "Odznacz powyższy checkbox, aby podać inny klucz API."
-                      : "System automatycznie rozpozna dostawcę na podstawie formatu klucza."
-                  }
-                />
-              </div>
-            )}
-
-            {/* Optional Model Override */}
-            {(llmEngine === "local" || llmEngine === "api") && (
-              <Input
-                label="Niestandardowa nazwa modelu (Opcjonalnie)"
-                placeholder={
-                  llmEngine === "local" ? localModelName : cloudModelName
-                }
-                value={customModel}
-                onChange={(e) => setCustomModel(e.target.value)}
-                helperText={
-                  llmEngine === "local"
-                    ? `Pozostaw puste, aby zastosować aktywny model z ustawień zadania (${localModelName}).`
-                    : `Pozostaw puste, aby zastosować aktywny model z ustawień zadania (${cloudModelName}).`
-                }
-              />
-            )}
-
-            {/* Thinking / Reasoning Mode Switch */}
-            <div className="flex items-center justify-between p-3.5 rounded-xl border border-slate-200/80 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950">
-              <span className="text-xs font-semibold text-slate-700 dark:text-neutral-300">
-                Tryb pracy modelu:
-              </span>
-
-              <div className="inline-flex rounded-xl border border-slate-200 dark:border-transparent p-1 bg-slate-100 dark:bg-neutral-900 text-xs font-medium">
-                <button
-                  type="button"
-                  onClick={() => {
-                    hasModifiedThinkingRef.current = true;
-                    setEnableThinking(true);
-                  }}
-                  className={`px-3 py-1.5 rounded-lg transition-colors duration-150 flex items-center gap-1.5 select-none whitespace-nowrap font-semibold cursor-pointer outline-none focus:outline-none ${
-                    enableThinking
-                      ? "bg-indigo-600 text-white shadow-none"
-                      : "text-slate-500 hover:text-slate-800 dark:text-neutral-400 dark:hover:text-neutral-200"
-                  }`}
-                >
-                  <Brain className="h-3.5 w-3.5 shrink-0" />
-                  Tryb namysłu
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    hasModifiedThinkingRef.current = true;
-                    setEnableThinking(false);
-                  }}
-                  className={`px-3 py-1.5 rounded-lg transition-colors duration-150 flex items-center gap-1.5 select-none whitespace-nowrap font-semibold cursor-pointer outline-none focus:outline-none ${
-                    !enableThinking
-                      ? "bg-amber-500 text-white shadow-none"
-                      : "text-slate-500 hover:text-slate-800 dark:text-neutral-400 dark:hover:text-neutral-200"
-                  }`}
-                >
-                  <Zap className="h-3.5 w-3.5 shrink-0" />
-                  Natychmiastowa odpowiedź
-                </button>
-              </div>
-            </div>
-
-            {/* Context Window Configuration */}
-            <div className="p-4 rounded-xl border border-slate-200/80 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950 space-y-3">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <Sliders className="h-4 w-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
-                  <span className="text-xs font-semibold text-slate-700 dark:text-neutral-300">
-                    Rozmiar okna kontekstowego (tokeny):
-                  </span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <div className="w-32">
-                    <Input
-                      type="number"
-                      min={MIN_CONTEXT_WINDOW}
-                      max={MAX_CONTEXT_WINDOW}
-                      step={1024}
-                      value={contextWindow || ""}
-                      onChange={(e) => {
-                        hasModifiedContextRef.current = true;
-                        const val = parseInt(e.target.value, 10);
-                        setContextWindow(isNaN(val) ? 0 : val);
-                      }}
-                      className="text-right font-mono text-sm h-8 dark:bg-neutral-900"
-                      placeholder="32768"
-                    />
-                  </div>
-                  <span className="text-xs text-slate-500 dark:text-neutral-400">tok.</span>
-                </div>
-              </div>
-
-              {/* Preset pill buttons */}
-              <div className="flex flex-wrap gap-2">
-                {CONTEXT_WINDOW_PRESETS.map((preset) => {
-                  const isSelected = contextWindow === preset.value;
-                  return (
-                    <button
-                      key={preset.value}
-                      type="button"
-                      onClick={() => {
-                        hasModifiedContextRef.current = true;
-                        setContextWindow(preset.value);
-                      }}
-                      className={`px-3 py-1.5 text-xs rounded-xl font-semibold transition-all duration-150 select-none shadow-none cursor-pointer outline-none focus:outline-none ${
-                        isSelected
-                          ? "bg-indigo-600 border-2 border-indigo-600 text-white"
-                          : "border border-slate-200/80 bg-white hover:bg-slate-100 text-slate-700 dark:border-transparent dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800"
-                      }`}
-                    >
-                      {preset.label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <p className="text-xs text-slate-500 dark:text-neutral-400 leading-relaxed">
-                Domyślnie 32 768 tokenów (32k). Wyższa wartość zapobiega ucinaniu długich odpowiedzi i pozwala na swobodne generowanie toku rozumowania (thinking) przez model.
-              </p>
-            </div>
-          </div>
-
-          {/* 3. Integration Mode Selection (Merge vs Replace) */}
+          {/* 2. Integration Mode Selection (Merge vs Replace) */}
           <div className="space-y-2">
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-neutral-300">
-              3. Sposób wdrożenia zmian do bazy wiedzy:
+            <label className="block text-sm sm:text-base font-semibold text-slate-900 dark:text-neutral-100">
+              Sposób wdrożenia zmian do bazy wiedzy
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <button
@@ -796,7 +571,7 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
               type="button"
               variant="primary"
               onClick={handleSubmit}
-              disabled={!text.trim() || isOverCharLimit || isAnalyzing}
+              disabled={(!selectedFile && !text.trim()) || isOverCharLimit || isAnalyzing}
               isLoading={isAnalyzing}
               className="gap-2"
             >

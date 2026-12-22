@@ -480,7 +480,7 @@ export const App: React.FC = () => {
                 }`}
               >
                 <User className="h-4 w-4" />
-                <span className="hidden sm:inline">Moja baza wiedzy</span>
+                <span className="hidden sm:inline">Baza wiedzy</span>
               </button>
 
               <button

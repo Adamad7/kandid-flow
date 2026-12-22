@@ -50,7 +50,7 @@ export const LanguagesSectionForm: React.FC<LanguagesSectionFormProps> = React.m
           <div
             key={idx}
             data-cv-field={`section-item:${block.id}:${idx}`}
-            className="p-4 bg-slate-50/60 dark:bg-neutral-950 rounded-xl border border-slate-200/80 dark:border-neutral-800 text-xs space-y-3.5"
+            className="p-4 bg-slate-50/60 dark:bg-neutral-950 rounded-xl border border-slate-200/80 dark:border-transparent text-xs space-y-3.5"
           >
             <div className="flex items-center justify-between">
               <span className="font-semibold text-slate-800 dark:text-neutral-200">

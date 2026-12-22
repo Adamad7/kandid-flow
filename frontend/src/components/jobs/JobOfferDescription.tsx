@@ -273,7 +273,7 @@ function domNodeToReact(node: Node, key: string | number): React.ReactNode {
         return (
           <pre
             key={key}
-            className="font-mono text-xs bg-slate-100 dark:bg-neutral-900 p-3 rounded-lg overflow-x-auto my-3 text-slate-800 dark:text-neutral-200 border border-slate-200 dark:border-neutral-800"
+            className="font-mono text-xs bg-slate-100 dark:bg-neutral-900 p-3 rounded-lg overflow-x-auto my-3 text-slate-800 dark:text-neutral-200 border border-slate-200 dark:border-transparent"
           >
             {children}
           </pre>

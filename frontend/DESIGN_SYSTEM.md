@@ -32,6 +32,20 @@ This document is the authoritative visual specification for the KandidFlow web U
 - **Destructive:** Light `--destructive: 0 84.2% 60.2%`, Dark `--destructive: 0 62.8% 30.6%`.
 - **Base Radius:** `--radius: 1rem`.
 
+### Flat Panel Hierarchy (No Nested Panels)
+- **Single-Level Rule:** Use **one level of panels** over the root canvas. Avoid overusing panels and NEVER nest elevated panels inside other panels (e.g., card inside card, box inside panel).
+- **Internal Grouping:** Organize content inside a panel using whitespace, typography hierarchy, grid alignment, or subtle single-axis dividers (`border-t` / `border-b`) instead of wrapped sub-panels or extra bordered boxes.
+- **Exception:** Compact interactive controls (buttons, inputs, selects, segmented switches, pills/badges) and temporary overlays (dropdowns, tooltips, modals) are not treated as nested content panels.
+
+### Panel Header Gradient
+- **Localized Soft Fade Gradient:** All titled panels, entry cards, and detail modals (e.g., Knowledge Base entry cards, offer details modal) SHOULD apply a soft diagonal gradient starting strongest in the top-left corner that covers **only the title area and a small upper-left portion of the panel**, fading smoothly into `transparent` with **no sharp cutoff strip or bottom divider line**:
+  ```text
+  bg-clip-padding bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(199,210,254,0.85)_0%,rgba(224,231,255,0.40)_45%,transparent_100%)] dark:bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(67,56,202,0.50)_0%,rgba(49,46,129,0.22)_45%,transparent_100%)]
+  ```
+  Always include `bg-clip-padding` so the gradient never bleeds through `1px` semi-transparent / `dark:border-transparent` rounded borders.
+- **Clean Alignment:** Align panel titles flush with the left content edge (no decorative pencil/edit icon before editable inline titles).
+- **Header Top Padding:** Every panel and modal MUST provide generous top padding above its title (e.g., `pt-5`–`pt-6` / `px-6 pt-6 pb-4` on modals, `p-5 sm:p-6` on cards) so headings never sit too close to the top edge. Never use undefined spacing tokens (such as `py-4.5`).
+
 ---
 
 ## 3. Dark Mode Structural Rules

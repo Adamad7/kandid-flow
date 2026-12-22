@@ -245,7 +245,7 @@ export const JobAttachmentsTab: React.FC<JobAttachmentsTabProps> = ({
             return (
               <div
                 key={att.id}
-                className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/70 border border-slate-200/80 rounded-xl dark:bg-neutral-950/60 dark:border-neutral-800 transition-colors"
+                className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/70 border border-slate-200/80 rounded-xl dark:bg-neutral-950/60 dark:border-transparent transition-colors"
               >
                 <div className="flex items-start gap-3 min-w-0">
                   <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400 shrink-0 mt-0.5">

@@ -233,7 +233,7 @@ export const StatusTransitionModal: React.FC<StatusTransitionModalProps> = ({
 
         {/* Existing Attachments Display (if in edit mode) */}
         {existingAttachments.length > 0 && (
-          <div className="rounded-xl border border-slate-200/80 dark:border-neutral-800 p-3.5 bg-slate-50/60 dark:bg-neutral-950 space-y-2">
+          <div className="rounded-xl border border-slate-200/80 dark:border-transparent p-3.5 bg-slate-50/60 dark:bg-neutral-950 space-y-2">
             <label className="block text-xs font-semibold text-slate-700 dark:text-neutral-300 flex items-center gap-1.5">
               <Paperclip className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
               Dołączone dokumenty do tej aplikacji:
@@ -242,7 +242,7 @@ export const StatusTransitionModal: React.FC<StatusTransitionModalProps> = ({
               {existingAttachments.map((att) => (
                 <div
                   key={att.id}
-                  className="flex items-center justify-between text-xs bg-white dark:bg-neutral-900 p-2.5 rounded-xl border border-slate-200/80 dark:border-neutral-800"
+                  className="flex items-center justify-between text-xs bg-white dark:bg-neutral-900 p-2.5 rounded-xl border border-slate-200/80 dark:border-transparent"
                 >
                   <span className="font-medium text-slate-800 dark:text-neutral-200 truncate mr-2">
                     {att.file_name} ({(att.file_size_bytes / 1024).toFixed(1)} KB)
@@ -271,7 +271,7 @@ export const StatusTransitionModal: React.FC<StatusTransitionModalProps> = ({
 
           <div className="space-y-2">
             {cvVersions.length > 0 && (
-              <label className="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200/80 dark:border-neutral-800 hover:bg-slate-50 dark:hover:bg-neutral-850 cursor-pointer transition-colors">
+              <label className="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200/80 dark:border-transparent hover:bg-slate-50 dark:hover:bg-neutral-800/35 cursor-pointer transition-colors">
                 <input
                   type="radio"
                   name="cvOption"
@@ -291,7 +291,7 @@ export const StatusTransitionModal: React.FC<StatusTransitionModalProps> = ({
                 <select
                   value={selectedVersionId}
                   onChange={(e) => setSelectedVersionId(e.target.value)}
-                  className="w-full text-xs rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-800 dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-200"
+                  className="w-full text-xs rounded-xl border border-slate-200 dark:border-transparent bg-white dark:bg-neutral-950 px-3 py-2 text-slate-800 dark:text-neutral-200 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-indigo-500 dark:focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/20 dark:focus:ring-indigo-500/40 transition-colors cursor-pointer"
                 >
                   {cvVersions.map((v) => (
                     <option key={v.id} value={v.id}>
@@ -303,7 +303,7 @@ export const StatusTransitionModal: React.FC<StatusTransitionModalProps> = ({
               </div>
             )}
 
-            <label className="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200/80 dark:border-neutral-800 hover:bg-slate-50 dark:hover:bg-neutral-850 cursor-pointer transition-colors">
+            <label className="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200/80 dark:border-transparent hover:bg-slate-50 dark:hover:bg-neutral-800/35 cursor-pointer transition-colors">
               <input
                 type="radio"
                 name="cvOption"
@@ -338,7 +338,7 @@ export const StatusTransitionModal: React.FC<StatusTransitionModalProps> = ({
               </div>
             )}
 
-            <label className="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200/80 dark:border-neutral-800 hover:bg-slate-50 dark:hover:bg-neutral-850 cursor-pointer transition-colors">
+            <label className="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200/80 dark:border-transparent hover:bg-slate-50 dark:hover:bg-neutral-800/35 cursor-pointer transition-colors">
               <input
                 type="radio"
                 name="cvOption"

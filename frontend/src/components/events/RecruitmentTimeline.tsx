@@ -462,7 +462,7 @@ export const RecruitmentTimeline: React.FC<RecruitmentTimelineProps> = ({
                   )}
 
                   {ev.notes && (
-                    <div className="mt-3 rounded-xl bg-slate-50/80 p-2.5 text-xs text-slate-600 border border-slate-200/80 dark:bg-neutral-950/60 dark:border-neutral-800 dark:text-neutral-300 flex items-start gap-2">
+                    <div className="mt-3 rounded-xl bg-slate-50/80 p-2.5 text-xs text-slate-600 border border-slate-200/80 dark:bg-neutral-950/60 dark:border-transparent dark:text-neutral-300 flex items-start gap-2">
                       <FileText className="h-3.5 w-3.5 text-slate-400 dark:text-neutral-500 mt-0.5 shrink-0" />
                       <p className="whitespace-pre-line">{ev.notes}</p>
                     </div>
@@ -588,11 +588,11 @@ export const RecruitmentTimeline: React.FC<RecruitmentTimelineProps> = ({
               onChange={(e) =>
                 setFormData({ ...formData, is_completed: e.target.checked })
               }
-              className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 h-4 w-4"
+              className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 h-4 w-4"
             />
             <label
               htmlFor="is_completed"
-              className="text-sm font-medium text-slate-700 dark:text-slate-300"
+              className="text-sm font-medium text-slate-700 dark:text-neutral-300"
             >
               Oznacz ten etap jako ukończony
             </label>

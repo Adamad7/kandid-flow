@@ -72,7 +72,7 @@ export const SkillsSectionForm: React.FC<SkillsSectionFormProps> = React.memo(
           <div
             key={catIdx}
             data-cv-field={`section-item:${block.id}:${catIdx}`}
-            className="p-3.5 bg-slate-50/60 rounded-xl border border-slate-200/80 text-xs dark:bg-neutral-950 dark:border-neutral-800 space-y-2.5"
+            className="p-3.5 bg-slate-50/60 rounded-xl border border-slate-200/80 text-xs dark:bg-neutral-950 dark:border-transparent space-y-2.5"
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex-1 max-w-xs sm:max-w-sm">

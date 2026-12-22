@@ -244,7 +244,7 @@ export const PresetsManager: React.FC = () => {
   return (
     <div className="space-y-6 max-w-6xl mx-auto pb-12">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-none dark:border-neutral-800 dark:bg-neutral-900">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-none dark:border-transparent dark:bg-neutral-900">
         <div>
           <h2 className="text-xl font-bold text-slate-900 dark:text-neutral-100">
             Szablony bazowe CV (Archetypy ról)
@@ -254,9 +254,9 @@ export const PresetsManager: React.FC = () => {
           </p>
         </div>
 
-        <Button variant="primary" onClick={openCreateModal} className="font-semibold shadow-none rounded-xl">
+        <Button variant="primary" onClick={openCreateModal} className="font-semibold shadow-none rounded-xl whitespace-nowrap shrink-0">
           <Plus className="h-4 w-4 mr-1.5" />
-          Nowy szablon bazowy
+          Nowy
         </Button>
       </div>
 
@@ -266,7 +266,7 @@ export const PresetsManager: React.FC = () => {
           Ładowanie szablonów bazowych...
         </div>
       ) : presets.length === 0 ? (
-        <div className="p-12 text-center bg-white rounded-2xl border-2 border-dashed border-slate-200 dark:border-neutral-800 dark:bg-neutral-900 shadow-none">
+        <div className="p-12 text-center bg-white rounded-2xl border-2 border-dashed border-slate-200 dark:border-transparent dark:bg-neutral-900 shadow-none">
           <Layers className="h-10 w-10 text-slate-300 dark:text-neutral-600 mx-auto mb-3" />
           <h3 className="text-sm font-semibold text-slate-800 dark:text-neutral-200">
             Brak szablonów bazowych
@@ -291,7 +291,7 @@ export const PresetsManager: React.FC = () => {
             return (
               <div
                 key={p.id}
-                className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-none hover:border-slate-300 dark:hover:border-neutral-700 transition-colors flex flex-col justify-between dark:border-neutral-800 dark:bg-neutral-900"
+                className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-none hover:border-slate-300 dark:hover:border-neutral-700 transition-colors flex flex-col justify-between dark:border-transparent dark:bg-neutral-900 bg-clip-padding bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(199,210,254,0.85)_0%,rgba(224,231,255,0.40)_45%,transparent_100%)] dark:bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(67,56,202,0.50)_0%,rgba(49,46,129,0.22)_45%,transparent_100%)]"
               >
                 <div>
                   <div className="flex items-start justify-between gap-2 mb-2">
@@ -392,7 +392,7 @@ export const PresetsManager: React.FC = () => {
 
           <div>
             <div className="flex items-center justify-between mb-2">
-              <label className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+              <label className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-neutral-300">
                 Początkowe sekcje ({formSections.length})
               </label>
             </div>
@@ -401,10 +401,10 @@ export const PresetsManager: React.FC = () => {
               {formSections.map((sec, idx) => (
                 <div
                   key={idx}
-                  className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 flex items-center justify-between gap-3 text-xs dark:border-slate-800 dark:bg-slate-800/60"
+                  className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 flex items-center justify-between gap-3 text-xs dark:border-transparent dark:bg-neutral-800/60"
                 >
                   <div className="flex items-center gap-2">
-                    <span className="font-semibold text-slate-800 dark:text-slate-200">
+                    <span className="font-semibold text-slate-800 dark:text-neutral-200">
                       {sec.title || sec.type}
                     </span>
                     <Badge variant="outline" className="text-[10px]">
@@ -419,7 +419,7 @@ export const PresetsManager: React.FC = () => {
                         prev.filter((_, sIdx) => sIdx !== idx)
                       )
                     }
-                    className="text-slate-400 hover:text-rose-600 dark:text-slate-500 dark:hover:text-rose-400 p-1"
+                    className="text-slate-400 hover:text-rose-600 dark:text-neutral-500 dark:hover:text-rose-400 p-1"
                     title="Usuń sekcję"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -429,11 +429,11 @@ export const PresetsManager: React.FC = () => {
             </div>
           </div>
 
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-slate-500 dark:text-neutral-400">
             Po utworzeniu szablonu zostaniesz automatycznie przeniesiony do pełnego edytora split-view z podglądem na żywo.
           </p>
 
-          <div className="flex justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
+          <div className="flex justify-end gap-3 pt-4 border-t border-slate-100 dark:border-neutral-800">
             <Button
               type="button"
               variant="outline"
@@ -457,8 +457,8 @@ export const PresetsManager: React.FC = () => {
           maxWidth="4xl"
         >
           <div className="space-y-4">
-            <div className="flex items-center justify-between bg-slate-100 dark:bg-slate-800 px-4 py-2 rounded-lg">
-              <span className="text-xs text-slate-600 dark:text-slate-300">
+            <div className="flex items-center justify-between bg-slate-100 dark:bg-neutral-800 px-4 py-2 rounded-lg">
+              <span className="text-xs text-slate-600 dark:text-neutral-300">
                 Silnik Typst kompiluje layout do wektorów SVG dla każdej strony.
               </span>
 
@@ -476,21 +476,21 @@ export const PresetsManager: React.FC = () => {
                   <Edit2 className="h-3 w-3 mr-1" />
                   Otwórz w edytorze
                 </Button>
-                <div className="flex items-center bg-white dark:bg-slate-900 rounded-md border border-slate-200 dark:border-slate-700">
+                <div className="flex items-center bg-white dark:bg-neutral-900 rounded-md border border-slate-200 dark:border-neutral-700">
                   <button
                     type="button"
                     onClick={() => setZoomScale((s) => Math.max(0.5, s - 0.1))}
-                    className="p-1 text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+                    className="p-1 text-slate-600 hover:text-slate-900 dark:text-neutral-400 dark:hover:text-white"
                   >
                     <ZoomOut className="h-3.5 w-3.5" />
                   </button>
-                  <span className="text-xs px-2 font-mono dark:text-slate-200">
+                  <span className="text-xs px-2 font-mono dark:text-neutral-200">
                     {Math.round(zoomScale * 100)}%
                   </span>
                   <button
                     type="button"
                     onClick={() => setZoomScale((s) => Math.min(1.5, s + 0.1))}
-                    className="p-1 text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+                    className="p-1 text-slate-600 hover:text-slate-900 dark:text-neutral-400 dark:hover:text-white"
                   >
                     <ZoomIn className="h-3.5 w-3.5" />
                   </button>
@@ -499,7 +499,7 @@ export const PresetsManager: React.FC = () => {
             </div>
 
             {isPreviewLoading ? (
-              <div className="py-24 text-center text-sm text-slate-400 dark:text-slate-500 animate-pulse">
+              <div className="py-24 text-center text-sm text-slate-400 dark:text-neutral-500 animate-pulse">
                 Kompilacja Typst w toku...
               </div>
             ) : previewError ? (
@@ -507,7 +507,7 @@ export const PresetsManager: React.FC = () => {
                 {previewError}
               </div>
             ) : (
-              <div className="max-h-[70vh] overflow-auto flex flex-col items-center gap-6 p-4 bg-slate-200/50 dark:bg-slate-950 rounded-lg">
+              <div className="max-h-[70vh] overflow-auto flex flex-col items-center gap-6 p-4 bg-slate-200/50 dark:bg-neutral-950 rounded-lg">
                 {previewResult?.svg_pages.map((svg, idx) => (
                   <div
                     key={idx}
@@ -518,7 +518,7 @@ export const PresetsManager: React.FC = () => {
                     }}
                   >
                     <div
-                      className="typst-page-svg select-text"
+                      className="pointer-events-none select-none"
                       dangerouslySetInnerHTML={{ __html: svg }}
                     />
                   </div>

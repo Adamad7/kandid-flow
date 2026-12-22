@@ -236,7 +236,7 @@ const CVLivePreviewComponent: React.FC<CVLivePreviewProps> = ({
 
       {/* Floating vertical Zoom Controls in bottom-right corner */}
       <div
-        className="absolute bottom-6 right-6 z-20 flex flex-col items-center bg-white/95 dark:bg-neutral-900/95 backdrop-blur-sm border border-slate-200/80 dark:border-neutral-800 rounded-xl shadow-none p-1 gap-1 select-none"
+        className="absolute bottom-6 right-6 z-20 flex flex-col items-center bg-white/95 dark:bg-neutral-900/95 backdrop-blur-sm border border-slate-200/80 dark:border-transparent rounded-xl shadow-none p-1 gap-1 select-none"
         title="Ctrl + kółko myszy = zoom"
       >
         <button
@@ -305,7 +305,11 @@ const CVLivePreviewComponent: React.FC<CVLivePreviewProps> = ({
                     }}
                   >
                     <div
-                      className="cv-preview-page typst-page-svg w-full h-full select-text [&>svg]:w-full [&>svg]:h-full [&>svg]:block"
+                      className={
+                        onElementClick
+                          ? "cv-preview-page typst-page-svg w-full h-full select-text [&>svg]:w-full [&>svg]:h-full [&>svg]:block"
+                          : "cv-preview-page w-full h-full pointer-events-none select-none [&>svg]:w-full [&>svg]:h-full [&>svg]:block"
+                      }
                       dangerouslySetInnerHTML={{ __html: pageSvg }}
                     />
                   </div>

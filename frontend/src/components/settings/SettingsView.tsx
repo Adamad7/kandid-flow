@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   Brain,
   BrainCircuit,
   Check,
+  Save,
   CheckCircle2,
   Clock,
   Cloud,
@@ -18,7 +19,6 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
-  Save,
   ScrollText,
   Server,
   Sparkles,
@@ -166,8 +166,21 @@ export const SettingsView: React.FC = () => {
   const [settings, setSettings] = useState<AppSettingsRead | null>(null);
   const [models, setModels] = useState<AIModelRead[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [isSaving, setIsSaving] = useState(false);
-  const [saveSuccess, setSaveSuccess] = useState(false);
+  const [autoSaveStatus, setAutoSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const lastSavedSnapshotRef = useRef<string | null>(null);
+  const autoSaveInFlightRef = useRef(false);
+  const pendingAutoSaveRef = useRef(false);
+  const latestAutoSaveRef = useRef<{
+    autoParseMode: AppSettingsRead["auto_parse_mode"];
+    ollamaBaseUrl: string;
+    tasksConfig: AITasksConfig;
+    defaultCvPrompt: string;
+  }>({
+    autoParseMode: "auto_ollama_fallback_api",
+    ollamaBaseUrl: "http://host.docker.internal:11434",
+    tasksConfig: createDefaultTasksConfig(),
+    defaultCvPrompt: "",
+  });
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [actionBanner, setActionBanner] = useState<string | null>(null);
 
@@ -238,6 +251,25 @@ export const SettingsView: React.FC = () => {
       }
       return nextTasks;
     });
+
+    if (!preservePromptDraft) {
+      const defPrompt = (data.default_cv_generation_system_prompt || "").trim();
+      const rawPrompt = nextTasks.cv_generation.system_prompt;
+      const trimmedPrompt = rawPrompt ? rawPrompt.trim() : "";
+      const normPrompt =
+        !trimmedPrompt || trimmedPrompt === defPrompt ? null : trimmedPrompt;
+      lastSavedSnapshotRef.current = JSON.stringify({
+        auto_parse_mode: data.auto_parse_mode || "auto_ollama_fallback_api",
+        ollama_base_url: (data.ollama_base_url || "http://host.docker.internal:11434").trim(),
+        tasks_config: {
+          ...nextTasks,
+          cv_generation: {
+            ...nextTasks.cv_generation,
+            system_prompt: normPrompt,
+          },
+        },
+      });
+    }
   };
 
   const fetchSettings = async (showLoader: boolean = true, preservePrompt: boolean = false) => {
@@ -616,47 +648,99 @@ export const SettingsView: React.FC = () => {
         },
       };
     });
-    setSaveSuccess(false);
   };
 
-  const handleSaveSettings = async () => {
-    setIsSaving(true);
-    setSaveSuccess(false);
-    setErrorMessage(null);
+  useEffect(() => {
+    latestAutoSaveRef.current = {
+      autoParseMode,
+      ollamaBaseUrl,
+      tasksConfig,
+      defaultCvPrompt: (settings?.default_cv_generation_system_prompt || "").trim(),
+    };
+  }, [autoParseMode, ollamaBaseUrl, tasksConfig, settings?.default_cv_generation_system_prompt]);
 
-    const defaultCvPrompt = (settings?.default_cv_generation_system_prompt || "").trim();
-    const rawCvPrompt = tasksConfig.cv_generation.system_prompt;
+  const buildNormalizedPayload = (snap: typeof latestAutoSaveRef.current): AppSettingsUpdate => {
+    const rawCvPrompt = snap.tasksConfig.cv_generation.system_prompt;
     const trimmedCvPrompt = rawCvPrompt ? rawCvPrompt.trim() : "";
     const normalizedCvPrompt =
-      !trimmedCvPrompt || trimmedCvPrompt === defaultCvPrompt ? null : trimmedCvPrompt;
+      !trimmedCvPrompt || trimmedCvPrompt === snap.defaultCvPrompt ? null : trimmedCvPrompt;
 
-    const normalizedTasksConfig: AITasksConfig = {
-      ...tasksConfig,
-      cv_generation: {
-        ...tasksConfig.cv_generation,
-        system_prompt: normalizedCvPrompt,
+    return {
+      auto_parse_mode: snap.autoParseMode,
+      ollama_base_url: snap.ollamaBaseUrl.trim() || "http://host.docker.internal:11434",
+      tasks_config: {
+        ...snap.tasksConfig,
+        cv_generation: {
+          ...snap.tasksConfig.cv_generation,
+          system_prompt: normalizedCvPrompt,
+        },
       },
     };
+  };
+
+  const performAutoSave = useCallback(async () => {
+    if (autoSaveInFlightRef.current) {
+      pendingAutoSaveRef.current = true;
+      return;
+    }
+
+    const payload = buildNormalizedPayload(latestAutoSaveRef.current);
+    const payloadJson = JSON.stringify(payload);
+    if (payloadJson === lastSavedSnapshotRef.current) {
+      return;
+    }
+
+    autoSaveInFlightRef.current = true;
+    pendingAutoSaveRef.current = false;
+    setAutoSaveStatus("saving");
+    setErrorMessage(null);
 
     try {
-      const payload: AppSettingsUpdate = {
-        auto_parse_mode: autoParseMode,
-        ollama_base_url: ollamaBaseUrl.trim() || "http://host.docker.internal:11434",
-        tasks_config: normalizedTasksConfig,
-      };
       const updated = await api.settings.update(payload);
-      applyLoadedSettings(updated, false);
-      setSaveSuccess(true);
-      setTimeout(() => setSaveSuccess(false), 3000);
+      lastSavedSnapshotRef.current = payloadJson;
+      setSettings(updated);
+      if (!pendingAutoSaveRef.current) {
+        setAutoSaveStatus("saved");
+      }
     } catch (err: unknown) {
-      console.error("Failed to save settings:", err);
+      console.error("Failed to auto-save settings:", err);
+      setAutoSaveStatus("error");
       setErrorMessage(
-        err instanceof Error ? err.message : "Nie udało się zapisać ustawień."
+        err instanceof Error ? err.message : "Nie udało się automatycznie zapisać ustawień."
       );
     } finally {
-      setIsSaving(false);
+      autoSaveInFlightRef.current = false;
+      if (pendingAutoSaveRef.current) {
+        pendingAutoSaveRef.current = false;
+        void performAutoSave();
+      }
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (isLoading || lastSavedSnapshotRef.current === null) return;
+    const currentJson = JSON.stringify(
+      buildNormalizedPayload({
+        autoParseMode,
+        ollamaBaseUrl,
+        tasksConfig,
+        defaultCvPrompt: (settings?.default_cv_generation_system_prompt || "").trim(),
+      })
+    );
+    if (currentJson === lastSavedSnapshotRef.current) return;
+
+    const timer = setTimeout(() => {
+      void performAutoSave();
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [
+    isLoading,
+    autoParseMode,
+    ollamaBaseUrl,
+    tasksConfig,
+    settings?.default_cv_generation_system_prompt,
+    performAutoSave,
+  ]);
 
   if (isLoading) {
     return (
@@ -685,16 +769,16 @@ export const SettingsView: React.FC = () => {
   return (
     <div className="max-w-5xl mx-auto space-y-6 pb-12">
       {/* Header Banner */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-none flex flex-col sm:flex-row sm:items-center justify-between gap-4 dark:border-transparent dark:bg-neutral-900">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-neutral-800">
         <div className="flex items-start gap-3">
           <div className="p-2.5 rounded-xl bg-indigo-50 text-indigo-600 dark:bg-neutral-800 dark:text-indigo-400 shrink-0">
             <Layers className="h-5 w-5" />
           </div>
           <div>
-            <h2 className="text-lg font-bold text-slate-900 dark:text-white tracking-tight">
+            <h2 className="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
               Baza modeli i ustawienia AI
             </h2>
-            <p className="text-xs sm:text-sm text-slate-500 dark:text-neutral-400 mt-0.5">
+            <p className="text-sm text-slate-500 dark:text-neutral-400 mt-1">
               Dodaj modele chmurowe lub lokalne do jednej bazy, a następnie przypisz je do
               akcji w aplikacji.
             </p>
@@ -702,21 +786,29 @@ export const SettingsView: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          {saveSuccess && (
-            <span className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-full border border-emerald-200 dark:bg-neutral-950 dark:border-transparent dark:text-emerald-400">
-              <Check className="h-3.5 w-3.5" />
-              Zapisano!
+          {autoSaveStatus === "saving" && (
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 px-3 py-1.5 rounded-full border-2 border-indigo-200 dark:border-indigo-800 whitespace-nowrap">
+              <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+              Zapisywanie...
             </span>
           )}
-          <Button
-            variant="primary"
-            onClick={handleSaveSettings}
-            isLoading={isSaving}
-            className="text-sm font-semibold rounded-xl shadow-none"
-          >
-            <Save className="h-4 w-4 mr-1.5" />
-            Zapisz ustawienia
-          </Button>
+          {autoSaveStatus === "saved" && (
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-full border border-emerald-200 dark:bg-neutral-950 dark:border-transparent dark:text-emerald-400 whitespace-nowrap">
+              <Check className="h-3.5 w-3.5" />
+              Zapisano automatycznie
+            </span>
+          )}
+          {autoSaveStatus === "error" && (
+            <Button
+              size="sm"
+              variant="destructive"
+              onClick={() => void performAutoSave()}
+              className="text-xs font-semibold rounded-xl shadow-none whitespace-nowrap"
+            >
+              <AlertCircle className="h-3.5 w-3.5 mr-1.5" />
+              Ponów zapis
+            </Button>
+          )}
         </div>
       </div>
 
@@ -737,16 +829,14 @@ export const SettingsView: React.FC = () => {
       {/* ===================================================================== */}
       {/* SECTION 1: Model Database (Baza modeli AI)                            */}
       {/* ===================================================================== */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-none space-y-4 dark:border-transparent dark:bg-neutral-900">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-neutral-800 pb-4">
+      <section className="space-y-3 pt-2">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-1">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-indigo-50 dark:bg-neutral-800 text-indigo-600 dark:text-indigo-400">
-              <Cpu className="h-5 w-5" />
-            </div>
+            <Cpu className="h-5 w-5 text-indigo-600 dark:text-indigo-400 shrink-0" />
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="font-semibold text-sm sm:text-base text-slate-900 dark:text-white">
-                  1. Baza modeli AI
+                <h3 className="font-bold text-lg text-slate-900 dark:text-white tracking-tight">
+                  Baza modeli AI
                 </h3>
                 <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 dark:bg-neutral-800 dark:text-neutral-300">
                   {formatModelsCount(models.length)}
@@ -771,7 +861,7 @@ export const SettingsView: React.FC = () => {
         </div>
 
         {models.length === 0 ? (
-          <div className="p-8 rounded-2xl border border-dashed border-slate-200 dark:border-neutral-800 bg-slate-50/50 dark:bg-neutral-950/60 text-center space-y-3">
+          <div className="p-8 rounded-2xl border border-dashed border-slate-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 text-center space-y-3">
             <div className="mx-auto w-11 h-11 rounded-2xl bg-indigo-50 dark:bg-neutral-800 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
               <Sparkles className="h-5 w-5" />
             </div>
@@ -811,7 +901,7 @@ export const SettingsView: React.FC = () => {
               return (
                 <div
                   key={model.id}
-                  className="p-4 rounded-xl border border-slate-200/80 bg-slate-50/40 dark:border-neutral-800 dark:bg-neutral-950/70 transition-colors"
+                  className="p-5 sm:p-6 rounded-2xl border border-slate-200/80 bg-white dark:border-transparent dark:bg-neutral-900 bg-clip-padding bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(199,210,254,0.85)_0%,rgba(224,231,255,0.40)_45%,transparent_100%)] dark:bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(67,56,202,0.50)_0%,rgba(49,46,129,0.22)_45%,transparent_100%)] shadow-none transition-colors"
                 >
                   <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                     <div className="space-y-1.5 min-w-0">
@@ -947,20 +1037,18 @@ export const SettingsView: React.FC = () => {
             })}
           </div>
         )}
-      </div>
+      </section>
 
       {/* ===================================================================== */}
       {/* SECTION 2: Task Assignments (Przypisanie modeli do akcji)             */}
       {/* ===================================================================== */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-none space-y-4 dark:border-transparent dark:bg-neutral-900">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-neutral-800 pb-4">
+      <section className="space-y-3 pt-2">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-indigo-50 dark:bg-neutral-800 text-indigo-600 dark:text-indigo-400">
-              <Sparkles className="h-5 w-5" />
-            </div>
+            <Sparkles className="h-5 w-5 text-indigo-600 dark:text-indigo-400 shrink-0" />
             <div>
-              <h3 className="font-semibold text-sm sm:text-base text-slate-900 dark:text-white">
-                2. Przypisanie modeli do akcji
+              <h3 className="font-bold text-lg text-slate-900 dark:text-white tracking-tight">
+                Przypisanie modeli do akcji
               </h3>
               <p className="text-xs text-slate-500 dark:text-neutral-400 mt-0.5">
                 Wybierz z bazy model główny oraz opcjonalny model zapasowy dla każdej funkcji.
@@ -989,13 +1077,11 @@ export const SettingsView: React.FC = () => {
             return (
               <div
                 key={taskMeta.key}
-                className="p-4 rounded-xl border border-slate-200/80 bg-slate-50/40 dark:border-neutral-800 dark:bg-neutral-950/70 space-y-3"
+                className="p-5 sm:p-6 rounded-2xl border border-slate-200/80 bg-white dark:border-transparent dark:bg-neutral-900 bg-clip-padding bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(199,210,254,0.85)_0%,rgba(224,231,255,0.40)_45%,transparent_100%)] dark:bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(67,56,202,0.50)_0%,rgba(49,46,129,0.22)_45%,transparent_100%)] shadow-none space-y-4"
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div className="flex items-start gap-2.5">
-                    <div className="p-1.5 rounded-lg bg-white dark:bg-neutral-900 border border-slate-200/80 dark:border-neutral-800 text-indigo-600 dark:text-indigo-400 mt-0.5 shrink-0">
-                      <Icon className="h-4 w-4" />
-                    </div>
+                    <Icon className="h-4 w-4 text-indigo-600 dark:text-indigo-400 mt-1 shrink-0" />
                     <div>
                       <h4 className="text-sm font-semibold text-slate-900 dark:text-white">
                         {taskMeta.title}
@@ -1015,7 +1101,6 @@ export const SettingsView: React.FC = () => {
                           setAutoParseMode(
                             e.target.checked ? "auto_ollama_fallback_api" : "manual"
                           );
-                          setSaveSuccess(false);
                         }}
                         className="rounded border-slate-300 dark:border-neutral-700 text-indigo-600 focus:ring-indigo-500 h-4 w-4"
                       />
@@ -1079,19 +1164,17 @@ export const SettingsView: React.FC = () => {
             );
           })}
         </div>
-      </div>
+      </section>
 
       {/* ===================================================================== */}
       {/* SECTION 3: Global Connection Environment & CV System Prompt           */}
       {/* ===================================================================== */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-none space-y-4 dark:border-transparent dark:bg-neutral-900">
-        <div className="flex items-center gap-2.5 border-b border-slate-100 dark:border-neutral-800 pb-3.5">
-          <div className="p-2 rounded-xl bg-indigo-50 dark:bg-neutral-800 text-indigo-600 dark:text-indigo-400">
-            <Server className="h-5 w-5" />
-          </div>
+      <section className="space-y-3 pt-2">
+        <div className="flex items-center gap-2.5 px-1">
+          <Server className="h-5 w-5 text-indigo-600 dark:text-indigo-400 shrink-0" />
           <div>
-            <h3 className="font-semibold text-sm text-slate-900 dark:text-white">
-              3. Środowisko Ollama i klucze API (.env)
+            <h3 className="font-bold text-lg text-slate-900 dark:text-white tracking-tight">
+              Środowisko Ollama i klucze API (.env)
             </h3>
             <p className="text-xs text-slate-500 dark:text-neutral-400 mt-0.5">
               Domyślny adres lokalnej instancji Ollama oraz status kluczy wczytanych z pliku
@@ -1100,19 +1183,19 @@ export const SettingsView: React.FC = () => {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-end">
-          <Input
-            label="Domyślny adres instancji Ollama (Base URL)"
-            value={ollamaBaseUrl}
-            onChange={(e) => {
-              setOllamaBaseUrl(e.target.value);
-              setSaveSuccess(false);
-            }}
-            placeholder="http://host.docker.internal:11434"
-            helperText="Używany przez modele lokalne, które nie mają nadpisanego własnego URL."
-          />
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-none dark:border-transparent dark:bg-neutral-900 bg-clip-padding bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(199,210,254,0.85)_0%,rgba(224,231,255,0.40)_45%,transparent_100%)] dark:bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(67,56,202,0.50)_0%,rgba(49,46,129,0.22)_45%,transparent_100%)]">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-end">
+            <Input
+              label="Domyślny adres instancji Ollama (Base URL)"
+              value={ollamaBaseUrl}
+              onChange={(e) => {
+                setOllamaBaseUrl(e.target.value);
+              }}
+              placeholder="http://host.docker.internal:11434"
+              helperText="Używany przez modele lokalne, które nie mają nadpisanego własnego URL."
+            />
 
-          <div className="p-3.5 rounded-xl bg-slate-50/70 dark:bg-neutral-950 border border-slate-200/80 dark:border-neutral-800 space-y-2">
+            <div className="space-y-2 pb-1">
             <div className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-neutral-300">
               <Lock className="h-3.5 w-3.5 text-slate-500" />
               Status kluczy API w pliku .env
@@ -1150,18 +1233,17 @@ export const SettingsView: React.FC = () => {
             </div>
           </div>
         </div>
-      </div>
+        </div>
+      </section>
 
       {/* Dedicated CV Generation System Prompt Editor Card */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-none space-y-4 dark:border-transparent dark:bg-neutral-900">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-neutral-800 pb-3.5">
+      <section className="space-y-3 pt-2">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-1">
           <div className="flex items-start sm:items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-indigo-50 dark:bg-neutral-800 text-indigo-600 dark:text-indigo-400 shrink-0">
-              <ScrollText className="h-5 w-5" />
-            </div>
+            <ScrollText className="h-5 w-5 text-indigo-600 dark:text-indigo-400 shrink-0" />
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className="font-semibold text-sm text-slate-900 dark:text-neutral-100">
+                <h3 className="font-bold text-lg text-slate-900 dark:text-neutral-100 tracking-tight">
                   Prompt systemowy — Generowanie CV pod ofertę
                 </h3>
                 {isCvPromptModified ? (
@@ -1201,7 +1283,7 @@ export const SettingsView: React.FC = () => {
           </Button>
         </div>
 
-        <div className="space-y-2">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-none dark:border-transparent dark:bg-neutral-900 bg-clip-padding bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(199,210,254,0.85)_0%,rgba(224,231,255,0.40)_45%,transparent_100%)] dark:bg-[radial-gradient(ellipse_85%_170px_at_0%_0%,rgba(67,56,202,0.50)_0%,rgba(49,46,129,0.22)_45%,transparent_100%)] space-y-3">
           <Textarea
             id="cv-generation-system-prompt"
             rows={10}
@@ -1216,7 +1298,6 @@ export const SettingsView: React.FC = () => {
                   system_prompt: nextVal,
                 },
               }));
-              setSaveSuccess(false);
             }}
             placeholder="Wpisz własny prompt systemowy dla generowania CV..."
             className="font-mono text-xs leading-relaxed"
@@ -1235,28 +1316,7 @@ export const SettingsView: React.FC = () => {
             </span>
           </div>
         </div>
-      </div>
-
-      {/* Bottom Save Bar */}
-      <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-none dark:border-transparent dark:bg-neutral-900 flex flex-col sm:flex-row items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-neutral-400">
-          <Info className="h-4 w-4 text-indigo-500 dark:text-indigo-400 shrink-0" />
-          <span>
-            Zmiany przypisania modeli do akcji i promptu systemowego utrwal przyciskiem
-            zapisu.
-          </span>
-        </div>
-
-        <Button
-          variant="primary"
-          onClick={handleSaveSettings}
-          isLoading={isSaving}
-          className="text-sm font-semibold rounded-xl shadow-none w-full sm:w-auto"
-        >
-          <Save className="h-4 w-4 mr-1.5" />
-          Zapisz ustawienia
-        </Button>
-      </div>
+      </section>
 
       {/* ===================================================================== */}
       {/* Add / Edit AI Model Modal                                             */}
@@ -1463,7 +1523,7 @@ export const SettingsView: React.FC = () => {
           </div>
 
           {/* Context Window & Thinking Settings */}
-          <div className="p-4 rounded-xl bg-slate-50/70 dark:bg-neutral-950 border border-slate-200/80 dark:border-neutral-800 space-y-4">
+          <div className="p-4 rounded-xl bg-slate-50/70 dark:bg-neutral-950 border border-slate-200/80 dark:border-transparent space-y-4">
             <div className="space-y-2">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-slate-700 dark:text-neutral-300">
@@ -1510,7 +1570,7 @@ export const SettingsView: React.FC = () => {
                 <span className="text-xs font-semibold text-slate-700 dark:text-neutral-300">
                   Tryb myślenia (Reasoning)
                 </span>
-                <div className="inline-flex rounded-xl border border-slate-200 dark:border-neutral-800 p-0.5 bg-white dark:bg-neutral-900 text-xs font-medium self-start sm:self-auto">
+                <div className="inline-flex rounded-xl border border-slate-200 dark:border-transparent p-0.5 bg-white dark:bg-neutral-900 text-xs font-medium self-start sm:self-auto">
                   <button
                     type="button"
                     onClick={() => setFormEnableThinking(false)}

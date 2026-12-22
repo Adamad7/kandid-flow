@@ -663,7 +663,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
             Wróć do ofert
           </Button>
 
-          <div className="h-4 w-px bg-slate-200 dark:border-neutral-800" />
+          <div className="h-4 w-px bg-slate-200 dark:bg-neutral-800" />
 
           <div className="truncate">
             <h2 className="font-bold text-slate-900 dark:text-white text-sm truncate flex items-center gap-2">
@@ -693,7 +693,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
                   handleSwitchVersion(selected);
                 }
               }}
-              className="h-8 rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 shadow-none transition-colors focus:border-indigo-500 focus:outline-none cursor-pointer dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-200"
+              className="h-8 rounded-xl border border-slate-200 dark:border-transparent bg-white dark:bg-neutral-950 px-2.5 py-1 text-xs font-semibold text-slate-800 dark:text-neutral-200 shadow-none outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-indigo-500 dark:focus:border-indigo-500/50 focus:ring-2 focus:ring-indigo-500/20 dark:focus:ring-indigo-500/40 transition-colors cursor-pointer"
             >
               {allVersions.map((v) => (
                 <option key={v.id} value={v.id}>
@@ -707,7 +707,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
           <ThemeToggle />
 
           {/* Mobile Edit/Preview Tabs (visible < lg) */}
-          <div className="flex lg:hidden bg-slate-100 dark:bg-neutral-950 rounded-xl p-0.5 border border-slate-200 dark:border-neutral-800">
+          <div className="flex lg:hidden bg-slate-100 dark:bg-neutral-950 rounded-xl p-0.5 border border-slate-200 dark:border-transparent">
             <button
               type="button"
               onClick={() => setMobileTab("edit")}
@@ -784,7 +784,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
           } ${isDragging ? "pointer-events-none select-none" : ""}`}
         >
           {/* Segmented Mode Switcher: Data vs Style */}
-          <div className="flex items-center bg-slate-100 dark:bg-neutral-950 p-1 rounded-xl border border-slate-200 dark:border-neutral-800 shadow-none">
+          <div className="flex items-center bg-slate-100 dark:bg-neutral-950 p-1 rounded-xl border border-slate-200 dark:border-transparent shadow-none">
             <button
               type="button"
               onClick={() => setLeftPanelMode("data")}

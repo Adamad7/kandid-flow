@@ -60,7 +60,7 @@ const getSectionIcon = (type: string) => {
     case "interests":
       return <Heart className="h-4 w-4 text-rose-600 dark:text-rose-400 shrink-0" />;
     case "clause":
-      return <ShieldCheck className="h-4 w-4 text-slate-600 dark:text-slate-400 shrink-0" />;
+      return <ShieldCheck className="h-4 w-4 text-slate-600 dark:text-neutral-400 shrink-0" />;
     default:
       return <FolderPlus className="h-4 w-4 text-teal-600 dark:text-teal-400 shrink-0" />;
   }
@@ -153,7 +153,7 @@ const CVSectionCardComponent: React.FC<CVSectionCardProps> = ({
 
         {/* Center: Reorder Up / Down buttons */}
         <div className="flex items-center justify-center shrink-0">
-          <div className="flex items-center bg-slate-100 dark:bg-neutral-950 rounded-xl p-0.5 border border-slate-200 dark:border-neutral-800">
+          <div className="flex items-center bg-slate-100 dark:bg-neutral-950 rounded-xl p-0.5 border border-slate-200 dark:border-transparent">
             <button
               type="button"
               onClick={() => onMoveUp(index)}

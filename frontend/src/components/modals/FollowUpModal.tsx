@@ -173,7 +173,7 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
                 <span className="block text-[11px] font-semibold text-slate-500 dark:text-neutral-400 uppercase tracking-wider mb-1.5">
                   Temat e-mail:
                 </span>
-                <div className="p-3 rounded-xl bg-slate-50/80 dark:bg-neutral-950 border border-slate-200/80 dark:border-neutral-800 text-xs font-semibold text-slate-900 dark:text-neutral-100">
+                <div className="p-3 rounded-xl bg-slate-50/80 dark:bg-neutral-950 border border-slate-200/80 dark:border-transparent text-xs font-semibold text-slate-900 dark:text-neutral-100">
                   {generatedSubject}
                 </div>
               </div>

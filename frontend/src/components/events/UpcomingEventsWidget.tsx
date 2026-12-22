@@ -135,7 +135,7 @@ export const UpcomingEventsWidget: React.FC<UpcomingEventsWidgetProps> = ({
           {events.map((ev) => (
             <div
               key={ev.id}
-              className="py-3 flex items-start justify-between gap-3 group hover:bg-slate-50/80 dark:hover:bg-neutral-850 -mx-2 px-3 rounded-xl transition-colors"
+              className="py-3 flex items-start justify-between gap-3 group hover:bg-slate-50/80 dark:hover:bg-neutral-800/35 -mx-2 px-3 rounded-xl transition-colors"
             >
               <div className="flex items-start gap-3">
                 <button

@@ -616,7 +616,7 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
   return (
     <div className="flex flex-col h-[calc(100vh-4.5rem)] -m-6 bg-slate-50/70 dark:bg-neutral-950 overflow-hidden">
       {/* Top Navbar */}
-      <header className="border-b border-slate-200/80 dark:border-neutral-800 bg-white dark:bg-neutral-900 px-6 py-3 shrink-0 flex items-center justify-between gap-4 shadow-none">
+      <header className="border-b border-slate-200/80 dark:border-transparent bg-white dark:bg-neutral-900 px-6 py-3 shrink-0 flex items-center justify-between gap-4 shadow-none">
         <div className="flex items-center gap-3 truncate">
           <Button
             size="sm"
@@ -645,7 +645,7 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
         {/* Center / Right controls */}
         <div className="flex items-center gap-3">
           {/* Mobile Tab Switcher */}
-          <div className="flex lg:hidden bg-slate-100 dark:bg-neutral-950 p-1 rounded-xl border border-slate-200 dark:border-neutral-800">
+          <div className="flex lg:hidden bg-slate-100 dark:bg-neutral-950 p-1 rounded-xl border border-slate-200 dark:border-transparent">
             <button
               type="button"
               onClick={() => setMobileTab("edit")}
@@ -728,10 +728,10 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
           }`}
         >
           {/* Header & Basic Candidate Identity for Preview */}
-          <div className="rounded-2xl border border-slate-200/80 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-5 sm:p-6 shadow-none space-y-4">
-            <div className="flex items-center gap-2 border-b border-slate-100 dark:border-slate-800 pb-2.5">
+          <div className="rounded-2xl border border-slate-200/80 dark:border-transparent bg-white dark:bg-neutral-900 p-5 sm:p-6 shadow-none space-y-4">
+            <div className="flex items-center gap-2 border-b border-slate-100 dark:border-neutral-800 pb-2.5">
               <User className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-              <h3 className="font-semibold text-sm text-slate-900 dark:text-slate-100">
+              <h3 className="font-semibold text-sm text-slate-900 dark:text-neutral-100">
                 Nagłówek i dane kandydata (do podglądu szablonu)
               </h3>
             </div>
@@ -767,22 +767,22 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
 
           {/* O mnie (Summary) Block */}
           {summaryBlock && (
-            <div className="rounded-2xl border border-slate-200/80 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-5 sm:p-6 shadow-none space-y-3">
-              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5">
+            <div className="rounded-2xl border border-slate-200/80 dark:border-transparent bg-white dark:bg-neutral-900 p-5 sm:p-6 shadow-none space-y-3">
+              <div className="flex items-center justify-between border-b border-slate-100 dark:border-neutral-800 pb-2.5">
                 <div className="flex items-center gap-2 flex-1 mr-3">
                   <FileText className="h-4 w-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
                   <input
                     type="text"
                     value={summaryBlock.title}
                     onChange={(e) => updateSectionTitle("summary", e.target.value)}
-                    className="font-semibold text-sm text-slate-900 dark:text-slate-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-blue-500 focus:outline-none px-1 py-0.5"
+                    className="font-semibold text-sm text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-indigo-500 focus:outline-none px-1 py-0.5"
                   />
-                  <span className="text-xs text-slate-400 dark:text-slate-500 font-mono">(Summary)</span>
+                  <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(Summary)</span>
                 </div>
                 <button
                   type="button"
                   onClick={(e) => removeSection("summary", toAnchorRect(e.currentTarget))}
-                  className="text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 p-1"
+                  className="text-slate-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 p-1"
                   title="Usuń sekcję"
                 >
                   <Trash2 className="h-4 w-4" />
@@ -801,22 +801,22 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
 
           {/* Skills Block */}
           {skillsBlock && (
-            <div className="rounded-2xl border border-slate-200/80 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-5 sm:p-6 shadow-none space-y-4">
-              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5">
+            <div className="rounded-2xl border border-slate-200/80 dark:border-transparent bg-white dark:bg-neutral-900 p-5 sm:p-6 shadow-none space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-100 dark:border-neutral-800 pb-2.5">
                 <div className="flex items-center gap-2 flex-1 mr-3">
                   <Code className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   <input
                     type="text"
                     value={skillsBlock.title}
                     onChange={(e) => updateSectionTitle(skillsBlock.id, e.target.value)}
-                    className="font-semibold text-sm text-slate-900 dark:text-slate-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-blue-500 focus:outline-none px-1 py-0.5"
+                    className="font-semibold text-sm text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-indigo-500 focus:outline-none px-1 py-0.5"
                   />
-                  <span className="text-xs text-slate-400 dark:text-slate-500 font-mono">(Skills)</span>
+                  <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(Skills)</span>
                 </div>
                 <button
                   type="button"
                   onClick={(e) => removeSection(skillsBlock.id, toAnchorRect(e.currentTarget))}
-                  className="text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 p-1"
+                  className="text-slate-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 p-1"
                   title="Usuń sekcję"
                 >
                   <Trash2 className="h-4 w-4" />
@@ -827,23 +827,23 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
                 {skillsBlock.items.map((cat, idx) => (
                   <div
                     key={idx}
-                    className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/50 p-3 space-y-2 text-xs"
+                    className="rounded-lg border border-slate-200 dark:border-transparent bg-slate-50/60 dark:bg-neutral-800/50 p-3 space-y-2 text-xs"
                   >
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex items-center gap-2 flex-1">
-                        <Edit2 className="h-3 w-3 text-slate-400 dark:text-slate-500" />
+                        <Edit2 className="h-3 w-3 text-slate-400 dark:text-neutral-500" />
                         <input
                           type="text"
                           value={cat.category}
                           onChange={(e) => updateSkillCategoryTitle(idx, e.target.value)}
                           placeholder="Kategoria umiejętności"
-                          className="font-semibold text-xs text-slate-800 dark:text-slate-200 bg-transparent border-b border-dashed border-slate-300 dark:border-slate-700 hover:border-blue-500 focus:border-blue-500 focus:outline-none px-1 py-0.5 w-full max-w-xs"
+                          className="font-semibold text-xs text-slate-800 dark:text-neutral-200 bg-transparent border-b border-dashed border-slate-300 dark:border-neutral-700 hover:border-blue-500 focus:border-indigo-500 focus:outline-none px-1 py-0.5 w-full max-w-xs"
                         />
                       </div>
                       <button
                         type="button"
                         onClick={() => removeSkillCategory(idx)}
-                        className="text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 p-1"
+                        className="text-slate-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 p-1"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -860,7 +860,7 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
                       {cat.skills.map((skill, sIdx) => (
                         <span
                           key={sIdx}
-                          className="rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-0.5 text-[11px] font-mono text-slate-700 dark:text-slate-300 shadow-xs"
+                          className="rounded bg-white dark:bg-neutral-800 border border-slate-200 dark:border-neutral-700 px-2 py-0.5 text-[11px] font-mono text-slate-700 dark:text-neutral-300 shadow-xs"
                         >
                           {skill}
                         </span>
@@ -870,7 +870,7 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
                 ))}
               </div>
 
-              <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
+              <div className="pt-2 border-t border-slate-100 dark:border-neutral-800">
                 <Button size="sm" variant="outline" onClick={addSkillCategory} className="text-xs h-7">
                   <Plus className="h-3 w-3 mr-1" />
                   Dodaj kategorię umiejętności
@@ -881,22 +881,22 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
 
           {/* Experience Block */}
           {expBlock && (
-            <div className="rounded-2xl border border-slate-200/80 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-5 sm:p-6 shadow-none space-y-4">
-              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5">
+            <div className="rounded-2xl border border-slate-200/80 dark:border-transparent bg-white dark:bg-neutral-900 p-5 sm:p-6 shadow-none space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-100 dark:border-neutral-800 pb-2.5">
                 <div className="flex items-center gap-2 flex-1 mr-3">
                   <Briefcase className="h-4 w-4 text-blue-600 dark:text-blue-400 shrink-0" />
                   <input
                     type="text"
                     value={expBlock.title}
                     onChange={(e) => updateSectionTitle(expBlock.id, e.target.value)}
-                    className="font-semibold text-sm text-slate-900 dark:text-slate-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-blue-500 focus:outline-none px-1 py-0.5"
+                    className="font-semibold text-sm text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-indigo-500 focus:outline-none px-1 py-0.5"
                   />
-                  <span className="text-xs text-slate-400 dark:text-slate-500 font-mono">(Experience)</span>
+                  <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(Experience)</span>
                 </div>
                 <button
                   type="button"
                   onClick={(e) => removeSection(expBlock.id, toAnchorRect(e.currentTarget))}
-                  className="text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 p-1"
+                  className="text-slate-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 p-1"
                   title="Usuń sekcję"
                 >
                   <Trash2 className="h-4 w-4" />
@@ -907,16 +907,16 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
                 {expBlock.items.map((item, idx) => (
                   <div
                     key={idx}
-                    className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-lg border border-slate-200 dark:border-slate-700/60 text-xs space-y-3"
+                    className="p-3 bg-slate-50 dark:bg-neutral-800/60 rounded-lg border border-slate-200 dark:border-neutral-700/60 text-xs space-y-3"
                   >
                     <div className="flex items-center justify-between">
-                      <span className="font-semibold text-slate-800 dark:text-slate-200">
+                      <span className="font-semibold text-slate-800 dark:text-neutral-200">
                         Pozycja #{idx + 1}
                       </span>
                       <button
                         type="button"
                         onClick={() => removeExperienceItem(idx)}
-                        className="text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 p-1"
+                        className="text-slate-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 p-1"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -970,7 +970,7 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
                 ))}
               </div>
 
-              <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
+              <div className="pt-2 border-t border-slate-100 dark:border-neutral-800">
                 <Button size="sm" variant="outline" onClick={addExperienceItem} className="text-xs h-7">
                   <Plus className="h-3 w-3 mr-1" />
                   Dodaj stanowisko
@@ -981,22 +981,22 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
 
           {/* Projects Block */}
           {projectsBlock && (
-            <div className="rounded-2xl border border-slate-200/80 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-5 sm:p-6 shadow-none space-y-4">
-              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5">
+            <div className="rounded-2xl border border-slate-200/80 dark:border-transparent bg-white dark:bg-neutral-900 p-5 sm:p-6 shadow-none space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-100 dark:border-neutral-800 pb-2.5">
                 <div className="flex items-center gap-2 flex-1 mr-3">
                   <Code className="h-4 w-4 text-purple-600 dark:text-purple-400 shrink-0" />
                   <input
                     type="text"
                     value={projectsBlock.title}
                     onChange={(e) => updateSectionTitle(projectsBlock.id, e.target.value)}
-                    className="font-semibold text-sm text-slate-900 dark:text-slate-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-blue-500 focus:outline-none px-1 py-0.5"
+                    className="font-semibold text-sm text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-indigo-500 focus:outline-none px-1 py-0.5"
                   />
-                  <span className="text-xs text-slate-400 dark:text-slate-500 font-mono">(Projects)</span>
+                  <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(Projects)</span>
                 </div>
                 <button
                   type="button"
                   onClick={(e) => removeSection(projectsBlock.id, toAnchorRect(e.currentTarget))}
-                  className="text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 p-1"
+                  className="text-slate-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 p-1"
                   title="Usuń sekcję"
                 >
                   <Trash2 className="h-4 w-4" />
@@ -1007,16 +1007,16 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
                 {projectsBlock.items.map((proj, idx) => (
                   <div
                     key={idx}
-                    className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-lg border border-slate-200 dark:border-slate-700/60 text-xs space-y-3"
+                    className="p-3 bg-slate-50 dark:bg-neutral-800/60 rounded-lg border border-slate-200 dark:border-neutral-700/60 text-xs space-y-3"
                   >
                     <div className="flex items-center justify-between">
-                      <span className="font-semibold text-slate-800 dark:text-slate-200">
+                      <span className="font-semibold text-slate-800 dark:text-neutral-200">
                         Projekt #{idx + 1}
                       </span>
                       <button
                         type="button"
                         onClick={() => removeProjectItem(idx)}
-                        className="text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 p-1"
+                        className="text-slate-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 p-1"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -1071,7 +1071,7 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
                 ))}
               </div>
 
-              <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
+              <div className="pt-2 border-t border-slate-100 dark:border-neutral-800">
                 <Button size="sm" variant="outline" onClick={addProjectItem} className="text-xs h-7">
                   <Plus className="h-3 w-3 mr-1" />
                   Dodaj projekt
@@ -1082,22 +1082,22 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
 
           {/* Education Block */}
           {eduBlock && (
-            <div className="rounded-2xl border border-slate-200/80 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-5 sm:p-6 shadow-none space-y-4">
-              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5">
+            <div className="rounded-2xl border border-slate-200/80 dark:border-transparent bg-white dark:bg-neutral-900 p-5 sm:p-6 shadow-none space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-100 dark:border-neutral-800 pb-2.5">
                 <div className="flex items-center gap-2 flex-1 mr-3">
                   <GraduationCap className="h-4 w-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
                   <input
                     type="text"
                     value={eduBlock.title}
                     onChange={(e) => updateSectionTitle(eduBlock.id, e.target.value)}
-                    className="font-semibold text-sm text-slate-900 dark:text-slate-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-blue-500 focus:outline-none px-1 py-0.5"
+                    className="font-semibold text-sm text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-indigo-500 focus:outline-none px-1 py-0.5"
                   />
-                  <span className="text-xs text-slate-400 dark:text-slate-500 font-mono">(Education)</span>
+                  <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(Education)</span>
                 </div>
                 <button
                   type="button"
                   onClick={(e) => removeSection(eduBlock.id, toAnchorRect(e.currentTarget))}
-                  className="text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 p-1"
+                  className="text-slate-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 p-1"
                   title="Usuń sekcję"
                 >
                   <Trash2 className="h-4 w-4" />
@@ -1108,16 +1108,16 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
                 {eduBlock.items.map((edu, idx) => (
                   <div
                     key={idx}
-                    className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-lg border border-slate-200 dark:border-slate-700/60 text-xs space-y-3"
+                    className="p-3 bg-slate-50 dark:bg-neutral-800/60 rounded-lg border border-slate-200 dark:border-neutral-700/60 text-xs space-y-3"
                   >
                     <div className="flex items-center justify-between">
-                      <span className="font-semibold text-slate-800 dark:text-slate-200">
+                      <span className="font-semibold text-slate-800 dark:text-neutral-200">
                         Edukacja #{idx + 1}
                       </span>
                       <button
                         type="button"
                         onClick={() => removeEducationItem(idx)}
-                        className="text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 p-1"
+                        className="text-slate-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 p-1"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -1157,7 +1157,7 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
                 ))}
               </div>
 
-              <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
+              <div className="pt-2 border-t border-slate-100 dark:border-neutral-800">
                 <Button size="sm" variant="outline" onClick={addEducationItem} className="text-xs h-7">
                   <Plus className="h-3 w-3 mr-1" />
                   Dodaj edukację
@@ -1168,22 +1168,22 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
 
           {/* Certificates Block */}
           {certsBlock && (
-            <div className="rounded-2xl border border-slate-200/80 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-5 sm:p-6 shadow-none space-y-4">
-              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5">
+            <div className="rounded-2xl border border-slate-200/80 dark:border-transparent bg-white dark:bg-neutral-900 p-5 sm:p-6 shadow-none space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-100 dark:border-neutral-800 pb-2.5">
                 <div className="flex items-center gap-2 flex-1 mr-3">
                   <Award className="h-4 w-4 text-rose-600 dark:text-rose-400 shrink-0" />
                   <input
                     type="text"
                     value={certsBlock.title}
                     onChange={(e) => updateSectionTitle(certsBlock.id, e.target.value)}
-                    className="font-semibold text-sm text-slate-900 dark:text-slate-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-blue-500 focus:outline-none px-1 py-0.5"
+                    className="font-semibold text-sm text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-indigo-500 focus:outline-none px-1 py-0.5"
                   />
-                  <span className="text-xs text-slate-400 dark:text-slate-500 font-mono">(Certificates)</span>
+                  <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(Certificates)</span>
                 </div>
                 <button
                   type="button"
                   onClick={(e) => removeSection(certsBlock.id, toAnchorRect(e.currentTarget))}
-                  className="text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 p-1"
+                  className="text-slate-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 p-1"
                   title="Usuń sekcję"
                 >
                   <Trash2 className="h-4 w-4" />
@@ -1194,16 +1194,16 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
                 {certsBlock.items.map((cert: CertificateItem, idx: number) => (
                   <div
                     key={idx}
-                    className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-lg border border-slate-200 dark:border-slate-700/60 text-xs space-y-3"
+                    className="p-3 bg-slate-50 dark:bg-neutral-800/60 rounded-lg border border-slate-200 dark:border-neutral-700/60 text-xs space-y-3"
                   >
                     <div className="flex items-center justify-between">
-                      <span className="font-semibold text-slate-800 dark:text-slate-200">
+                      <span className="font-semibold text-slate-800 dark:text-neutral-200">
                         Certyfikat #{idx + 1}
                       </span>
                       <button
                         type="button"
                         onClick={() => removeCertificateItem(idx)}
-                        className="text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 p-1"
+                        className="text-slate-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 p-1"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -1231,7 +1231,7 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
                 ))}
               </div>
 
-              <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
+              <div className="pt-2 border-t border-slate-100 dark:border-neutral-800">
                 <Button size="sm" variant="outline" onClick={addCertificateItem} className="text-xs h-7">
                   <Plus className="h-3 w-3 mr-1" />
                   Dodaj certyfikat
@@ -1242,8 +1242,8 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
 
           {/* Custom Blocks */}
           {customBlocks.map((cs) => (
-            <div key={cs.id} className="rounded-2xl border border-slate-200/80 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-5 sm:p-6 shadow-none space-y-3">
-              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5">
+            <div key={cs.id} className="rounded-2xl border border-slate-200/80 dark:border-transparent bg-white dark:bg-neutral-900 p-5 sm:p-6 shadow-none space-y-3">
+              <div className="flex items-center justify-between border-b border-slate-100 dark:border-neutral-800 pb-2.5">
                 <div className="flex items-center gap-2 flex-1 mr-3">
                   <FolderPlus className="h-4 w-4 text-teal-600 dark:text-teal-400 shrink-0" />
                   <input
@@ -1251,13 +1251,13 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
                     value={cs.title}
                     onChange={(e) => updateSectionTitle(cs.id, e.target.value)}
                     placeholder="Tytuł sekcji własnej"
-                    className="font-semibold text-sm text-slate-900 dark:text-slate-100 bg-transparent border-b border-dashed border-slate-300 dark:border-slate-700 hover:border-blue-500 focus:border-blue-500 focus:outline-none px-1 py-0.5 w-full max-w-sm"
+                    className="font-semibold text-sm text-slate-900 dark:text-neutral-100 bg-transparent border-b border-dashed border-slate-300 dark:border-neutral-700 hover:border-blue-500 focus:border-indigo-500 focus:outline-none px-1 py-0.5 w-full max-w-sm"
                   />
                 </div>
                 <button
                   type="button"
                   onClick={(e) => removeSection(cs.id, toAnchorRect(e.currentTarget))}
-                  className="text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 p-1"
+                  className="text-slate-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 p-1"
                   title="Usuń sekcję"
                 >
                   <Trash2 className="h-4 w-4" />
@@ -1286,7 +1286,7 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
               type="button"
               variant="outline"
               onClick={addCustomSection}
-              className="border-dashed border-slate-300 dark:border-slate-700 hover:border-blue-500 dark:hover:border-blue-500 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50/50 dark:hover:bg-blue-950/20 py-3 text-xs w-full max-w-md"
+              className="border-dashed border-slate-300 dark:border-neutral-700 hover:border-blue-500 dark:hover:border-blue-500 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50/50 dark:hover:bg-blue-950/20 py-3 text-xs w-full max-w-md"
             >
               <Plus className="h-3.5 w-3.5 mr-1.5" />
               Dodaj własną sekcję do tego szablonu
@@ -1295,18 +1295,18 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
 
           {/* Clause Block */}
           {clauseBlock && (
-            <div className="rounded-2xl border border-slate-200/80 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-5 sm:p-6 shadow-none space-y-3">
-              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5">
+            <div className="rounded-2xl border border-slate-200/80 dark:border-transparent bg-white dark:bg-neutral-900 p-5 sm:p-6 shadow-none space-y-3">
+              <div className="flex items-center justify-between border-b border-slate-100 dark:border-neutral-800 pb-2.5">
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-                  <h4 className="font-semibold text-sm text-slate-900 dark:text-slate-100">
+                  <h4 className="font-semibold text-sm text-slate-900 dark:text-neutral-100">
                     {clauseBlock.title}
                   </h4>
                 </div>
                 <button
                   type="button"
                   onClick={(e) => removeSection("clause", toAnchorRect(e.currentTarget))}
-                  className="text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 p-1"
+                  className="text-slate-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 p-1"
                   title="Usuń sekcję"
                 >
                   <Trash2 className="h-4 w-4" />
@@ -1316,7 +1316,7 @@ export const PresetEditor: React.FC<PresetEditorProps> = ({
                 value={clauseBlock.content}
                 onChange={(e) => updateClauseContent(e.target.value)}
                 rows={3}
-                className="text-[11px] text-slate-600 dark:text-slate-300"
+                className="text-[11px] text-slate-600 dark:text-neutral-300"
               />
             </div>
           )}
