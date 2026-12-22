@@ -1,12 +1,8 @@
-# Frontend & UX Specialist Rules
+# Frontend Architecture & Conventions (`frontend/`)
 
-## Scope & Boundaries
-- **Allowed Scope:** `frontend/`.
-- **Forbidden Scope:** Do not edit `backend/` or `extension/`. Backend Pydantic schemas (`backend/app/schemas/`) are the read-only source of truth for `frontend/src/types/`.
-
-## Tech Stack & Responsibilities
+## Tech Stack & Invariants
 - **Stack:** React 18/19, Vite, TypeScript, Tailwind CSS, shadcn/ui.
-- **Strict Type Mirroring:** Every interface in `frontend/src/types/` MUST mirror `backend/app/schemas/` 1:1 (follow Phase B of the `schema-sync` skill). Using `any` or `Record<string, unknown>` is strictly forbidden.
+- **Strict Type Mirroring:** Every interface in `frontend/src/types/` MUST mirror `backend/app/schemas/` 1:1 (see `schema-sync` skill). Zero `any` or `Record<string, unknown>` (enforced by `.agents/hooks.json`).
 - **Visual Design & Theme Parity:** Read and strictly follow `frontend/DESIGN_SYSTEM.md` (single source of truth for Dark/Light Mode palette tokens, borderless dark panels, warm neutral light mode, focus ergonomics, animations, and Polish UI localization).
 - **Modern Web Standards:** Consult the `modern-web-guidance` skill before implementing non-trivial HTML/CSS/DOM patterns (modals, dialogs, forms, focus, scrollbars, accessibility).
 
@@ -18,9 +14,8 @@
 5. **Candidate Knowledge Base:** Flexible date support (`YYYY`, `YYYY-MM`, `YYYY-MM-DD`, `present`).
 6. **Base CV Presets Manager:** CRUD and live SVG preview for CV archetypes.
 
-## Quality Gates & Skills (Docker-Only)
-Leverage `schema-sync` (Phase B), `ui-test-page` (for `/test-menu` sandbox work), `modern-web-guidance`, and `docker-check`.
-
-Before completing any task in `frontend/`:
-1. Run both frontend Docker gates defined in the `docker-check` skill (`npm run lint` with 0 warnings, `npm run build` with 0 errors).
-2. For visual/UI changes, verify both **Dark Mode** and **Light Mode** in the live app following the Visual Verification Protocol in `frontend/DESIGN_SYSTEM.md` (delegated via `browser` subagent when running as Lead Orchestrator, or reported for Lead visual check).
+## Skills & Quality Gates (Docker-Only)
+- Use `schema-sync`, `ui-test-page` (for `/test-menu` sandbox work), `modern-web-guidance`, and `docker-check`.
+- Before finishing any frontend change:
+  1. Pass both frontend gates in `docker-check` (`npm run lint` with 0 warnings, `npm run build` with 0 errors).
+  2. For non-trivial UI changes, verify both **Dark Mode** and **Light Mode** via the `browser` subagent following `frontend/DESIGN_SYSTEM.md`.

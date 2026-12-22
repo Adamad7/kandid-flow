@@ -5,11 +5,10 @@ description: Create a structured, multi-line git commit and push to remote repos
 
 # Git Commit & Push Workflow Skill
 
-Use this skill only when the user explicitly approves committing and pushing changes (e.g. via the `ask_question` modal, or typing *"Zatwierdzam zmiany"*, *"Działa, możesz commitować"*, *"Wypchnij na repo"*).
+Use this skill only when the user explicitly approves committing and pushing changes (e.g., via the `ask_question` modal, or typing *"Zatwierdzam zmiany"*, *"Działa, możesz commitować"*, *"Wypchnij na repo"*).
 
 > [!IMPORTANT]
-> **Authorization Requirement:** Never commit or push autonomously during development. Only execute this workflow after explicit user approval. Note that `.agents/hooks.json` enforces `force_ask` on `git push` and blocks staging `.env` files.
-> **Scope:** Only the Lead Orchestrator executes git commits and pushes. Specialized subagents are forbidden from committing or pushing.
+> **Authorization Requirement:** Never commit or push autonomously during development. Only execute this workflow after explicit user approval. `.agents/hooks.json` enforces `force_ask` on `git push` and blocks staging `.env` files.
 
 ---
 
@@ -21,7 +20,7 @@ Use this skill only when the user explicitly approves committing and pushing cha
    git status
    git diff --stat
    ```
-2. Verify that NO secrets (`.env`), credentials, untracked temporary files, or local test dumps are staged.
+2. Verify that NO secrets (`.env`), credentials, untracked temporary files, or unrelated working-tree changes are staged.
 3. If temporary/scratch files exist, leave them unstaged, clean them, or add them to `.gitignore`.
 
 ### Step 2: Compose Structured Commit Message
