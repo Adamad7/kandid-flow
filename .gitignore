@@ -76,6 +76,7 @@ postgres_data/
 
 # Typst and Generated Artifacts
 backend/generated/
+backend/storage/
 *.pdf
 *.svg.tmp
 
@@ -90,3 +91,7 @@ backend/generated/
 extension/*.zip
 extension/*.crx
 extension/example_offers/
+
+# Local Agent & Context Files
+.hermes/
+project_context.txt
