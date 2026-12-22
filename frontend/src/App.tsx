@@ -8,7 +8,6 @@ import {
   List,
   BarChart3,
   Archive,
-  Palette,
 } from "lucide-react";
 import type {
   CVVersionRead,
@@ -26,7 +25,6 @@ import { SettingsView } from "./components/settings/SettingsView";
 import { JobListView } from "./components/jobs/JobListView";
 import type { JobsViewMode } from "./components/jobs/JobsViewToggle";
 import { AnalyticsDashboard } from "./components/analytics/AnalyticsDashboard";
-import { TestViewsContainer } from "./components/test-views/TestViewsContainer";
 import { ThemeToggle } from "./components/ui/ThemeToggle";
 import { useToast } from "./components/ui/FeedbackProvider";
 import { api } from "./lib/api";
@@ -36,17 +34,13 @@ import {
   type JobRealtimeHint,
 } from "./hooks/useRealtime";
 
-type ActiveTab = "jobs" | "archive" | "analytics" | "profile" | "presets" | "settings" | "test-menu";
+type ActiveTab = "jobs" | "archive" | "analytics" | "profile" | "presets" | "settings";
 
 const JOBS_VIEW_STORAGE_KEY = "kandid_jobs_view";
 
 export const App: React.FC = () => {
   const toast = useToast();
-  const [activeTab, setActiveTab] = useState<ActiveTab>(() =>
-    typeof window !== "undefined" && window.location.pathname === "/test-menu"
-      ? "test-menu"
-      : "jobs"
-  );
+  const [activeTab, setActiveTab] = useState<ActiveTab>("jobs");
   const [jobsViewMode, setJobsViewMode] = useState<JobsViewMode>(() => {
     if (typeof window === "undefined") return "list";
     try {
@@ -521,20 +515,6 @@ export const App: React.FC = () => {
                 <Settings className="h-4 w-4" />
                 <span className="hidden sm:inline">Ustawienia</span>
               </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab("test-menu")}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-                  activeTab === "test-menu"
-                    ? "bg-brand-600 text-white shadow-none"
-                    : "text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-neutral-800"
-                }`}
-                title="Sandbox testowania stylów UI (/test-menu)"
-              >
-                <Palette className="h-4 w-4" />
-                <span className="hidden sm:inline">Testy UI</span>
-              </button>
             </nav>
 
             {/* Dark Mode Toggle on the right side */}
@@ -611,10 +591,6 @@ export const App: React.FC = () => {
 
         <div className={activeTab === "settings" ? "block" : "hidden"}>
           <SettingsView />
-        </div>
-
-        <div className={activeTab === "test-menu" ? "block" : "hidden"}>
-          <TestViewsContainer />
         </div>
       </main>
 
