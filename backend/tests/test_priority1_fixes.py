@@ -123,15 +123,7 @@ async def test_analytics_overview_metrics_logic_with_submission_and_rejected_cas
         RecruitmentEvent(
             id=uuid.uuid4(),
             job_offer_id=job_applied_interview.id,
-            event_type="application_submitted",
-            title="Wysłano aplikację",
-            scheduled_at=now - timedelta(days=10),
-            is_completed=True,
-        ),
-        RecruitmentEvent(
-            id=uuid.uuid4(),
-            job_offer_id=job_applied_interview.id,
-            event_type="hr_screening",
+            event_type="interview",
             title="Rozmowa HR",
             scheduled_at=now - timedelta(days=7),
             is_completed=True,
@@ -139,25 +131,9 @@ async def test_analytics_overview_metrics_logic_with_submission_and_rejected_cas
         RecruitmentEvent(
             id=uuid.uuid4(),
             job_offer_id=job_rejected_after_interview.id,
-            event_type="application_submitted",
-            title="Wysłano aplikację",
-            scheduled_at=now - timedelta(days=12),
-            is_completed=True,
-        ),
-        RecruitmentEvent(
-            id=uuid.uuid4(),
-            job_offer_id=job_rejected_after_interview.id,
-            event_type="technical_interview",
+            event_type="interview",
             title="Rozmowa techniczna",
             scheduled_at=now - timedelta(days=6),
-            is_completed=True,
-        ),
-        RecruitmentEvent(
-            id=uuid.uuid4(),
-            job_offer_id=job_applied_only.id,
-            event_type="application_submitted",
-            title="Wysłano aplikację",
-            scheduled_at=now - timedelta(days=5),
             is_completed=True,
         ),
     ]
@@ -233,7 +209,7 @@ async def test_analytics_overview_real_db_deltas() -> None:
         session.add(
             RecruitmentEvent(
                 job_offer_id=job_interviewed_rejected.id,
-                event_type="hr_screening",
+                event_type="interview",
                 title="HR Screening",
                 scheduled_at=now - timedelta(days=4),
                 is_completed=True,

@@ -6,8 +6,8 @@ import type {
   JobAttachmentRead,
   JobOfferRead,
   JobOfferSummaryRead,
+  JobOfferUpdate,
   JobStatusType,
-  RecruitmentEventRead,
 } from "../../types";
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
@@ -19,7 +19,6 @@ interface StatusTransitionModalProps {
   isOpen: boolean;
   onClose: () => void;
   job: JobOfferSummaryRead | JobOfferRead | null;
-  existingEvent?: RecruitmentEventRead | null;
   onSuccess: (updatedJob: JobOfferRead) => void;
 }
 
@@ -27,7 +26,6 @@ export const StatusTransitionModal: React.FC<StatusTransitionModalProps> = ({
   isOpen,
   onClose,
   job,
-  existingEvent,
   onSuccess,
 }) => {
   const [appliedAt, setAppliedAt] = useState<string>("");
@@ -38,7 +36,6 @@ export const StatusTransitionModal: React.FC<StatusTransitionModalProps> = ({
   const [externalFile, setExternalFile] = useState<File | null>(null);
   const [notes, setNotes] = useState<string>("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [activeEvent, setActiveEvent] = useState<RecruitmentEventRead | null>(null);
   const [existingAttachments, setExistingAttachments] = useState<JobAttachmentRead[]>([]);
 
   const formatToLocalInput = (dateStr: string) => {
@@ -54,13 +51,14 @@ export const StatusTransitionModal: React.FC<StatusTransitionModalProps> = ({
     if (!isOpen || !job) return;
 
     setExternalFile(null);
+    setNotes("");
 
     // Load available generated CV versions
     api.cv
       .listVersions(job.id)
       .then((versions) => {
         setCvVersions(versions);
-        if (versions.length > 0 && !existingEvent && !job.applied_at) {
+        if (versions.length > 0 && !job.applied_at) {
           setSelectedVersionId(versions[0].id);
           setCvOption("generated");
         }
@@ -69,51 +67,34 @@ export const StatusTransitionModal: React.FC<StatusTransitionModalProps> = ({
         // ignore
       });
 
-    // Populate data depending on whether an event or applied_at exists
-    if (existingEvent) {
-      setActiveEvent(existingEvent);
-      setAppliedAt(formatToLocalInput(existingEvent.scheduled_at));
-      setNotes(existingEvent.notes || "");
-      setExistingAttachments(existingEvent.attachments || []);
-      setCvOption("none");
-    } else if (job.applied_at) {
+    // Load external CV attachments linked to this job offer
+    api.attachments
+      .list(job.id)
+      .then((attachments) => {
+        setExistingAttachments(
+          attachments.filter((att) => att.category === "cv_external")
+        );
+      })
+      .catch(() => {
+        setExistingAttachments([]);
+      });
+
+    if (job.applied_at) {
       setAppliedAt(formatToLocalInput(job.applied_at));
-      // Fetch the timeline event for this job offer
-      api.events
-        .list({ job_offer_id: job.id, event_type: "application_submitted" })
-        .then((events) => {
-          if (events.length > 0) {
-            const ev = events[0];
-            setActiveEvent(ev);
-            setNotes(ev.notes || "");
-            setExistingAttachments(ev.attachments || []);
-          } else {
-            setActiveEvent(null);
-            setNotes("");
-            setExistingAttachments([]);
-          }
-        })
-        .catch(() => {
-          setActiveEvent(null);
-        });
       setCvOption("none");
     } else {
-      // Brand new application submission
       const now = new Date();
       const pad = (n: number) => String(n).padStart(2, "0");
       const localNow = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(
         now.getDate()
       )}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
       setAppliedAt(localNow);
-      setNotes("");
-      setActiveEvent(null);
-      setExistingAttachments([]);
     }
-  }, [isOpen, job, existingEvent]);
+  }, [isOpen, job]);
 
   if (!job) return null;
 
-  const isEditMode = Boolean(activeEvent || existingEvent || job.applied_at);
+  const isEditMode = Boolean(job.applied_at);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -126,50 +107,31 @@ export const StatusTransitionModal: React.FC<StatusTransitionModalProps> = ({
       setIsSubmitting(true);
       const isoAppliedAt = new Date(appliedAt).toISOString();
 
-      // 1. Prepare event notes
-      let eventNote = notes ? `${notes.trim()}` : "";
+      // 1. Prepare optional note to append to job.notes
+      const noteParts: string[] = [];
+      if (notes.trim()) {
+        noteParts.push(notes.trim());
+      }
       if (cvOption === "generated") {
         const chosen = cvVersions.find((v) => v.id === selectedVersionId);
-        const cvTag = `Wysłano wersję CV: v${chosen?.version_number || 1} (${chosen?.language.toUpperCase()})`;
-        eventNote = eventNote ? `${eventNote}\n\n${cvTag}` : cvTag;
+        noteParts.push(
+          `Wysłano wersję CV: v${chosen?.version_number || 1} (${chosen?.language.toUpperCase()})`
+        );
       } else if (cvOption === "external" && externalFile) {
-        const fileTag = `Wysłano zewnętrzne CV: ${externalFile.name}`;
-        eventNote = eventNote ? `${eventNote}\n\n${fileTag}` : fileTag;
+        noteParts.push(`Wysłano zewnętrzne CV: ${externalFile.name}`);
       }
 
-      // 2. Create or update event on recruitment timeline
-      let targetEventId: string;
-      if (activeEvent) {
-        const updatedEv = await api.events.update(activeEvent.id, {
-          scheduled_at: isoAppliedAt,
-          notes: eventNote.trim() || null,
-        });
-        targetEventId = updatedEv.id;
-      } else {
-        const createdEv = await api.events.create({
-          job_offer_id: job.id,
-          event_type: "application_submitted",
-          title: "Wysłano aplikację",
-          scheduled_at: isoAppliedAt,
-          duration_minutes: 0,
-          notes: eventNote.trim() || null,
-          is_completed: true,
-        });
-        targetEventId = createdEv.id;
-      }
-
-      // 3. If external file selected, upload it as an attachment linked to the event
+      // 2. If external file selected, upload it as a job attachment
       if (cvOption === "external" && externalFile) {
         await api.attachments.upload(
           job.id,
           externalFile,
           "cv_external",
-          targetEventId,
           `Zewnętrzne CV wysłane ${appliedAt}`
         );
       }
 
-      // 4. Update job status and applied_at date (preserve stage if already applied or further)
+      // 3. Single PATCH on job offer (applied_at, status if pre-application, optional appended notes)
       const preApplicationStatuses: JobStatusType[] = [
         "inbox",
         "parsing",
@@ -177,13 +139,19 @@ export const StatusTransitionModal: React.FC<StatusTransitionModalProps> = ({
         "ready",
       ];
       const shouldSetAppliedStatus = preApplicationStatuses.includes(job.status);
-      const updated = await api.jobs.update(
-        job.id,
-        shouldSetAppliedStatus
-          ? { status: "applied", applied_at: isoAppliedAt }
-          : { applied_at: isoAppliedAt }
-      );
+      const updatePayload: JobOfferUpdate = shouldSetAppliedStatus
+        ? { status: "applied", applied_at: isoAppliedAt }
+        : { applied_at: isoAppliedAt };
 
+      if (noteParts.length > 0) {
+        const appended = noteParts.join("\n");
+        const existingNotes = job.notes?.trim() || "";
+        updatePayload.notes = existingNotes
+          ? `${existingNotes}\n\n${appended}`
+          : appended;
+      }
+
+      const updated = await api.jobs.update(job.id, updatePayload);
       onSuccess(updated);
       onClose();
     } catch (err) {
@@ -210,7 +178,7 @@ export const StatusTransitionModal: React.FC<StatusTransitionModalProps> = ({
             </p>
             <p className="mt-0.5 text-slate-600 dark:text-neutral-400">
               {isEditMode
-                ? "Edytuj dokładną datę wysłania, notatki oraz dokumenty powiązane z tym zgłoszeniem na osi czasu."
+                ? "Edytuj dokładną datę wysłania, dopisz notatkę lub dodaj dokument CV powiązany z tą ofertą."
                 : "Zarejestruj dokładną datę oraz opcjonalnie powiąż dokument CV, który trafił do rekrutera."}
             </p>
           </div>
@@ -231,12 +199,12 @@ export const StatusTransitionModal: React.FC<StatusTransitionModalProps> = ({
           />
         </div>
 
-        {/* Existing Attachments Display (if in edit mode) */}
+        {/* Existing External CV Attachments */}
         {existingAttachments.length > 0 && (
           <div className="rounded-xl border border-slate-200/80 dark:border-transparent p-3.5 bg-slate-50/60 dark:bg-neutral-950 space-y-2">
             <label className="block text-xs font-semibold text-slate-700 dark:text-neutral-300 flex items-center gap-1.5">
               <Paperclip className="h-3.5 w-3.5 text-brand-600 dark:text-brand-400" />
-              Dołączone dokumenty do tej aplikacji:
+              Dołączone dokumenty CV do tej oferty:
             </label>
             <div className="space-y-1.5">
               {existingAttachments.map((att) => (
@@ -281,7 +249,7 @@ export const StatusTransitionModal: React.FC<StatusTransitionModalProps> = ({
                   className="text-brand-600 focus:ring-brand-500"
                 />
                 <span className="text-xs text-slate-800 dark:text-neutral-200 font-medium">
-                  Powiąż wersję wygenerowaną w KandidFlow
+                  Zapisz w notatkach wersję wygenerowaną w KandidFlow
                 </span>
               </label>
             )}
@@ -357,7 +325,9 @@ export const StatusTransitionModal: React.FC<StatusTransitionModalProps> = ({
         {/* Notes */}
         <div>
           <label className="block text-xs font-semibold text-slate-700 dark:text-neutral-300 mb-1.5">
-            Notatka do zgłoszenia / aplikacji:
+            {isEditMode
+              ? "Dopisz notatkę do oferty (opcjonalnie):"
+              : "Notatka do zgłoszenia / aplikacji:"}
           </label>
           <Textarea
             value={notes}

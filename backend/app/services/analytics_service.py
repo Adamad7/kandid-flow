@@ -78,19 +78,12 @@ class AnalyticsService:
         work_model_counts: dict[str, int] = {}
         stale_apps: list[StaleApplicationAlert] = []
 
-        # Job ID -> earliest non-submission event scheduled_at & interview tracking
+        # Job ID -> earliest scheduled event & interview tracking
         job_first_event: dict[str, datetime] = {}
         jobs_with_interview_events: set[str] = set()
         for ev in events:
-            if ev.event_type == "application_submitted":
-                continue
             jid = str(ev.job_offer_id)
-            if ev.event_type in (
-                "hr_screening",
-                "technical_interview",
-                "manager_interview",
-                "task_deadline",
-            ):
+            if ev.event_type in ("interview", "task_deadline"):
                 jobs_with_interview_events.add(jid)
             if jid not in job_first_event or ev.scheduled_at < job_first_event[jid]:
                 job_first_event[jid] = ev.scheduled_at

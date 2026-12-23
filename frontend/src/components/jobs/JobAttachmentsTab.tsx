@@ -77,7 +77,6 @@ export const JobAttachmentsTab: React.FC<JobAttachmentsTabProps> = ({
         jobOfferId,
         selectedFile,
         "other",
-        null,
         notes.trim() || null
       );
       setSelectedFile(null);

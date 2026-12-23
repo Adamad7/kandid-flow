@@ -272,14 +272,6 @@ export const App: React.FC = () => {
           }
         }
       }
-
-      if (
-        event.event === "recruitment_event_created" ||
-        event.event === "recruitment_event_updated" ||
-        event.event === "recruitment_event_deleted"
-      ) {
-        triggerDebouncedRefresh();
-      }
     },
   });
 

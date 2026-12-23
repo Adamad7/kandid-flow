@@ -36,8 +36,6 @@ from app.services.events_broadcaster import events_broadcaster
 from app.services.heuristic_job_parser import detect_contract_type, detect_language
 from app.services.job_parser import canonicalize_url, job_parser_worker, reparse_job_by_id
 from app.services.job_state_service import (
-    sync_batch_applied_events,
-    sync_job_application_event,
     validate_batch_restore_deadlines,
     validate_manual_status,
     validate_restore_deadline,
@@ -264,8 +262,6 @@ async def batch_update_job_status(
     )
     result = await db.execute(stmt)
     updated_ids = list(result.scalars().all())
-    if payload.status == "applied":
-        await sync_batch_applied_events(db, updated_ids)
     await db.commit()
 
     if payload.status == "inbox" and updated_ids:
@@ -381,16 +377,6 @@ async def update_job_by_id(
 
     for field, value in update_dict.items():
         setattr(job, field, value)
-
-    # Synchronize application_submitted event on timeline if applied_at is present/cleared
-    if "applied_at" in update_dict or update_dict.get("status") == "applied":
-        await sync_job_application_event(
-            db,
-            job,
-            applied_at_explicitly_cleared=(
-                "applied_at" in update_dict and update_dict["applied_at"] is None
-            ),
-        )
 
     await db.commit()
     await db.refresh(job)

@@ -27,7 +27,6 @@ async def upload_attachment(
     job_id: UUID,
     file: UploadFile,
     category: JobAttachmentCategory = Form("other"),
-    event_id: UUID | None = Form(None),
     notes: str | None = Form(None),
     session: AsyncSession = Depends(get_db_session),
 ) -> JobAttachmentRead:
@@ -37,7 +36,6 @@ async def upload_attachment(
         job_id=job_id,
         file=file,
         category=category,
-        event_id=event_id,
         notes=notes,
     )
 

@@ -346,17 +346,14 @@ async def test_restore_expired_job_to_applied_succeeds(
     assert data["applied_at"] is not None
     assert data["application_deadline"] == str(deadline)
 
-    # Verify application_submitted timeline event created
+    # Verify no synthetic recruitment events are created when restoring to applied
     async with db_session_factory() as session:
         ev_res = await session.execute(
             select(RecruitmentEvent).where(
                 RecruitmentEvent.job_offer_id == expired_archived_job.id,
-                RecruitmentEvent.event_type == "application_submitted",
             )
         )
-        event = ev_res.scalar_one_or_none()
-        assert event is not None
-        assert event.title == "Wysłano aplikację"
+        assert list(ev_res.scalars().all()) == []
 
 
 @pytest.mark.asyncio

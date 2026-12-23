@@ -501,13 +501,11 @@ export const api = {
       jobId: string,
       file: File,
       category: JobAttachmentCategory = "other",
-      eventId?: string | null,
       notes?: string | null
     ): Promise<JobAttachmentRead> => {
       const formData = new FormData();
       formData.append("file", file);
       formData.append("category", category);
-      if (eventId) formData.append("event_id", eventId);
       if (notes) formData.append("notes", notes);
 
       return request<JobAttachmentRead>(`/api/v1/jobs/${jobId}/attachments`, {

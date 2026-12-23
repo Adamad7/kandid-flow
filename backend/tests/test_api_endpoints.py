@@ -245,8 +245,8 @@ async def test_batch_job_operations(async_client: httpx.AsyncClient):
 
 
 @pytest.mark.asyncio
-async def test_application_timeline_two_way_sync(async_client: httpx.AsyncClient):
-    """Verify bidirectional sync between application_submitted event and job.applied_at."""
+async def test_job_applied_at_independent_of_events(async_client: httpx.AsyncClient):
+    """Verify job.applied_at is managed solely on job_offers without synthetic events."""
     token = settings.EXTENSION_API_TOKEN
     headers = {"Authorization": f"Bearer {token}"}
     job_url = f"https://justjoin.it/offers/pytest-sync-{uuid.uuid4()}"
@@ -270,58 +270,38 @@ async def test_application_timeline_two_way_sync(async_client: httpx.AsyncClient
         assert job_res.status_code == 200
         assert job_res.json()["applied_at"] is None
 
-        # 1. Create application_submitted event -> should set job.applied_at and status = applied
-        app_date = "2026-10-24T12:00:00Z"
-        event_payload = {
-            "job_offer_id": job_id,
-            "event_type": "application_submitted",
-            "title": "Wysłano aplikację",
-            "scheduled_at": app_date,
-            "duration_minutes": 0,
-            "notes": "Test submission notes",
-            "is_completed": True,
-        }
-        create_ev_res = await async_client.post("/api/v1/events", json=event_payload)
-        assert create_ev_res.status_code == 201
-        event_id = create_ev_res.json()["id"]
-
-        # Check job is updated
-        job_check = await async_client.get(f"/api/v1/jobs/{job_id}")
-        assert job_check.status_code == 200
-        assert job_check.json()["status"] == "applied"
-        assert job_check.json()["applied_at"] is not None
-
-        # 2. Update event scheduled_at -> should update job.applied_at
-        new_app_date = "2026-10-25T15:30:00Z"
-        up_ev_res = await async_client.patch(
-            f"/api/v1/events/{event_id}",
-            json={"scheduled_at": new_app_date},
+        # 1. Transitioning to 'applied' sets applied_at and creates no synthetic event
+        patch_res = await async_client.patch(
+            f"/api/v1/jobs/{job_id}",
+            json={"status": "applied"},
         )
-        assert up_ev_res.status_code == 200
+        assert patch_res.status_code == 200
+        assert patch_res.json()["applied_at"] is not None
 
-        job_check2 = await async_client.get(f"/api/v1/jobs/{job_id}")
-        assert job_check2.status_code == 200
-        assert "2026-10-25" in job_check2.json()["applied_at"]
+        ev_list = await async_client.get(f"/api/v1/events?job_offer_id={job_id}")
+        assert ev_list.status_code == 200
+        assert ev_list.json() == []
 
-        # 3. Update job.applied_at directly via PATCH /jobs/{id} -> should update event scheduled_at
+        # 2. Legacy application_submitted event_type is rejected
+        bad_ev_res = await async_client.post(
+            "/api/v1/events",
+            json={
+                "job_offer_id": job_id,
+                "event_type": "application_submitted",
+                "title": "Wysłano aplikację",
+                "scheduled_at": "2026-10-24T12:00:00Z",
+            },
+        )
+        assert bad_ev_res.status_code == 422
+
+        # 3. Updating job.applied_at directly persists cleanly
         job_patch_date = "2026-10-26T09:00:00Z"
         patch_job_res = await async_client.patch(
             f"/api/v1/jobs/{job_id}",
             json={"applied_at": job_patch_date},
         )
         assert patch_job_res.status_code == 200
-
-        ev_check = await async_client.get(f"/api/v1/events/{event_id}")
-        assert ev_check.status_code == 200
-        assert "2026-10-26" in ev_check.json()["scheduled_at"]
-
-        # 4. Delete application event -> should clear job.applied_at to None
-        del_ev_res = await async_client.delete(f"/api/v1/events/{event_id}")
-        assert del_ev_res.status_code == 204
-
-        job_check3 = await async_client.get(f"/api/v1/jobs/{job_id}")
-        assert job_check3.status_code == 200
-        assert job_check3.json()["applied_at"] is None
+        assert "2026-10-26" in patch_job_res.json()["applied_at"]
     finally:
         await async_client.delete(f"/api/v1/jobs/{job_id}")
 
@@ -468,7 +448,7 @@ async def test_job_next_interview_at_population(async_client: httpx.AsyncClient)
         now = datetime.now(UTC)
         ev_comp_payload = {
             "job_offer_id": job_id,
-            "event_type": "hr_screening",
+            "event_type": "interview",
             "title": "Initial screening",
             "scheduled_at": (now + timedelta(days=1)).isoformat(),
             "is_completed": True,
@@ -484,7 +464,7 @@ async def test_job_next_interview_at_population(async_client: httpx.AsyncClient)
         future_dt_3d = now + timedelta(days=3)
         ev_later_payload = {
             "job_offer_id": job_id,
-            "event_type": "technical_interview",
+            "event_type": "task_deadline",
             "title": "Technical stage",
             "scheduled_at": future_dt_3d.isoformat(),
             "is_completed": False,
@@ -496,7 +476,7 @@ async def test_job_next_interview_at_population(async_client: httpx.AsyncClient)
         future_dt_2d = now + timedelta(days=2)
         ev_earlier_payload = {
             "job_offer_id": job_id,
-            "event_type": "manager_interview",
+            "event_type": "interview",
             "title": "Manager interview",
             "scheduled_at": future_dt_2d.isoformat(),
             "is_completed": False,
@@ -834,72 +814,48 @@ async def test_events_with_attachments_serialization(async_client: httpx.AsyncCl
     job_id = inbox_res.json()["id"]
 
     try:
-        # 1. Create a recruitment event
-        event_res = await async_client.post(
-            "/api/v1/events",
-            json={
-                "job_offer_id": job_id,
-                "event_type": "application_submitted",
-                "title": "Wysłano aplikację z CV",
-                "scheduled_at": "2026-11-10T12:00:00Z",
-                "duration_minutes": 0,
-                "is_completed": True,
-            },
-        )
-        assert event_res.status_code == 201
-        event_id = event_res.json()["id"]
-
-        # 2. Upload an attachment linked to this event
+        # 1. Upload an attachment directly on the job offer (decoupled from events)
         file_content = b"%PDF-1.4 test cv dummy content"
         upload_res = await async_client.post(
             f"/api/v1/jobs/{job_id}/attachments",
             files={"file": ("test_cv.pdf", file_content, "application/pdf")},
-            data={"category": "cv_external", "event_id": event_id, "notes": "Attached CV"},
+            data={"category": "cv_external", "notes": "Attached CV"},
         )
         assert upload_res.status_code == 201
         att_data = upload_res.json()
         expected_url = f"/api/v1/jobs/{job_id}/attachments/{att_data['id']}/download"
         assert att_data["download_url"] == expected_url
 
-        # 3. Create a second recruitment event (interview) without attachments
+        # 2. Create recruitment events and verify job context is included
         interview_res = await async_client.post(
             "/api/v1/events",
             json={
                 "job_offer_id": job_id,
-                "event_type": "manager_interview",
+                "event_type": "interview",
                 "title": "Rozmowa z managerem",
                 "scheduled_at": "2026-11-20T10:00:00Z",
-                "duration_minutes": 60,
                 "is_completed": False,
             },
         )
         assert interview_res.status_code == 201
         interview_id = interview_res.json()["id"]
+        assert interview_res.json()["company_name"] == "Event Attach Corp"
+        assert interview_res.json()["role_title"] == "Attachment Event Test Role"
 
-        # 4. List all events for this job -> MUST succeed with status 200 and serialize attachments
+        # 3. List all events for this job -> MUST return context without attachments field
         list_res = await async_client.get(f"/api/v1/events?job_offer_id={job_id}")
         assert list_res.status_code == 200
         events = list_res.json()
-        assert len(events) == 2
+        assert len(events) == 1
+        assert events[0]["id"] == interview_id
+        assert events[0]["company_name"] == "Event Attach Corp"
+        assert events[0]["role_title"] == "Attachment Event Test Role"
+        assert "attachments" not in events[0]
 
-        app_event = next(e for e in events if e["id"] == event_id)
-        assert len(app_event["attachments"]) == 1
-        assert (
-            app_event["attachments"][0]["download_url"]
-            == f"/api/v1/jobs/{job_id}/attachments/{att_data['id']}/download"
-        )
-
-        interview_event = next(e for e in events if e["id"] == interview_id)
-        assert len(interview_event["attachments"]) == 0
-        assert interview_event["title"] == "Rozmowa z managerem"
-
-        # 5. Fetch single event by ID
-        get_single = await async_client.get(f"/api/v1/events/{event_id}")
+        # 4. Fetch single event by ID
+        get_single = await async_client.get(f"/api/v1/events/{interview_id}")
         assert get_single.status_code == 200
-        assert len(get_single.json()["attachments"]) == 1
-        assert (
-            get_single.json()["attachments"][0]["download_url"]
-            == f"/api/v1/jobs/{job_id}/attachments/{att_data['id']}/download"
-        )
+        assert get_single.json()["company_name"] == "Event Attach Corp"
+        assert get_single.json()["role_title"] == "Attachment Event Test Role"
     finally:
         await async_client.delete(f"/api/v1/jobs/{job_id}")

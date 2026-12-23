@@ -4,14 +4,23 @@ import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Text, func, text
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    String,
+    Text,
+    func,
+    text,
+)
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base
 
 if TYPE_CHECKING:
-    from app.models.attachment import JobAttachment
     from app.models.job import JobOffer
 
 
@@ -37,12 +46,6 @@ class RecruitmentEvent(Base):
     scheduled_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
-    )
-    duration_minutes: Mapped[int] = mapped_column(
-        Integer,
-        nullable=False,
-        default=60,
-        server_default=text("60"),
     )
     location_or_link: Mapped[str | None] = mapped_column(Text, nullable=True)
     interviewers: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -72,10 +75,11 @@ class RecruitmentEvent(Base):
             "is_completed",
             "scheduled_at",
         ),
+        CheckConstraint(
+            "event_type IN ('interview', 'task_deadline', 'other')",
+            name="ck_recruitment_events_type_valid",
+        ),
     )
 
     # Relationships
     job_offer: Mapped["JobOffer"] = relationship("JobOffer", back_populates="events")
-    attachments: Mapped[list["JobAttachment"]] = relationship(
-        "JobAttachment", back_populates="event"
-    )

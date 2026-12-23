@@ -13,7 +13,6 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.attachment import JobAttachment
-from app.models.event import RecruitmentEvent
 from app.models.job import JobOffer
 from app.schemas.attachment import (
     JobAttachmentCategory,
@@ -46,7 +45,6 @@ class AttachmentService:
         job_id: UUID,
         file: UploadFile,
         category: JobAttachmentCategory = "other",
-        event_id: UUID | None = None,
         notes: str | None = None,
     ) -> JobAttachmentRead:
         """Save uploaded file to disk and record attachment in PostgreSQL."""
@@ -58,16 +56,7 @@ class AttachmentService:
                 detail=f"Job offer {job_id} not found",
             )
 
-        # 2. Verify event exists if event_id provided
-        if event_id:
-            event = await session.get(RecruitmentEvent, event_id)
-            if not event or event.job_offer_id != job_id:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Invalid recruitment event ID for this job offer",
-                )
-
-        # 3. Read content and enforce size limit
+        # 2. Read content and enforce size limit
         file_bytes = await file.read()
         file_size = len(file_bytes)
         max_mb = MAX_FILE_SIZE_BYTES // (1024 * 1024)
@@ -99,7 +88,6 @@ class AttachmentService:
         attachment = JobAttachment(
             id=attachment_id,
             job_offer_id=job_id,
-            event_id=event_id,
             file_name=original_name,
             mime_type=file.content_type or "application/octet-stream",
             file_size_bytes=file_size,

@@ -11,12 +11,11 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.models.base import Base
 
 if TYPE_CHECKING:
-    from app.models.event import RecruitmentEvent
     from app.models.job import JobOffer
 
 
 class JobAttachment(Base):
-    """File attachment related to a job offer or a recruitment event."""
+    """File attachment related to a job offer."""
 
     __tablename__ = "job_attachments"
 
@@ -30,12 +29,6 @@ class JobAttachment(Base):
         UUID(as_uuid=True),
         ForeignKey("job_offers.id", ondelete="CASCADE"),
         nullable=False,
-        index=True,
-    )
-    event_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("recruitment_events.id", ondelete="SET NULL"),
-        nullable=True,
         index=True,
     )
     file_name: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -57,9 +50,6 @@ class JobAttachment(Base):
 
     # Relationships
     job_offer: Mapped["JobOffer"] = relationship("JobOffer", back_populates="attachments")
-    event: Mapped["RecruitmentEvent | None"] = relationship(
-        "RecruitmentEvent", back_populates="attachments"
-    )
 
     @property
     def download_url(self) -> str:

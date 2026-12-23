@@ -40,10 +40,9 @@ async def test_events_crud_lifecycle(async_client: httpx.AsyncClient, sample_job
     # 1. Create event
     event_payload = {
         "job_offer_id": job_id,
-        "event_type": "technical_interview",
+        "event_type": "interview",
         "title": "Rozmowa techniczna - live coding",
         "scheduled_at": datetime.now(UTC).isoformat(),
-        "duration_minutes": 90,
         "location_or_link": "https://meet.google.com/abc-defg-hij",
         "interviewers": "Tomasz (Lead Dev), Anna (HR)",
         "notes": "Pytania o architekturę rozproszoną i Kubernetes.",
@@ -54,7 +53,9 @@ async def test_events_crud_lifecycle(async_client: httpx.AsyncClient, sample_job
     created_event = create_res.json()
     event_id = created_event["id"]
     assert created_event["title"] == "Rozmowa techniczna - live coding"
-    assert created_event["duration_minutes"] == 90
+    assert created_event["company_name"] == sample_job_offer.company_name
+    assert created_event["role_title"] == sample_job_offer.role_title
+    assert "duration_minutes" not in created_event
 
     # 2. List events for this job
     list_res = await async_client.get(f"/api/v1/events?job_offer_id={job_id}")

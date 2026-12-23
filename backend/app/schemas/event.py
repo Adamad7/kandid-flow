@@ -6,15 +6,9 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.schemas.attachment import JobAttachmentRead
-
 EventType = Literal[
-    "application_submitted",
-    "hr_screening",
-    "technical_interview",
+    "interview",
     "task_deadline",
-    "manager_interview",
-    "offer_received",
     "other",
 ]
 
@@ -28,7 +22,6 @@ class RecruitmentEventBase(BaseModel):
     scheduled_at: datetime = Field(
         ..., description="Exact date and time when the event is scheduled"
     )
-    duration_minutes: int | None = Field(default=60, description="Estimated duration in minutes")
     location_or_link: str | None = Field(
         default=None, description="Meeting link (Meet/Teams) or physical office address"
     )
@@ -55,7 +48,6 @@ class RecruitmentEventUpdate(BaseModel):
     event_type: EventType | None = None
     title: str | None = None
     scheduled_at: datetime | None = None
-    duration_minutes: int | None = None
     location_or_link: str | None = None
     interviewers: str | None = None
     notes: str | None = None
@@ -66,10 +58,9 @@ class RecruitmentEventRead(RecruitmentEventBase):
     """Schema for returning recruitment event details."""
 
     id: UUID = Field(..., description="Unique event identifier")
+    company_name: str | None = Field(default=None, description="Company name of the job offer")
+    role_title: str | None = Field(default=None, description="Role title of the job offer")
     created_at: datetime = Field(..., description="Creation timestamp")
     updated_at: datetime = Field(..., description="Last modification timestamp")
-    attachments: list[JobAttachmentRead] = Field(
-        default_factory=list, description="Associated file attachments"
-    )
 
     model_config = ConfigDict(from_attributes=True)

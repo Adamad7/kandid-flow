@@ -104,31 +104,16 @@ async def test_batch_status_applied_creates_events_and_inbox_notifies(
         assert res_applied.status_code == 200
         assert res_applied.json()["affected_count"] == 2
 
+        # Batch applied sets applied_at without creating synthetic recruitment events
         async with test_session_factory() as session:
+            jobs_res = await session.execute(select(JobOffer).where(JobOffer.id.in_([id1, id2])))
+            updated_jobs = list(jobs_res.scalars().all())
+            assert all(j.applied_at is not None for j in updated_jobs)
+
             ev_res = await session.execute(
-                select(RecruitmentEvent).where(
-                    RecruitmentEvent.job_offer_id.in_([id1, id2]),
-                    RecruitmentEvent.event_type == "application_submitted",
-                )
+                select(RecruitmentEvent).where(RecruitmentEvent.job_offer_id.in_([id1, id2]))
             )
-            events = list(ev_res.scalars().all())
-            assert len(events) == 2
-
-        # Repeating batch applied must not create duplicate events
-        res_applied_again = await async_client.post(
-            "/api/v1/jobs/batch/status",
-            json={"job_ids": [str(id1), str(id2)], "status": "applied"},
-        )
-        assert res_applied_again.status_code == 200
-
-        async with test_session_factory() as session:
-            ev_res2 = await session.execute(
-                select(RecruitmentEvent).where(
-                    RecruitmentEvent.job_offer_id.in_([id1, id2]),
-                    RecruitmentEvent.event_type == "application_submitted",
-                )
-            )
-            assert len(list(ev_res2.scalars().all())) == 2
+            assert list(ev_res.scalars().all()) == []
 
         # Setting status='inbox' via batch and single PATCH notifies parser worker
         with patch("app.api.v1.jobs.job_parser_worker.notify", new_callable=MagicMock) as mock_n:
@@ -153,10 +138,10 @@ async def test_batch_status_applied_creates_events_and_inbox_notifies(
 
 
 @pytest.mark.asyncio
-async def test_events_create_advances_applied_to_interview_and_offer(
+async def test_events_create_minimal_auto_progression_and_sse(
     async_client: httpx.AsyncClient,
 ) -> None:
-    """Creating interview/offer events advances applied->interview->offer and emits SSE."""
+    """Creating interview/task events advances applied->interview and emits single job_updated."""
     now = datetime.now(UTC)
     applied_job = _make_job(
         url=f"https://justjoin.it/offers/pytest-p2-adv1-{uuid.uuid4()}",
@@ -179,51 +164,53 @@ async def test_events_create_advances_applied_to_interview_and_offer(
 
     queue = events_broadcaster.subscribe()
     try:
-        # 1. hr_screening on applied job -> interview + SSE job_updated
-        ev_hr = await async_client.post(
+        # 1. interview on applied job -> interview + single SSE job_updated
+        ev_int = await async_client.post(
             "/api/v1/events",
             json={
                 "job_offer_id": str(applied_id),
-                "event_type": "hr_screening",
+                "event_type": "interview",
                 "title": "Rozmowa HR",
                 "scheduled_at": (now + timedelta(days=2)).isoformat(),
             },
         )
-        assert ev_hr.status_code == 201
+        assert ev_int.status_code == 201
+        ev_int_id = ev_int.json()["id"]
 
         sse1 = await asyncio.wait_for(queue.get(), timeout=2.0)
-        sse2 = await asyncio.wait_for(queue.get(), timeout=2.0)
-        assert {sse1.event, sse2.event} == {"recruitment_event_created", "job_updated"}
+        assert sse1.event == "job_updated"
+        assert str(sse1.payload.job_id) == str(applied_id)
+        assert sse1.payload.status == "interview"
+        assert queue.empty()
 
         job_res = await async_client.get(f"/api/v1/jobs/{applied_id}")
         assert job_res.status_code == 200
         assert job_res.json()["status"] == "interview"
 
-        # 2. offer_received on interview job -> offer
-        ev_offer = await async_client.post(
-            "/api/v1/events",
-            json={
-                "job_offer_id": str(applied_id),
-                "event_type": "offer_received",
-                "title": "Oferta pracy",
-                "scheduled_at": (now + timedelta(days=5)).isoformat(),
-            },
+        # 2. PATCH and DELETE do NOT alter job.status or applied_at
+        patch_res = await async_client.patch(
+            f"/api/v1/events/{ev_int_id}",
+            json={"event_type": "other"},
         )
-        assert ev_offer.status_code == 201
+        assert patch_res.status_code == 200
+        sse_patch = await asyncio.wait_for(queue.get(), timeout=2.0)
+        assert sse_patch.event == "job_updated"
 
-        sse3 = await asyncio.wait_for(queue.get(), timeout=2.0)
-        sse4 = await asyncio.wait_for(queue.get(), timeout=2.0)
-        assert {sse3.event, sse4.event} == {"recruitment_event_created", "job_updated"}
+        del_res = await async_client.delete(f"/api/v1/events/{ev_int_id}")
+        assert del_res.status_code == 204
+        sse_del = await asyncio.wait_for(queue.get(), timeout=2.0)
+        assert sse_del.event == "job_updated"
 
-        job_res2 = await async_client.get(f"/api/v1/jobs/{applied_id}")
-        assert job_res2.json()["status"] == "offer"
+        job_after = await async_client.get(f"/api/v1/jobs/{applied_id}")
+        assert job_after.json()["status"] == "interview"
+        assert job_after.json()["applied_at"] is not None
 
-        # 3. hr_screening on ready job keeps status='ready'
+        # 3. interview on ready job keeps status='ready'
         ev_ready = await async_client.post(
             "/api/v1/events",
             json={
                 "job_offer_id": str(ready_id),
-                "event_type": "hr_screening",
+                "event_type": "interview",
                 "title": "Wstępny telefon",
                 "scheduled_at": (now + timedelta(days=1)).isoformat(),
             },
@@ -238,97 +225,6 @@ async def test_events_create_advances_applied_to_interview_and_offer(
             "/api/v1/jobs/batch/delete",
             json={"job_ids": [str(applied_id), str(ready_id)]},
         )
-
-
-@pytest.mark.asyncio
-async def test_event_patch_type_to_and_from_application_submitted(
-    async_client: httpx.AsyncClient,
-) -> None:
-    """PATCH /events/{id} changing event_type TO and FROM application_submitted syncs applied_at."""
-    job = _make_job(
-        url=f"https://justjoin.it/offers/pytest-p2-evtype-{uuid.uuid4()}",
-        company_name="TypeSyncCorp",
-        role_title="Platform Dev",
-        status="ready",
-    )
-    async with test_session_factory() as session:
-        session.add(job)
-        await session.commit()
-        job_id = job.id
-
-    try:
-        scheduled_1 = "2026-10-20T10:00:00Z"
-        create_res = await async_client.post(
-            "/api/v1/events",
-            json={
-                "job_offer_id": str(job_id),
-                "event_type": "other",
-                "title": "Notatka",
-                "scheduled_at": scheduled_1,
-            },
-        )
-        assert create_res.status_code == 201
-        event_id = create_res.json()["id"]
-
-        j0 = await async_client.get(f"/api/v1/jobs/{job_id}")
-        assert j0.json()["applied_at"] is None
-        assert j0.json()["status"] == "ready"
-
-        # Change event_type TO application_submitted -> sets applied_at and ready -> applied
-        patch_to = await async_client.patch(
-            f"/api/v1/events/{event_id}",
-            json={"event_type": "application_submitted"},
-        )
-        assert patch_to.status_code == 200
-
-        j1 = await async_client.get(f"/api/v1/jobs/{job_id}")
-        assert j1.json()["status"] == "applied"
-        assert "2026-10-20" in j1.json()["applied_at"]
-
-        # Change event_type FROM application_submitted to hr_screening
-        # -> clears applied_at (none left) and advances applied -> interview
-        patch_from = await async_client.patch(
-            f"/api/v1/events/{event_id}",
-            json={"event_type": "hr_screening"},
-        )
-        assert patch_from.status_code == 200
-
-        j2 = await async_client.get(f"/api/v1/jobs/{job_id}")
-        assert j2.json()["applied_at"] is None
-        assert j2.json()["status"] == "interview"
-
-        # When two application_submitted events exist, changing one falls back to the other
-        ev_sub_1 = await async_client.post(
-            "/api/v1/events",
-            json={
-                "job_offer_id": str(job_id),
-                "event_type": "application_submitted",
-                "title": "Aplikacja 1",
-                "scheduled_at": "2026-10-15T08:00:00Z",
-            },
-        )
-        assert ev_sub_1.status_code == 201
-        ev_sub_2 = await async_client.post(
-            "/api/v1/events",
-            json={
-                "job_offer_id": str(job_id),
-                "event_type": "application_submitted",
-                "title": "Aplikacja 2",
-                "scheduled_at": "2026-10-18T09:00:00Z",
-            },
-        )
-        assert ev_sub_2.status_code == 201
-        ev_sub_2_id = ev_sub_2.json()["id"]
-
-        patch_fallback = await async_client.patch(
-            f"/api/v1/events/{ev_sub_2_id}",
-            json={"event_type": "other"},
-        )
-        assert patch_fallback.status_code == 200
-        j3 = await async_client.get(f"/api/v1/jobs/{job_id}")
-        assert "2026-10-15" in j3.json()["applied_at"]
-    finally:
-        await async_client.delete(f"/api/v1/jobs/{job_id}")
 
 
 @pytest.mark.asyncio
@@ -360,19 +256,19 @@ async def test_list_events_active_jobs_only_filter(async_client: httpx.AsyncClie
 
         ev_active = RecruitmentEvent(
             job_offer_id=active_id,
-            event_type="hr_screening",
+            event_type="interview",
             title="Active Event",
             scheduled_at=early_dt,
         )
         ev_archived = RecruitmentEvent(
             job_offer_id=archived_id,
-            event_type="hr_screening",
+            event_type="interview",
             title="Archived Event",
             scheduled_at=early_dt,
         )
         ev_rejected = RecruitmentEvent(
             job_offer_id=rejected_id,
-            event_type="hr_screening",
+            event_type="interview",
             title="Rejected Event",
             scheduled_at=early_dt,
         )

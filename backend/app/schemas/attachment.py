@@ -19,9 +19,6 @@ class JobAttachmentBase(BaseModel):
     """Base fields for job attachments."""
 
     job_offer_id: UUID = Field(..., description="ID of the associated job offer")
-    event_id: UUID | None = Field(
-        default=None, description="Optional ID of associated recruitment event"
-    )
     file_name: str = Field(..., description="Original name of the uploaded file")
     mime_type: str = Field(..., description="MIME content type (e.g. application/pdf)")
     file_size_bytes: int = Field(..., description="File size in bytes")
@@ -41,7 +38,6 @@ class JobAttachmentUpdate(BaseModel):
     """Schema for updating attachment metadata."""
 
     category: JobAttachmentCategory | None = None
-    event_id: UUID | None = None
     notes: str | None = None
 
 

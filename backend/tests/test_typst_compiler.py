@@ -712,8 +712,7 @@ def test_compile_education_stacked_layout_and_edge_cases():
                     {
                         "degree": "Studia magisterskie",
                         "field_of_study": (
-                            "Informatyka – Bezpieczeństwo aplikacji, systemów "
-                            "i sieci komputerowych"
+                            "Informatyka – Bezpieczeństwo aplikacji, systemów i sieci komputerowych"
                         ),
                         "institution": "Politechnika Lubelska",
                         "start_date": "2025-02-22",

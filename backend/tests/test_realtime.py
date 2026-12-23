@@ -239,23 +239,22 @@ async def test_recruitment_events_broadcasts(async_client: httpx.AsyncClient) ->
 
     queue = events_broadcaster.subscribe()
     try:
-        # 1. Create recruitment event
+        # 1. Create recruitment event -> broadcasts job_updated
         event_payload = {
             "job_offer_id": job_id,
-            "event_type": "hr_screening",
+            "event_type": "interview",
             "title": "Initial HR call",
             "scheduled_at": "2026-11-01T10:00:00Z",
-            "duration_minutes": 30,
         }
         create_res = await async_client.post("/api/v1/events", json=event_payload)
         assert create_res.status_code == 201
         event_id = create_res.json()["id"]
 
         ev1 = await asyncio.wait_for(queue.get(), timeout=2.0)
-        assert ev1.event == "recruitment_event_created"
-        assert str(ev1.payload.event_id) == str(event_id)
+        assert ev1.event == "job_updated"
+        assert str(ev1.payload.job_id) == str(job_id)
 
-        # 2. Update recruitment event
+        # 2. Update recruitment event -> broadcasts job_updated
         patch_res = await async_client.patch(
             f"/api/v1/events/{event_id}",
             json={"is_completed": True},
@@ -263,16 +262,16 @@ async def test_recruitment_events_broadcasts(async_client: httpx.AsyncClient) ->
         assert patch_res.status_code == 200
 
         ev2 = await asyncio.wait_for(queue.get(), timeout=2.0)
-        assert ev2.event == "recruitment_event_updated"
-        assert str(ev2.payload.event_id) == str(event_id)
+        assert ev2.event == "job_updated"
+        assert str(ev2.payload.job_id) == str(job_id)
 
-        # 3. Delete recruitment event
+        # 3. Delete recruitment event -> broadcasts job_updated
         del_res = await async_client.delete(f"/api/v1/events/{event_id}")
         assert del_res.status_code == 204
 
         ev3 = await asyncio.wait_for(queue.get(), timeout=2.0)
-        assert ev3.event == "recruitment_event_deleted"
-        assert str(ev3.payload.event_id) == str(event_id)
+        assert ev3.event == "job_updated"
+        assert str(ev3.payload.job_id) == str(job_id)
     finally:
         events_broadcaster.unsubscribe(queue)
         await async_client.delete(f"/api/v1/jobs/{job_id}")

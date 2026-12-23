@@ -34,14 +34,7 @@ export type JobStatusType =
 
 export type JobLanguageType = "pl" | "en";
 
-export type EventType =
-  | "application_submitted"
-  | "hr_screening"
-  | "technical_interview"
-  | "task_deadline"
-  | "manager_interview"
-  | "offer_received"
-  | "other";
+export type EventType = "interview" | "task_deadline" | "other";
 
 export type TailoringModeType = "targeted_summary_keywords" | "full";
 
@@ -447,7 +440,6 @@ export interface RecruitmentEventBase {
   event_type: EventType;
   title: string;
   scheduled_at: string; // ISO 8601
-  duration_minutes?: number | null;
   location_or_link?: string | null;
   interviewers?: string | null;
   notes?: string | null;
@@ -460,7 +452,6 @@ export interface RecruitmentEventUpdate {
   event_type?: EventType;
   title?: string;
   scheduled_at?: string;
-  duration_minutes?: number | null;
   location_or_link?: string | null;
   interviewers?: string | null;
   notes?: string | null;
@@ -469,9 +460,10 @@ export interface RecruitmentEventUpdate {
 
 export interface RecruitmentEventRead extends RecruitmentEventBase {
   id: string; // UUID
+  company_name?: string | null;
+  role_title?: string | null;
   created_at: string; // ISO 8601
   updated_at: string; // ISO 8601
-  attachments?: JobAttachmentRead[];
 }
 
 // ============================================================================
@@ -798,15 +790,11 @@ export type RealtimeEventType =
   | "job_deleted"
   | "jobs_batch_updated"
   | "jobs_batch_deleted"
-  | "recruitment_event_created"
-  | "recruitment_event_updated"
-  | "recruitment_event_deleted"
   | "ping";
 
 export interface RealtimeEventPayload {
   job_id?: string | null;
   job_ids?: string[] | null;
-  event_id?: string | null;
   role_title?: string | null;
   company_name?: string | null;
   status?: string | null;
@@ -833,7 +821,6 @@ export type JobAttachmentCategory =
 export interface JobAttachmentRead {
   id: string; // UUID
   job_offer_id: string; // UUID
-  event_id?: string | null;
   file_name: string;
   mime_type: string;
   file_size_bytes: number;
@@ -845,7 +832,6 @@ export interface JobAttachmentRead {
 
 export interface JobAttachmentUpdate {
   category?: JobAttachmentCategory;
-  event_id?: string | null;
   notes?: string | null;
 }
 

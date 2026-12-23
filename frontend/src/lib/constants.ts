@@ -109,13 +109,9 @@ export const PORTAL_LABELS: Record<JobPortalType, string> = {
 };
 
 export const EVENT_TYPE_LABELS: Record<EventType, string> = {
-  application_submitted: "Wysłanie aplikacji",
-  hr_screening: "HR Screening",
-  technical_interview: "Rozmowa techniczna",
-  task_deadline: "Zadanie rekrutacyjne",
-  manager_interview: "Rozmowa z managerem",
-  offer_received: "Otrzymanie oferty",
-  other: "Inne spotkanie",
+  interview: "Rozmowa",
+  task_deadline: "Zadanie / termin",
+  other: "Inne",
 };
 
 export const ATTACHMENT_CATEGORY_LABELS: Record<string, string> = {

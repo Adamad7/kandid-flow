@@ -20,15 +20,21 @@ from app.schemas.event import (
 )
 from app.schemas.realtime import RealtimeEventPayload
 from app.services.events_broadcaster import events_broadcaster
-from app.services.job_state_service import (
-    on_event_created,
-    on_event_deleted,
-    on_event_updated,
-)
+from app.services.job_state_service import on_event_created
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/events", tags=["Events"])
+
+
+def _to_event_read(event: RecruitmentEvent, job: JobOffer | None = None) -> RecruitmentEventRead:
+    """Convert RecruitmentEvent ORM model to DTO with job offer context."""
+    parent_job = job if job is not None else event.job_offer
+    dto = RecruitmentEventRead.model_validate(event)
+    if parent_job is not None:
+        dto.company_name = parent_job.company_name
+        dto.role_title = parent_job.role_title
+    return dto
 
 
 @router.get(
@@ -52,10 +58,17 @@ async def list_events(
     offset: int = Query(default=0, ge=0),
     db: AsyncSession = Depends(get_db_session),
 ) -> list[RecruitmentEventRead]:
-    """Retrieve recruitment pipeline events (interviews, tests, deadlines)."""
+    """Retrieve recruitment pipeline events (interviews, tasks, other)."""
     stmt = (
         select(RecruitmentEvent)
-        .options(selectinload(RecruitmentEvent.attachments))
+        .options(
+            selectinload(RecruitmentEvent.job_offer).load_only(
+                JobOffer.id,
+                JobOffer.company_name,
+                JobOffer.role_title,
+                JobOffer.status,
+            )
+        )
         .order_by(RecruitmentEvent.scheduled_at.asc())
     )
 
@@ -76,7 +89,7 @@ async def list_events(
     stmt = stmt.offset(offset).limit(limit)
     result = await db.execute(stmt)
     records = result.scalars().all()
-    return [RecruitmentEventRead.model_validate(r) for r in records]
+    return [_to_event_read(r) for r in records]
 
 
 @router.post(
@@ -90,7 +103,6 @@ async def create_event(
     db: AsyncSession = Depends(get_db_session),
 ) -> RecruitmentEventRead:
     """Schedule a new recruitment stage tied to a valid job offer."""
-    # Verify that the parent job offer exists
     stmt_job = select(JobOffer).where(JobOffer.id == payload.job_offer_id)
     res_job = await db.execute(stmt_job)
     job = res_job.scalar_one_or_none()
@@ -105,7 +117,6 @@ async def create_event(
         event_type=payload.event_type,
         title=payload.title,
         scheduled_at=payload.scheduled_at,
-        duration_minutes=payload.duration_minutes or 60,
         location_or_link=payload.location_or_link,
         interviewers=payload.interviewers,
         notes=payload.notes,
@@ -113,44 +124,27 @@ async def create_event(
     )
 
     db.add(event)
-    job_status_changed = await on_event_created(db, job, event)
+    on_event_created(job, event)
     await db.commit()
-
-    # Re-fetch event with attachments eagerly loaded
-    stmt_ev = (
-        select(RecruitmentEvent)
-        .options(selectinload(RecruitmentEvent.attachments))
-        .where(RecruitmentEvent.id == event.id)
-    )
-    res_ev = await db.execute(stmt_ev)
-    loaded_event = res_ev.scalar_one()
+    await db.refresh(event)
 
     logger.info(
         "Created recruitment event '%s' (%s) for job %s",
-        loaded_event.title,
-        loaded_event.id,
-        loaded_event.job_offer_id,
+        event.title,
+        event.id,
+        event.job_offer_id,
     )
     await events_broadcaster.broadcast(
-        "recruitment_event_created",
+        "job_updated",
         RealtimeEventPayload(
-            event_id=loaded_event.id,
-            job_id=loaded_event.job_offer_id,
-            message=f"Zaplanowano zdarzenie: {loaded_event.title}",
+            job_id=job.id,
+            role_title=job.role_title,
+            company_name=job.company_name,
+            status=job.status,
+            message=f"Zaplanowano zdarzenie: {event.title}",
         ),
     )
-    if job_status_changed:
-        await events_broadcaster.broadcast(
-            "job_updated",
-            RealtimeEventPayload(
-                job_id=job.id,
-                role_title=job.role_title,
-                company_name=job.company_name,
-                status=job.status,
-                message="Zaktualizowano status oferty na podstawie zdarzenia",
-            ),
-        )
-    return RecruitmentEventRead.model_validate(loaded_event)
+    return _to_event_read(event, job)
 
 
 @router.get(
@@ -165,7 +159,7 @@ async def get_event_by_id(
     """Fetch details of a specific recruitment event."""
     stmt = (
         select(RecruitmentEvent)
-        .options(selectinload(RecruitmentEvent.attachments))
+        .options(selectinload(RecruitmentEvent.job_offer))
         .where(RecruitmentEvent.id == event_id)
     )
     result = await db.execute(stmt)
@@ -177,7 +171,7 @@ async def get_event_by_id(
             detail=f"Recruitment event with ID '{event_id}' not found",
         )
 
-    return RecruitmentEventRead.model_validate(event)
+    return _to_event_read(event)
 
 
 @router.patch(
@@ -193,7 +187,7 @@ async def update_event(
     """Update details or completion flag of a scheduled recruitment event."""
     stmt = (
         select(RecruitmentEvent)
-        .options(selectinload(RecruitmentEvent.attachments))
+        .options(selectinload(RecruitmentEvent.job_offer))
         .where(RecruitmentEvent.id == event_id)
     )
     result = await db.execute(stmt)
@@ -206,43 +200,24 @@ async def update_event(
         )
 
     update_dict = update_data.model_dump(exclude_unset=True)
-    prev_event_type = event.event_type
     for field, value in update_dict.items():
         setattr(event, field, value)
 
-    updated_job = await on_event_updated(db, event, prev_event_type, set(update_dict.keys()))
-
+    job = event.job_offer
     await db.commit()
-
-    # Re-fetch event with attachments
-    stmt_ref = (
-        select(RecruitmentEvent)
-        .options(selectinload(RecruitmentEvent.attachments))
-        .where(RecruitmentEvent.id == event.id)
-    )
-    res_ref = await db.execute(stmt_ref)
-    loaded_event = res_ref.scalar_one()
+    await db.refresh(event)
 
     await events_broadcaster.broadcast(
-        "recruitment_event_updated",
+        "job_updated",
         RealtimeEventPayload(
-            event_id=loaded_event.id,
-            job_id=loaded_event.job_offer_id,
-            message=f"Zaktualizowano zdarzenie: {loaded_event.title}",
+            job_id=event.job_offer_id,
+            role_title=job.role_title if job else None,
+            company_name=job.company_name if job else None,
+            status=job.status if job else None,
+            message=f"Zaktualizowano zdarzenie: {event.title}",
         ),
     )
-    if updated_job is not None:
-        await events_broadcaster.broadcast(
-            "job_updated",
-            RealtimeEventPayload(
-                job_id=updated_job.id,
-                role_title=updated_job.role_title,
-                company_name=updated_job.company_name,
-                status=updated_job.status,
-                message="Zaktualizowano status oferty na podstawie zdarzenia",
-            ),
-        )
-    return RecruitmentEventRead.model_validate(loaded_event)
+    return _to_event_read(event, job)
 
 
 @router.delete(
@@ -255,7 +230,11 @@ async def delete_event(
     db: AsyncSession = Depends(get_db_session),
 ) -> None:
     """Delete a recruitment event."""
-    stmt = select(RecruitmentEvent).where(RecruitmentEvent.id == event_id)
+    stmt = (
+        select(RecruitmentEvent)
+        .options(selectinload(RecruitmentEvent.job_offer))
+        .where(RecruitmentEvent.id == event_id)
+    )
     result = await db.execute(stmt)
     event = result.scalar_one_or_none()
 
@@ -265,19 +244,22 @@ async def delete_event(
             detail=f"Recruitment event with ID '{event_id}' not found",
         )
 
-    deleted_event_id = event.id
     deleted_job_id = event.job_offer_id
-    was_application_event = event.event_type == "application_submitted"
+    job = event.job_offer
+    role_title = job.role_title if job else None
+    company_name = job.company_name if job else None
+    job_status = job.status if job else None
 
     await db.delete(event)
-    await on_event_deleted(db, deleted_job_id, deleted_event_id, was_application_event)
     await db.commit()
     logger.info("Deleted recruitment event %s", event_id)
     await events_broadcaster.broadcast(
-        "recruitment_event_deleted",
+        "job_updated",
         RealtimeEventPayload(
-            event_id=deleted_event_id,
             job_id=deleted_job_id,
+            role_title=role_title,
+            company_name=company_name,
+            status=job_status,
             message="Usunięto zdarzenie rekrutacyjne",
         ),
     )

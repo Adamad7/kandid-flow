@@ -12,9 +12,6 @@ RealtimeEventType = Literal[
     "job_deleted",
     "jobs_batch_updated",
     "jobs_batch_deleted",
-    "recruitment_event_created",
-    "recruitment_event_updated",
-    "recruitment_event_deleted",
     "ping",
 ]
 
@@ -24,7 +21,6 @@ class RealtimeEventPayload(BaseModel):
 
     job_id: UUID | None = None
     job_ids: list[UUID] | None = None
-    event_id: UUID | None = None
     role_title: str | None = None
     company_name: str | None = None
     status: str | None = None

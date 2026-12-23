@@ -1,19 +1,20 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
+  Building2,
   Calendar,
   Clock,
   ExternalLink,
   MapPin,
   CheckCircle2,
   Circle,
-  Video,
+  Link2,
   User,
   Plus,
 } from "lucide-react";
 import { api } from "../../lib/api";
 import type { RecruitmentEventRead } from "../../types";
 import { EVENT_TYPE_LABELS } from "../../lib/constants";
-import { formatDateTime } from "../../lib/formatters";
+import { formatDateTime, toSafeExternalUrl } from "../../lib/formatters";
 import { Button } from "../ui/Button";
 import { Badge } from "../ui/Badge";
 import { useToast } from "../ui/FeedbackProvider";
@@ -155,7 +156,7 @@ export const UpcomingEventsWidget: React.FC<UpcomingEventsWidgetProps> = ({
                   )}
                 </button>
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span
                       className={`font-semibold text-sm text-slate-900 dark:text-white ${
                         ev.is_completed ? "line-through text-slate-400 dark:text-neutral-600" : ""
@@ -168,33 +169,48 @@ export const UpcomingEventsWidget: React.FC<UpcomingEventsWidgetProps> = ({
                     </Badge>
                   </div>
 
+                  {(ev.company_name || ev.role_title) && (
+                    <div className="flex items-center gap-1.5 mt-0.5 text-xs text-slate-600 dark:text-neutral-300">
+                      <Building2 className="h-3.5 w-3.5 text-slate-400 dark:text-neutral-500 shrink-0" />
+                      <span className="font-medium truncate">
+                        {[ev.company_name, ev.role_title].filter(Boolean).join(" · ")}
+                      </span>
+                    </div>
+                  )}
+
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-xs text-slate-500 dark:text-neutral-400">
                     <span className="flex items-center gap-1 font-semibold text-brand-600 dark:text-brand-400">
                       <Clock className="h-3.5 w-3.5" />
                       {formatDateTime(ev.scheduled_at)}
-                      {ev.duration_minutes ? ` (${ev.duration_minutes} min)` : ""}
                     </span>
 
-                    {ev.location_or_link && (
-                      <span className="flex items-center gap-1">
-                        {ev.location_or_link.startsWith("http") ? (
-                          <a
-                            href={ev.location_or_link}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="flex items-center gap-1 text-brand-600 dark:text-brand-400 hover:underline font-medium"
-                          >
-                            <Video className="h-3.5 w-3.5" />
-                            Dołącz do spotkania
-                          </a>
-                        ) : (
-                          <span className="flex items-center gap-1">
-                            <MapPin className="h-3.5 w-3.5 text-brand-500" />
-                            {ev.location_or_link}
-                          </span>
-                        )}
-                      </span>
-                    )}
+                    {ev.location_or_link && (() => {
+                      const eventUrl = toSafeExternalUrl(ev.location_or_link);
+                      return (
+                        <span className="flex items-center gap-1 min-w-0">
+                          {eventUrl ? (
+                            <a
+                              href={eventUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              title={eventUrl}
+                              className="flex items-center gap-1 text-brand-600 dark:text-brand-400 hover:underline font-medium min-w-0"
+                            >
+                              <Link2 className="h-3.5 w-3.5 shrink-0" />
+                              <span className="truncate max-w-[260px]">
+                                {ev.location_or_link.trim()}
+                              </span>
+                            </a>
+                          ) : (
+                            <span className="flex items-center gap-1">
+                              <MapPin className="h-3.5 w-3.5 text-brand-500 shrink-0" />
+                              {ev.location_or_link}
+                            </span>
+                          )}
+                        </span>
+                      );
+                    })()}
 
                     {ev.interviewers && (
                       <span className="flex items-center gap-1 text-slate-500 dark:text-neutral-400">

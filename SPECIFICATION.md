@@ -88,10 +88,9 @@ Stores imported job postings and recruitment pipeline statuses.
 Stores scheduled recruitment stages, interviews, tests, and deadlines tied to specific job offers.
 * `id`: `UUID` (PK, default `gen_random_uuid()`)
 * `job_offer_id`: `UUID NOT NULL REFERENCES job_offers(id) ON DELETE CASCADE`
-* `event_type`: `VARCHAR(50) NOT NULL` (`hr_screening`, `technical_interview`, `task_deadline`, `manager_interview`, `other`)
+* `event_type`: `VARCHAR(50) NOT NULL` (`interview`, `task_deadline`, `other`)
 * `title`: `VARCHAR(255) NOT NULL` (e.g., *"Rozmowa techniczna - live coding"*, *"HR screening z Julią"*)
 * `scheduled_at`: `TIMESTAMPTZ NOT NULL` (exact date and time of the event)
-* `duration_minutes`: `INTEGER DEFAULT 60`
 * `location_or_link`: `TEXT NULL` (e.g., Google Meet link, Teams URL, office address)
 * `interviewers`: `TEXT NULL` (names/roles of the recruitment team members)
 * `notes`: `TEXT NULL` (preparation notes, questions to ask, post-interview feedback)
@@ -191,7 +190,7 @@ Central registry of local (`ollama`) and cloud (`gemini`, `openai`) AI models ma
   * Event-driven (`asyncio.Event` wakeup on ingest or `inbox` transition) + polling loop fetching `job_offers` with `status = 'inbox'` ordered by `created_at ASC` using `SELECT ... FOR UPDATE SKIP LOCKED`, serialized via a strict `asyncio.Lock` so **only one offer is parsed / sent to LLM at a time** in FIFO order.
   * Recovers orphaned `parsing` jobs back to `inbox` on worker startup, runs periodic `auto_archive_expired_jobs` (excluding active `parsing` jobs) using `APP_TIMEZONE` (default `Europe/Warsaw`), and respects `auto_parse_mode == 'manual'`.
   * Manual retry endpoint (`POST /api/v1/jobs/{id}/reparse`) shares the singleton worker FIFO lock and preserves post-application statuses (`applied`, `interview`, `offer`, `rejected`, `archived`) on completion or failure.
-  * Centralized domain state service (`JobStateService`) enforces valid manual transitions (blocking `parsing`), deadline-restore checks, and bidirectional synchronization between `job_offers` (`status`, `applied_at`) and `recruitment_events` across single, batch, and event endpoints.
+  * Centralized domain state service (`JobStateService`) enforces valid manual transitions (blocking `parsing`), deadline-restore checks, and minimal forward status progression (`applied` -> `interview`) when scheduling an `interview` or `task_deadline` event. Recruitment event mutations emit consolidated `job_updated` SSE events, and `GET /api/v1/events` includes parent job context (`company_name`, `role_title`).
   * Lightweight list DTO (`JobOfferSummaryRead`, deferring `raw_payload`) powers `GET /api/v1/jobs`, while `GET /api/v1/jobs/{id}` returns full `JobOfferRead`, and batch endpoints emit consolidated SSE events (`jobs_batch_updated`, `jobs_batch_deleted`).
 * **LLM Engine (`services/llm_client.py`):**
   * Enforces **Structured Outputs** (JSON Schema derived from Pydantic models via Ollama `format` and LiteLLM `response_format`, with automatic fallback to `json`/`json_object`), optimized `num_ctx` / `max_tokens` for `job_parsing`, and a shared `httpx.AsyncClient` connection pool.

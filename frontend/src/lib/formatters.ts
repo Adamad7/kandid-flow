@@ -222,6 +222,43 @@ export function isExternalHttpUrl(url?: string | null): boolean {
 }
 
 /**
+ * Normalizes a user-entered location/link string into a safe http(s) URL if it
+ * looks like a link (with or without protocol), or returns null for plain text
+ * addresses and unsafe schemes (e.g. javascript:, data:).
+ */
+export function toSafeExternalUrl(value?: string | null): string | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  if (!trimmed || /\s/.test(trimmed)) return null;
+
+  if (/^https?:\/\//i.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed);
+      return parsed.protocol === "http:" || parsed.protocol === "https:"
+        ? parsed.toString()
+        : null;
+    } catch {
+      return null;
+    }
+  }
+
+  // Reject any other explicit URI scheme (e.g. javascript:, mailto:, data:)
+  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) return null;
+
+  // Accept bare domains/URLs like meet.google.com/abc or www.example.com
+  if (/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?:[/:?#].*)?$/i.test(trimmed)) {
+    try {
+      const parsed = new URL(`https://${trimmed}`);
+      return parsed.protocol === "https:" ? parsed.toString() : null;
+    } catch {
+      return null;
+    }
+  }
+
+  return null;
+}
+
+/**
  * Returns the custom source name if provided, otherwise falls back to portal display label.
  */
 export function getJobSourceLabel(
