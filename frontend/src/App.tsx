@@ -398,30 +398,30 @@ export const App: React.FC = () => {
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-neutral-950 flex flex-col font-sans text-slate-900 dark:text-neutral-100 transition-colors">
       {/* Top Application Header */}
-      <header className="sticky top-0 z-40 border-b border-slate-200/80 dark:border-neutral-800 bg-white/95 dark:bg-neutral-900/95 backdrop-blur-md px-6 py-3.5 shadow-none">
-        <div className="flex items-center justify-between max-w-[1800px] mx-auto">
+      <header className="sticky top-0 z-40 border-b border-slate-200/80 dark:border-neutral-800 bg-white/95 dark:bg-neutral-900/95 backdrop-blur-md px-3 sm:px-6 py-3 sm:py-3.5 shadow-none">
+        <div className="flex items-center justify-between gap-2 max-w-[1800px] mx-auto">
           {/* Logo & Brand */}
-          <div className="flex items-center gap-3">
-            <div className="h-9 w-9 rounded-xl bg-gradient-to-tr from-brand-600 to-brand-400 flex items-center justify-center text-white shadow-none">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <div className="h-9 w-9 shrink-0 rounded-xl bg-gradient-to-tr from-brand-600 to-brand-400 flex items-center justify-center text-white shadow-none">
               <Briefcase className="h-5 w-5" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-lg font-black tracking-tight text-slate-900 dark:text-white">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <span className="text-base sm:text-lg font-black tracking-tight text-slate-900 dark:text-white truncate">
                   Kandid<span className="text-brand-600 dark:text-brand-400">Flow</span>
                 </span>
-                <span className="rounded-full bg-brand-50 dark:bg-brand-950/60 px-2.5 py-0.5 text-[10px] font-bold text-brand-700 dark:text-brand-300 border border-brand-200/70 dark:border-brand-800/70">
+                <span className="hidden sm:inline-block rounded-full bg-brand-50 dark:bg-brand-950/60 px-2.5 py-0.5 text-[10px] font-bold text-brand-700 dark:text-brand-300 border border-brand-200/70 dark:border-brand-800/70 shrink-0">
                   v1.1
                 </span>
 
                 {/* Real-time SSE Status Badge */}
                 {realtimeStatus === "connected" && (
                   <span
-                    className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border-2 border-emerald-400 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-600 shadow-none"
+                    className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border-2 border-emerald-400 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-600 shadow-none whitespace-nowrap shrink-0"
                     title="Połączono ze strumieniem zdarzeń w czasie rzeczywistym"
                   >
                     <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                    Na żywo
+                    <span className="hidden sm:inline">Na żywo</span>
                   </span>
                 )}
                 {realtimeStatus === "connecting" && (
@@ -451,12 +451,12 @@ export const App: React.FC = () => {
 
           {/* Right Header: Navigation Tabs + Theme Toggle */}
           <div className="flex items-center gap-2 sm:gap-4">
-            <nav className="flex items-center gap-1 sm:gap-2">
+            <nav className="flex items-center gap-0.5 sm:gap-2">
 
               <button
                 type="button"
                 onClick={() => setActiveTab("jobs")}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                className={`flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                   activeTab === "jobs"
                     ? "bg-brand-600 text-white shadow-none"
                     : "text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-neutral-800"
@@ -473,7 +473,7 @@ export const App: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setActiveTab("archive")}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                className={`flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                   activeTab === "archive"
                     ? "bg-brand-600 text-white shadow-none"
                     : "text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-neutral-800"
@@ -486,7 +486,7 @@ export const App: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setActiveTab("analytics")}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                className={`flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                   activeTab === "analytics"
                     ? "bg-brand-600 text-white shadow-none"
                     : "text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-neutral-800"
@@ -499,7 +499,7 @@ export const App: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setActiveTab("profile")}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                className={`flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                   activeTab === "profile"
                     ? "bg-brand-600 text-white shadow-none"
                     : "text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-neutral-800"
@@ -512,7 +512,7 @@ export const App: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setActiveTab("presets")}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                className={`flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                   activeTab === "presets"
                     ? "bg-brand-600 text-white shadow-none"
                     : "text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-neutral-800"
@@ -525,7 +525,7 @@ export const App: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setActiveTab("settings")}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                className={`flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                   activeTab === "settings"
                     ? "bg-brand-600 text-white shadow-none"
                     : "text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-neutral-800"

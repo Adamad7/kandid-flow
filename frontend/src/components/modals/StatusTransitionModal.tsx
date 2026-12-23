@@ -12,7 +12,7 @@ import type {
 import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
 import { useToast } from "../ui/FeedbackProvider";
-import { Input } from "../ui/Input";
+import { DateTimePicker } from "../ui/DateTimePicker";
 import { Textarea } from "../ui/Textarea";
 
 interface StatusTransitionModalProps {
@@ -170,32 +170,34 @@ export const StatusTransitionModal: React.FC<StatusTransitionModalProps> = ({
       maxWidth="lg"
     >
       <form onSubmit={handleSubmit} className="space-y-5">
-        <div className="rounded-2xl bg-brand-50/60 border-2 border-brand-200/80 p-4 dark:bg-brand-950/40 dark:border-brand-800 flex items-start gap-3">
-          <Send className="h-5 w-5 text-brand-600 dark:text-brand-400 shrink-0 mt-0.5" />
-          <div className="text-xs text-slate-700 dark:text-neutral-300">
-            <p className="font-semibold text-slate-900 dark:text-neutral-100">
-              Stanowisko: {job.role_title || "Nieokreślone"} w {job.company_name || "Nieznana firma"}
+        <div className="rounded-2xl bg-brand-50/60 border border-brand-200/80 px-4 py-3.5 dark:bg-brand-950/35 dark:border-brand-800/70 flex items-center gap-3">
+          <Send className="h-5 w-5 text-brand-600 dark:text-brand-400 shrink-0" />
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-slate-900 dark:text-neutral-100 leading-snug">
+              {job.role_title || "Nieokreślone stanowisko"}
             </p>
-            <p className="mt-0.5 text-slate-600 dark:text-neutral-400">
-              {isEditMode
-                ? "Edytuj dokładną datę wysłania, dopisz notatkę lub dodaj dokument CV powiązany z tą ofertą."
-                : "Zarejestruj dokładną datę oraz opcjonalnie powiąż dokument CV, który trafił do rekrutera."}
-            </p>
+            {job.company_name && (
+              <p className="text-xs text-slate-600 dark:text-neutral-400 mt-0.5 truncate">
+                {job.company_name}
+              </p>
+            )}
           </div>
         </div>
 
         {/* Date & Time Input */}
         <div>
-          <label className="block text-xs font-semibold text-slate-700 dark:text-neutral-300 mb-1.5 flex items-center gap-1.5">
+          <label
+            htmlFor="applied-at-picker"
+            className="block text-xs font-semibold text-slate-700 dark:text-neutral-300 mb-1.5 flex items-center gap-1.5"
+          >
             <Calendar className="h-3.5 w-3.5 text-brand-600 dark:text-brand-400" />
-            Dokładna data i godzina wysłania aplikacji:
+            Data i godzina
           </label>
-          <Input
-            type="datetime-local"
+          <DateTimePicker
+            id="applied-at-picker"
             value={appliedAt}
-            onChange={(e) => setAppliedAt(e.target.value)}
-            required
-            className="text-xs"
+            onChange={setAppliedAt}
+            disabled={isSubmitting}
           />
         </div>
 
@@ -325,9 +327,7 @@ export const StatusTransitionModal: React.FC<StatusTransitionModalProps> = ({
         {/* Notes */}
         <div>
           <label className="block text-xs font-semibold text-slate-700 dark:text-neutral-300 mb-1.5">
-            {isEditMode
-              ? "Dopisz notatkę do oferty (opcjonalnie):"
-              : "Notatka do zgłoszenia / aplikacji:"}
+            Notatka
           </label>
           <Textarea
             value={notes}

@@ -2,6 +2,70 @@ import React, { useEffect } from "react";
 import { X } from "lucide-react";
 import { cn } from "../../lib/utils";
 
+// Reference-counted viewport scroll lock so stacked modals (e.g. StatusTransitionModal
+// opened on top of JobDetailsModal) keep background scrolling completely locked until the last modal closes.
+let activeScrollLocks = 0;
+let savedScrollY = 0;
+let savedHtmlOverflow = "";
+let savedHtmlPaddingRight = "";
+let savedBodyOverflow = "";
+let savedBodyPosition = "";
+let savedBodyTop = "";
+let savedBodyLeft = "";
+let savedBodyRight = "";
+
+function acquireScrollLock(): void {
+  if (typeof document === "undefined" || typeof window === "undefined") return;
+  if (activeScrollLocks === 0) {
+    const html = document.documentElement;
+    const body = document.body;
+
+    savedScrollY = window.scrollY;
+    savedHtmlOverflow = html.style.overflow;
+    savedHtmlPaddingRight = html.style.paddingRight;
+    savedBodyOverflow = body.style.overflow;
+    savedBodyPosition = body.style.position;
+    savedBodyTop = body.style.top;
+    savedBodyLeft = body.style.left;
+    savedBodyRight = body.style.right;
+
+    const prevClientWidth = html.clientWidth;
+    html.style.overflow = "hidden";
+    body.style.overflow = "hidden";
+    body.style.position = "fixed";
+    body.style.top = `-${savedScrollY}px`;
+    body.style.left = "0";
+    body.style.right = "0";
+
+    const widthDelta = html.clientWidth - prevClientWidth;
+    if (widthDelta > 0) {
+      html.style.paddingRight = `${widthDelta}px`;
+    }
+  }
+  activeScrollLocks += 1;
+}
+
+function releaseScrollLock(): void {
+  if (typeof document === "undefined" || typeof window === "undefined" || activeScrollLocks === 0) {
+    return;
+  }
+  activeScrollLocks -= 1;
+  if (activeScrollLocks === 0) {
+    const html = document.documentElement;
+    const body = document.body;
+
+    html.style.overflow = savedHtmlOverflow;
+    html.style.paddingRight = savedHtmlPaddingRight;
+    body.style.overflow = savedBodyOverflow;
+    body.style.position = savedBodyPosition;
+    body.style.top = savedBodyTop;
+    body.style.left = savedBodyLeft;
+    body.style.right = savedBodyRight;
+
+    window.scrollTo(0, savedScrollY);
+  }
+}
+
 export interface ModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -26,15 +90,20 @@ export const Modal: React.FC<ModalProps> = ({
   maxWidth = "lg",
 }) => {
   useEffect(() => {
+    if (!isOpen) return;
+    acquireScrollLock();
+    return () => {
+      releaseScrollLock();
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
-    if (isOpen) {
-      document.body.style.overflow = "hidden";
-      window.addEventListener("keydown", handleKeyDown);
-    }
+    window.addEventListener("keydown", handleKeyDown);
     return () => {
-      document.body.style.overflow = "unset";
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [isOpen, onClose]);
@@ -54,7 +123,7 @@ export const Modal: React.FC<ModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto overscroll-contain">
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-slate-900/60 dark:bg-black/75 backdrop-blur-sm transition-opacity"
@@ -102,7 +171,7 @@ export const Modal: React.FC<ModalProps> = ({
           </div>
         )}
 
-        <div className={cn("overflow-y-auto p-6 flex-1", contentClassName)}>{children}</div>
+        <div className={cn("overflow-y-auto overscroll-contain p-6 flex-1", contentClassName)}>{children}</div>
       </div>
     </div>
   );

@@ -25,7 +25,6 @@ import {
   HelpCircle,
   XCircle,
   RefreshCw,
-  ChevronDown,
   Gift,
   Globe,
 } from "lucide-react";
@@ -59,6 +58,7 @@ import { Button } from "../ui/Button";
 import { Badge } from "../ui/Badge";
 import { useToast } from "../ui/FeedbackProvider";
 import { Modal } from "../ui/Modal";
+import { PillSelect, type PillSelectOption } from "../ui/PillSelect";
 import { Textarea } from "../ui/Textarea";
 import { JobOfferDescription } from "../jobs/JobOfferDescription";
 import { JobAttachmentsTab } from "../jobs/JobAttachmentsTab";
@@ -359,7 +359,7 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
       contentClassName="p-0 flex flex-col flex-1 min-h-0 overflow-hidden h-full"
     >
       {/* Header Container */}
-      <div className="bg-transparent border-b border-slate-200/60 px-6 pt-6 pb-4 shrink-0 dark:border-neutral-800/60">
+      <div className="bg-transparent border-b border-slate-200/60 px-4 sm:px-6 pt-5 sm:pt-6 pb-4 shrink-0 dark:border-neutral-800/60">
         {/* Row 1: Title + Close */}
         <div className="flex items-start justify-between gap-4">
           <h2 className="min-w-0 text-xl sm:text-2xl font-bold text-slate-900 dark:text-white leading-snug tracking-tight">
@@ -396,56 +396,51 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
         <div className="mt-2 flex flex-wrap items-center gap-2">
           {(() => {
             const lang: JobLanguageType = job.language === "en" ? "en" : "pl";
+            const languageOptions: PillSelectOption<JobLanguageType>[] = [
+              {
+                value: "pl",
+                label: LANGUAGE_LABELS.pl,
+                shortLabel: LANGUAGE_SHORT_LABELS.pl,
+              },
+              {
+                value: "en",
+                label: LANGUAGE_LABELS.en,
+                shortLabel: LANGUAGE_SHORT_LABELS.en,
+              },
+            ];
             return (
-              <div
-                className={cn(
-                  "relative inline-flex items-center rounded-full",
+              <PillSelect
+                value={lang}
+                options={languageOptions}
+                onChange={handleLanguageChange}
+                ariaLabel="Język oferty"
+                title={`Język oferty: ${LANGUAGE_LABELS[lang]} (kliknij, aby zmienić)`}
+                leading={<Globe className="h-3 w-3 shrink-0" />}
+                chevronClassName="h-3 w-3"
+                menuMinWidth={148}
+                triggerClassName={cn(
+                  "h-6 px-2 rounded-full text-[11px] font-bold uppercase tracking-wider",
                   LANGUAGE_BADGE_STYLES[lang]
                 )}
-                title={`Język oferty: ${LANGUAGE_LABELS[lang]} (kliknij, aby zmienić)`}
-              >
-                <Globe className="pointer-events-none absolute left-2 h-3 w-3 shrink-0" />
-                <select
-                  aria-label="Język oferty"
-                  value={lang}
-                  onChange={(e) =>
-                    handleLanguageChange(e.target.value as JobLanguageType)
-                  }
-                  className="appearance-none bg-transparent text-current h-6 pl-6 pr-5 rounded-full text-[11px] font-bold uppercase tracking-wider outline-none focus:outline-none focus:ring-2 focus:ring-brand-500/40 cursor-pointer transition-colors"
-                >
-                  <option
-                    value="pl"
-                    className="bg-white text-slate-900 dark:bg-neutral-900 dark:text-neutral-100"
-                  >
-                    {LANGUAGE_SHORT_LABELS.pl}
-                  </option>
-                  <option
-                    value="en"
-                    className="bg-white text-slate-900 dark:bg-neutral-900 dark:text-neutral-100"
-                  >
-                    {LANGUAGE_SHORT_LABELS.en}
-                  </option>
-                </select>
-                <ChevronDown className="pointer-events-none absolute right-1.5 h-3 w-3 shrink-0" />
-              </div>
+              />
             );
           })()}
 
           {job.work_model && (
-            <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-slate-200/60 text-slate-700 dark:bg-neutral-800 dark:text-neutral-300">
+            <span className="inline-flex items-center whitespace-nowrap text-xs font-medium px-2 py-0.5 rounded-md bg-slate-200/60 text-slate-700 dark:bg-neutral-800 dark:text-neutral-300">
               {WORK_MODEL_LABELS[job.work_model] || job.work_model}
               {job.work_model_details ? ` (${job.work_model_details})` : ""}
             </span>
           )}
 
           {job.contract_type && (
-            <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-slate-200/60 text-slate-700 dark:bg-neutral-800 dark:text-neutral-300">
+            <span className="inline-flex items-center whitespace-nowrap text-xs font-medium px-2 py-0.5 rounded-md bg-slate-200/60 text-slate-700 dark:bg-neutral-800 dark:text-neutral-300">
               {job.contract_type}
             </span>
           )}
 
           {salaryText && (
-            <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/70 dark:text-emerald-300 dark:bg-emerald-950/40 dark:border-emerald-800/50 px-2.5 py-0.5 rounded-full shrink-0">
+            <span className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/70 dark:text-emerald-300 dark:bg-emerald-950/40 dark:border-emerald-800/50 px-2.5 py-0.5 rounded-full shrink-0">
               <span>{salaryText}</span>
               {job.salary_period && job.salary_period !== "month" && (
                 <span
@@ -623,120 +618,108 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
                 Parsowanie AI...
               </span>
             ) : (
-              <div className="relative inline-flex items-center">
-                <span
-                  className={cn(
-                    "pointer-events-none absolute left-2.5 h-2 w-2 rounded-full",
-                    statusStyle.dot
-                  )}
-                />
-                <select
-                  aria-label="Status oferty"
-                  value={job.status}
-                  onChange={(e) =>
-                    handleStatusChange(e.target.value as JobStatusType)
-                  }
-                  className={cn(
-                    "appearance-none h-8 pl-6 pr-7 rounded-lg text-xs font-semibold cursor-pointer outline-none focus:outline-none focus:ring-2 focus:ring-brand-500/40 transition-colors",
-                    statusStyle.select
-                  )}
-                >
-                  {job.status === "archived" && isExpiredWithoutApp ? (
-                    <>
-                      <option
-                        value="archived"
-                        className="bg-white text-slate-900 dark:bg-neutral-900 dark:text-neutral-100"
-                      >
-                        Zarchiwizowane
-                      </option>
-                      <option
-                        value="applied"
-                        className="bg-white text-slate-900 dark:bg-neutral-900 dark:text-neutral-100"
-                      >
-                        Zaaplikowano
-                      </option>
-                      <option
-                        value="interview"
-                        className="bg-white text-slate-900 dark:bg-neutral-900 dark:text-neutral-100"
-                      >
-                        Rozmowy
-                      </option>
-                      <option
-                        value="offer"
-                        className="bg-white text-slate-900 dark:bg-neutral-900 dark:text-neutral-100"
-                      >
-                        Oferta pracy
-                      </option>
-                      <option
-                        value="rejected"
-                        className="bg-white text-slate-900 dark:bg-neutral-900 dark:text-neutral-100"
-                      >
-                        Odrzucone
-                      </option>
-                    </>
-                  ) : (
-                    <>
-                      {job.status === "failed_parsing" && (
-                        <option
-                          value="failed_parsing"
-                          disabled
-                          className="bg-white text-slate-900 dark:bg-neutral-900 dark:text-neutral-100"
-                        >
-                          Błąd parsowania
-                        </option>
-                      )}
-                      <option
-                        value="inbox"
-                        className="bg-white text-slate-900 dark:bg-neutral-900 dark:text-neutral-100"
-                      >
-                        Do przetworzenia
-                      </option>
-                      <option
-                        value="ready"
-                        className="bg-white text-slate-900 dark:bg-neutral-900 dark:text-neutral-100"
-                      >
-                        Gotowe do aplikacji
-                      </option>
-                      <option
-                        value="applied"
-                        className="bg-white text-slate-900 dark:bg-neutral-900 dark:text-neutral-100"
-                      >
-                        Zaaplikowano
-                      </option>
-                      <option
-                        value="interview"
-                        className="bg-white text-slate-900 dark:bg-neutral-900 dark:text-neutral-100"
-                      >
-                        Rozmowy
-                      </option>
-                      <option
-                        value="offer"
-                        className="bg-white text-slate-900 dark:bg-neutral-900 dark:text-neutral-100"
-                      >
-                        Oferta pracy
-                      </option>
-                      <option
-                        value="rejected"
-                        className="bg-white text-slate-900 dark:bg-neutral-900 dark:text-neutral-100"
-                      >
-                        Odrzucone
-                      </option>
-                      <option
-                        value="archived"
-                        className="bg-white text-slate-900 dark:bg-neutral-900 dark:text-neutral-100"
-                      >
-                        Zarchiwizowane
-                      </option>
-                    </>
-                  )}
-                </select>
-                <ChevronDown
-                  className={cn(
-                    "pointer-events-none absolute right-2 h-3.5 w-3.5",
-                    statusStyle.chevron
-                  )}
-                />
-              </div>
+              (() => {
+                const statusOptions: PillSelectOption<JobStatusType>[] =
+                  job.status === "archived" && isExpiredWithoutApp
+                    ? [
+                        {
+                          value: "archived",
+                          label: "Zarchiwizowane",
+                          dotClassName: STATUS_SELECT_STYLES.archived.dot,
+                        },
+                        {
+                          value: "applied",
+                          label: "Zaaplikowano",
+                          dotClassName: STATUS_SELECT_STYLES.applied.dot,
+                        },
+                        {
+                          value: "interview",
+                          label: "Rozmowy",
+                          dotClassName: STATUS_SELECT_STYLES.interview.dot,
+                        },
+                        {
+                          value: "offer",
+                          label: "Oferta pracy",
+                          dotClassName: STATUS_SELECT_STYLES.offer.dot,
+                        },
+                        {
+                          value: "rejected",
+                          label: "Odrzucone",
+                          dotClassName: STATUS_SELECT_STYLES.rejected.dot,
+                        },
+                      ]
+                    : [
+                        ...(job.status === "failed_parsing"
+                          ? [
+                              {
+                                value: "failed_parsing" as JobStatusType,
+                                label: "Błąd parsowania",
+                                dotClassName:
+                                  STATUS_SELECT_STYLES.failed_parsing.dot,
+                                disabled: true,
+                              },
+                            ]
+                          : []),
+                        {
+                          value: "inbox",
+                          label: "Do przetworzenia",
+                          dotClassName: STATUS_SELECT_STYLES.inbox.dot,
+                        },
+                        {
+                          value: "ready",
+                          label: "Gotowe do aplikacji",
+                          dotClassName: STATUS_SELECT_STYLES.ready.dot,
+                        },
+                        {
+                          value: "applied",
+                          label: "Zaaplikowano",
+                          dotClassName: STATUS_SELECT_STYLES.applied.dot,
+                        },
+                        {
+                          value: "interview",
+                          label: "Rozmowy",
+                          dotClassName: STATUS_SELECT_STYLES.interview.dot,
+                        },
+                        {
+                          value: "offer",
+                          label: "Oferta pracy",
+                          dotClassName: STATUS_SELECT_STYLES.offer.dot,
+                        },
+                        {
+                          value: "rejected",
+                          label: "Odrzucone",
+                          dotClassName: STATUS_SELECT_STYLES.rejected.dot,
+                        },
+                        {
+                          value: "archived",
+                          label: "Zarchiwizowane",
+                          dotClassName: STATUS_SELECT_STYLES.archived.dot,
+                        },
+                      ];
+
+                return (
+                  <PillSelect
+                    value={job.status}
+                    options={statusOptions}
+                    onChange={handleStatusChange}
+                    ariaLabel="Status oferty"
+                    leading={
+                      <span
+                        className={cn(
+                          "h-2 w-2 rounded-full shrink-0",
+                          statusStyle.dot
+                        )}
+                      />
+                    }
+                    chevronClassName={statusStyle.chevron}
+                    menuMinWidth={196}
+                    triggerClassName={cn(
+                      "h-8 px-2.5 rounded-lg text-xs font-semibold",
+                      statusStyle.select
+                    )}
+                  />
+                );
+              })()
             )}
 
             {deadlineInfo &&
@@ -744,7 +727,7 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
               !["applied", "interview", "offer"].includes(job.status) && (
                 <span
                   className={cn(
-                    "inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border text-xs font-medium",
+                    "inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border text-xs font-medium whitespace-nowrap shrink-0",
                     job.status === "archived" || job.status === "rejected"
                       ? "bg-white/80 text-slate-500 border-slate-200/80 dark:bg-neutral-900/70 dark:text-neutral-400 dark:border-neutral-700/60"
                       : deadlineInfo.isExpired
@@ -763,7 +746,7 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
               <button
                 type="button"
                 onClick={() => setIsStatusModalOpen(true)}
-                className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium text-slate-700 bg-white border border-slate-200/90 hover:bg-slate-50 dark:text-neutral-200 dark:bg-neutral-900 dark:border-neutral-700/80 dark:hover:bg-neutral-800 transition-colors cursor-pointer outline-none focus:outline-none focus:ring-2 focus:ring-brand-500/40"
+                className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 text-slate-700 bg-white border border-slate-200/90 hover:bg-slate-50 dark:text-neutral-200 dark:bg-neutral-900 dark:border-neutral-700/80 dark:hover:bg-neutral-800 transition-colors cursor-pointer outline-none focus:outline-none focus:ring-2 focus:ring-brand-500/40"
                 title="Kliknij, aby edytować datę wysłania, notatki lub dokumenty powiązane z aplikacją"
               >
                 <Send className="h-3 w-3 text-sky-600 dark:text-sky-400 shrink-0" />
@@ -784,20 +767,20 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
                     href={normalizeJobOfferUrl(job.source_url)}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium text-brand-600 bg-brand-50/80 hover:bg-brand-100 border border-brand-200/60 dark:text-brand-300 dark:bg-brand-950/40 dark:hover:bg-brand-950/70 dark:border-brand-800/50 transition-colors"
+                    className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 text-brand-600 bg-brand-50/80 hover:bg-brand-100 border border-brand-200/60 dark:text-brand-300 dark:bg-brand-950/40 dark:hover:bg-brand-950/70 dark:border-brand-800/50 transition-colors"
                     title={`${sourceLabel} — Otwórz oryginalną ofertę pracy w nowej karcie`}
                   >
-                    <span className="max-w-[240px] truncate">{sourceLabel}</span>
+                    <span className="max-w-[160px] sm:max-w-[240px] truncate">{sourceLabel}</span>
                     <ExternalLink className="h-3.5 w-3.5 shrink-0" />
                   </a>
                 );
               }
               return (
                 <span
-                  className="inline-flex items-center h-8 px-2.5 rounded-lg text-xs font-medium text-slate-600 bg-white border border-slate-200/80 dark:text-neutral-300 dark:bg-neutral-900 dark:border-neutral-700/80"
+                  className="inline-flex items-center h-8 px-2.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 text-slate-600 bg-white border border-slate-200/80 dark:text-neutral-300 dark:bg-neutral-900 dark:border-neutral-700/80"
                   title={sourceLabel}
                 >
-                  <span className="max-w-[240px] truncate">{sourceLabel}</span>
+                  <span className="max-w-[160px] sm:max-w-[240px] truncate">{sourceLabel}</span>
                 </span>
               );
             })()}
@@ -959,8 +942,8 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
       </div>
 
       {/* Navigation Tabs */}
-      <div className="border-b border-slate-200/80 bg-transparent px-6 shrink-0 dark:border-neutral-800/80">
-        <nav className="flex items-center gap-1 text-xs font-semibold overflow-x-auto -mb-px">
+      <div className="border-b border-slate-200/80 bg-transparent px-4 sm:px-6 shrink-0 dark:border-neutral-800/80">
+        <nav className="flex items-center gap-1 text-xs font-semibold overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden -mb-px">
           <button
             type="button"
             onClick={() => setActiveTab("structured")}
@@ -1044,7 +1027,7 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
       {/* Tab Contents */}
       <div
         className={cn(
-          "p-6 flex-1 min-h-0 dark:bg-neutral-900",
+          "p-4 sm:p-6 flex-1 min-h-0 dark:bg-neutral-900",
           activeTab === "raw"
             ? "flex flex-col overflow-hidden"
             : "overflow-y-auto"
