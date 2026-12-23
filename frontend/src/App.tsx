@@ -10,6 +10,7 @@ import {
   Archive,
 } from "lucide-react";
 import type {
+  BaseCVPresetRead,
   CVVersionRead,
   JobOfferRead,
   JobOfferSummaryRead,
@@ -18,9 +19,10 @@ import { KanbanBoard } from "./components/kanban/KanbanBoard";
 import { UpcomingEventsWidget } from "./components/events/UpcomingEventsWidget";
 import { JobDetailsModal } from "./components/kanban/JobDetailsModal";
 import { CVGeneratorModal } from "./components/cv-generator/CVGeneratorModal";
-import { CVEditor } from "./components/cv-editor/CVEditor";
+import { JobCVEditor } from "./components/cv-editor/JobCVEditor";
 import { KnowledgeBaseEditor } from "./components/profile/KnowledgeBaseEditor";
 import { PresetsManager } from "./components/presets/PresetsManager";
+import { PresetCVEditor } from "./components/presets/PresetCVEditor";
 import { SettingsView } from "./components/settings/SettingsView";
 import { JobListView } from "./components/jobs/JobListView";
 import type { JobsViewMode } from "./components/jobs/JobsViewToggle";
@@ -73,11 +75,14 @@ export const App: React.FC = () => {
   >(null);
   const [isCVGeneratorOpen, setIsCVGeneratorOpen] = useState(false);
 
-  // Active Split-View CV Editor
+  // Active Split-View CV Editor (Job CV or Base Template)
   const [editingCVVersion, setEditingCVVersion] =
     useState<CVVersionRead | null>(null);
   const [editingCVJob, setEditingCVJob] = useState<
     JobOfferRead | JobOfferSummaryRead | null
+  >(null);
+  const [editingPresetSession, setEditingPresetSession] = useState<
+    { mode: "create" } | { mode: "edit"; preset: BaseCVPresetRead } | null
   >(null);
 
   // Refresh trigger counter
@@ -351,17 +356,39 @@ export const App: React.FC = () => {
     setRefreshTrigger((prev) => prev + 1);
   };
 
-  // If currently in Split-View CV Editor:
+  // If currently in Split-View CV Editor (for a Job Offer):
   if (editingCVVersion && editingCVJob) {
     return (
-      <div className="h-screen bg-slate-50 dark:bg-neutral-950 flex flex-col transition-colors overflow-hidden">
-        <CVEditor
+      <div className="h-screen bg-background dark:bg-neutral-950 flex flex-col transition-colors overflow-hidden">
+        <JobCVEditor
           initialVersion={editingCVVersion}
           job={editingCVJob}
           onBack={() => {
             setEditingCVVersion(null);
             setEditingCVJob(null);
             setRefreshTrigger((prev) => prev + 1);
+          }}
+        />
+      </div>
+    );
+  }
+
+  // If currently in Split-View CV Editor (for creating or editing a Base Template):
+  if (editingPresetSession) {
+    return (
+      <div className="h-screen bg-background dark:bg-neutral-950 flex flex-col transition-colors overflow-hidden">
+        <PresetCVEditor
+          preset={
+            editingPresetSession.mode === "edit"
+              ? editingPresetSession.preset
+              : null
+          }
+          onBack={() => {
+            setEditingPresetSession(null);
+            setRefreshTrigger((prev) => prev + 1);
+          }}
+          onSaved={(saved) => {
+            setEditingPresetSession({ mode: "edit", preset: saved });
           }}
         />
       </div>
@@ -578,7 +605,13 @@ export const App: React.FC = () => {
         </div>
 
         <div className={activeTab === "presets" ? "block" : "hidden"}>
-          <PresetsManager />
+          <PresetsManager
+            onCreatePreset={() => setEditingPresetSession({ mode: "create" })}
+            onEditPreset={(preset) =>
+              setEditingPresetSession({ mode: "edit", preset })
+            }
+            refreshTrigger={refreshTrigger}
+          />
         </div>
 
         <div className={activeTab === "settings" ? "block" : "hidden"}>

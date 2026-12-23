@@ -23,17 +23,14 @@ import {
   Plus,
   Download,
   GripVertical,
+  FolderPlus,
+  X,
 } from "lucide-react";
 import { api } from "../../lib/api";
 import { useDebounce } from "../../hooks/useDebounce";
 import type {
   CVLayoutSchema,
-  CVRefineBlockRequest,
-  CVVersionRead,
-  CVVersionUpdate,
   CandidateContactInfo,
-  JobOfferRead,
-  JobOfferSummaryRead,
   SummarySectionBlock,
   SkillsSectionBlock,
   ExperienceSectionBlock,
@@ -63,6 +60,12 @@ import {
   getSectionSummaryLabel,
 } from "./pageLayoutUtils";
 import {
+  STANDARD_SECTION_OPTIONS,
+  createCustomSectionBlock,
+  normalizeLayoutSchema,
+  type StandardSectionOption,
+} from "./sectionTemplates";
+import {
   CVHeaderCard,
   CVSectionCard,
   SummarySectionForm,
@@ -80,41 +83,108 @@ import {
 } from "./sections";
 import { getSectionIcon } from "./sections/CVSectionCard";
 
-interface CVEditorProps {
-  initialVersion: CVVersionRead;
-  job: JobOfferSummaryRead | JobOfferRead;
+export interface CVEditorProps {
+  /** Initial layout schema loaded into the editor */
+  initialLayoutSchema: CVLayoutSchema;
+  /** Optional external language sync (e.g. preset language selector in header) */
+  language?: "pl" | "en";
+  /** Back button label (e.g. "Wróć do ofert" or "Wróć do szablonów") */
+  backLabel: string;
+  /** Back navigation callback */
   onBack: () => void;
+  /** Left header title slot (e.g. job title/company or editable preset title input) */
+  headerTitleSlot: React.ReactNode;
+  /** Optional right header controls rendered before ThemeToggle (e.g. version switcher or language selector) */
+  headerControlsSlot?: React.ReactNode;
+  /** Optional suggested job title shown in CVHeaderCard ("Użyj z oferty") */
+  suggestedJobTitle?: string | null;
+  /** Optional jobOfferId forwarded to Typst preview and PDF export */
+  jobOfferId?: string | null;
+  /** Filename for exported PDF */
+  pdfFileName: string | ((layout: CVLayoutSchema) => string);
+  /** Primary save button label (default: "Zapisz") */
+  saveLabel?: string;
+  /** Save handler; return false to suppress the "Zapisano" indicator (e.g. validation failure) */
+  onSave: (layoutSchema: CVLayoutSchema) => Promise<boolean | void>;
+  /** Optional inline AI block refinement handler; hides AI controls when omitted */
+  onRefineBlock?: (
+    blockId: string,
+    instruction: string,
+    currentBlock: CandidateSectionBlock | null
+  ) => Promise<CandidateSectionBlock>;
+  /** Allow removing any section, not just custom ones (default: true) */
+  allowRemoveAnySection?: boolean;
+  /** Optional async candidate identity prefill (applied once if user hasn't edited header yet) */
+  prefillCandidate?: {
+    fullName?: string | null;
+    contactInfo?: CandidateContactInfo | null;
+  } | null;
 }
 
 export const CVEditor: React.FC<CVEditorProps> = ({
-  initialVersion,
-  job,
+  initialLayoutSchema,
+  language,
+  backLabel,
   onBack,
+  headerTitleSlot,
+  headerControlsSlot,
+  suggestedJobTitle,
+  jobOfferId = null,
+  pdfFileName,
+  saveLabel = "Zapisz",
+  onSave,
+  onRefineBlock,
+  allowRemoveAnySection = true,
+  prefillCandidate,
 }) => {
-  const [currentVersion, setCurrentVersion] =
-    useState<CVVersionRead>(initialVersion);
   const toast = useToast();
-  const [allVersions, setAllVersions] = useState<CVVersionRead[]>([
-    initialVersion,
-  ]);
 
-  // Layout Schema State for active version
-  const [layoutSchema, setLayoutSchema] = useState<CVLayoutSchema>(
-    initialVersion.layout_schema
-      ? {
-          ...initialVersion.layout_schema,
-          job_title:
-            initialVersion.layout_schema.job_title ?? job?.role_title ?? null,
-          styling: initialVersion.layout_schema.styling || DEFAULT_CV_STYLING,
-        }
-      : {
-          full_name: "Jan Kowalski",
-          job_title: job?.role_title ?? null,
-          language: initialVersion.language || "pl",
-          sections: [],
-          styling: DEFAULT_CV_STYLING,
-        }
+  // Core Layout Schema State
+  const [layoutSchema, setLayoutSchema] = useState<CVLayoutSchema>(() =>
+    normalizeLayoutSchema(initialLayoutSchema, {
+      fallbackLanguage: language || "pl",
+      fallbackJobTitle: suggestedJobTitle ?? null,
+    })
   );
+
+  const hasEditedHeaderRef = useRef(false);
+
+  // Sync language when controlled externally (e.g. preset language dropdown)
+  useEffect(() => {
+    if (!language) return;
+    setLayoutSchema((prev) =>
+      prev.language === language ? prev : { ...prev, language }
+    );
+  }, [language]);
+
+  // Gently apply async candidate identity prefill if user hasn't edited header yet
+  useEffect(() => {
+    if (!prefillCandidate || hasEditedHeaderRef.current) return;
+    setLayoutSchema((prev) => {
+      const nextFullName =
+        prefillCandidate.fullName && (!prev.full_name || prev.full_name === "Jan Kowalski")
+          ? prefillCandidate.fullName
+          : prev.full_name;
+      const existingContact = prev.contact_info || {};
+      const hasExistingContact = Object.values(existingContact).some(
+        (v) => typeof v === "string" && v.trim().length > 0
+      );
+      const nextContact =
+        !hasExistingContact && prefillCandidate.contactInfo
+          ? prefillCandidate.contactInfo
+          : prev.contact_info;
+
+      if (nextFullName === prev.full_name && nextContact === prev.contact_info) {
+        return prev;
+      }
+
+      return {
+        ...prev,
+        full_name: nextFullName,
+        contact_info: nextContact,
+      };
+    });
+  }, [prefillCandidate]);
 
   // Debounced layout schema for Live Preview (Typst SVG isolation)
   const debouncedLayoutSchema = useDebounce(layoutSchema, 300);
@@ -127,6 +197,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
     new Set()
   );
   const [isHeaderExpanded, setIsHeaderExpanded] = useState<boolean>(false);
+  const [isAddSectionOpen, setIsAddSectionOpen] = useState<boolean>(false);
 
   // Pending empty page created by clicking "Dodaj Stronę N" before a section is dropped into it
   const [hasPendingEmptyPage, setHasPendingEmptyPage] = useState<boolean>(false);
@@ -232,61 +303,21 @@ export const CVEditor: React.FC<CVEditorProps> = ({
     setIsDraggingSplitter(true);
   };
 
-  const loadVersions = useCallback(async () => {
-    try {
-      const data = await api.cv.listVersions(job.id);
-      if (data.length > 0) {
-        setAllVersions(data);
-      }
-    } catch {
-      // ignore
-    }
-  }, [job.id]);
+  const activeLanguage: "pl" | "en" =
+    (language || layoutSchema.language) === "en" ? "en" : "pl";
 
-  useEffect(() => {
-    loadVersions();
-  }, [loadVersions]);
-
-  const handleSwitchVersion = (version: CVVersionRead) => {
-    setCurrentVersion(version);
-    setHasPendingEmptyPage(false);
-    setLayoutSchema(
-      version.layout_schema
-        ? {
-            ...version.layout_schema,
-            job_title:
-              version.layout_schema.job_title ?? job?.role_title ?? null,
-            styling: version.layout_schema.styling || DEFAULT_CV_STYLING,
-          }
-        : {
-            full_name: "Jan Kowalski",
-            job_title: job?.role_title ?? null,
-            language: version.language || "pl",
-            sections: [],
-            styling: DEFAULT_CV_STYLING,
-          }
-    );
-  };
-
-  const handleSaveVersion = async () => {
+  const handleSave = async () => {
     try {
       setIsSaving(true);
       setSaveSuccess(false);
 
-      const updateData: CVVersionUpdate = {
-        layout_schema: layoutSchema,
-        change_summary: `Zmiany w wersji v${currentVersion.version_number}`,
-      };
-
-      const updated = await api.cv.updateVersion(currentVersion.id, updateData);
-      setCurrentVersion(updated);
-      setAllVersions((prev) =>
-        prev.map((v) => (v.id === updated.id ? updated : v))
-      );
-      setSaveSuccess(true);
-      setTimeout(() => setSaveSuccess(false), 3000);
+      const result = await onSave(layoutSchema);
+      if (result !== false) {
+        setSaveSuccess(true);
+        setTimeout(() => setSaveSuccess(false), 3000);
+      }
     } catch {
-      toast.error("Błąd podczas zapisywania wersji CV.");
+      toast.error("Błąd podczas zapisywania zmian.");
     } finally {
       setIsSaving(false);
     }
@@ -297,18 +328,18 @@ export const CVEditor: React.FC<CVEditorProps> = ({
       setIsExportingPdf(true);
       const blob = await api.cv.exportPdf({
         sections: layoutSchema.sections.map((s) => s.id),
-        job_offer_id: job.id,
-        language: layoutSchema.language || currentVersion.language || "pl",
+        job_offer_id: jobOfferId,
+        language: activeLanguage,
         layout_schema: layoutSchema,
       });
 
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      const safeTitle = (job.role_title || "cv")
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "_");
-      a.download = `CV_${safeTitle}_v${currentVersion.version_number}.pdf`;
+      a.download =
+        typeof pdfFileName === "function"
+          ? pdfFileName(layoutSchema)
+          : pdfFileName;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -328,7 +359,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
   }, []);
 
   const executeBlockRefinement = async (instructionToRun?: string) => {
-    if (!refiningBlockId) return;
+    if (!refiningBlockId || !onRefineBlock) return;
     const finalInstruction = instructionToRun || refinementInstruction;
     if (!finalInstruction.trim()) {
       setRefinementError("Podaj instrukcję dla modelu AI.");
@@ -339,28 +370,21 @@ export const CVEditor: React.FC<CVEditorProps> = ({
       setIsRefining(true);
       setRefinementError(null);
 
-      const currentBlock = layoutSchema.sections.find(
-        (s) => s.id === refiningBlockId
+      const currentBlock =
+        layoutSchema.sections.find((s) => s.id === refiningBlockId) || null;
+
+      const refinedBlock = await onRefineBlock(
+        refiningBlockId,
+        finalInstruction,
+        currentBlock
       );
-
-      const req: CVRefineBlockRequest = {
-        block_id: refiningBlockId,
-        instruction: finalInstruction,
-        current_block: currentBlock || null,
-      };
-
-      const res = await api.cv.refineBlock(currentVersion.id, req);
 
       setLayoutSchema((prev) => ({
         ...prev,
         sections: prev.sections.map((sec) =>
-          sec.id === refiningBlockId ? res.refined_block : sec
+          sec.id === refiningBlockId ? refinedBlock : sec
         ),
       }));
-
-      if (res.version) {
-        setCurrentVersion(res.version);
-      }
 
       setRefiningBlockId(null);
       setSaveSuccess(true);
@@ -386,6 +410,13 @@ export const CVEditor: React.FC<CVEditorProps> = ({
     () => layoutSchema.sections.filter((s) => s.type !== "pagebreak").length,
     [layoutSchema.sections]
   );
+
+  const missingStandardSections = useMemo(() => {
+    const existingTypes = new Set(layoutSchema.sections.map((s) => s.type));
+    return STANDARD_SECTION_OPTIONS.filter(
+      (opt) => !existingTypes.has(opt.type)
+    );
+  }, [layoutSchema.sections]);
 
   const activeDraggedSection = useMemo(
     () =>
@@ -655,21 +686,28 @@ export const CVEditor: React.FC<CVEditorProps> = ({
     });
   }, []);
 
+  const addStandardSection = useCallback(
+    (option: StandardSectionOption) => {
+      const newBlock = option.createBlock(activeLanguage);
+      setLayoutSchema((prev) => ({
+        ...prev,
+        sections: [...prev.sections, newBlock],
+      }));
+      setExpandedSectionIds((prev) => new Set(prev).add(newBlock.id));
+      setIsAddSectionOpen(false);
+    },
+    [activeLanguage]
+  );
+
   const addCustomSection = useCallback(() => {
-    const newId = `custom_${Date.now()}`;
-    const newBlock: CustomSectionBlock = {
-      id: newId,
-      type: "custom",
-      title: "Dodatkowa sekcja",
-      content: "",
-      items: [],
-    };
+    const newBlock = createCustomSectionBlock(activeLanguage);
     setLayoutSchema((prev) => ({
       ...prev,
       sections: [...prev.sections, newBlock],
     }));
-    setExpandedSectionIds((prev) => new Set(prev).add(newId));
-  }, []);
+    setExpandedSectionIds((prev) => new Set(prev).add(newBlock.id));
+    setIsAddSectionOpen(false);
+  }, [activeLanguage]);
 
   const toggleSectionExpanded = useCallback((sectionId: string) => {
     setExpandedSectionIds((prev) => {
@@ -700,21 +738,25 @@ export const CVEditor: React.FC<CVEditorProps> = ({
 
   // Candidate Details Handlers
   const handleUpdateFullName = useCallback((name: string) => {
+    hasEditedHeaderRef.current = true;
     setLayoutSchema((prev) => ({ ...prev, full_name: name }));
   }, []);
 
   const handleUpdateJobTitle = useCallback((title: string) => {
+    hasEditedHeaderRef.current = true;
     setLayoutSchema((prev) => ({ ...prev, job_title: title }));
   }, []);
 
   const handleApplySuggestedJobTitle = useCallback(() => {
-    if (job?.role_title) {
-      setLayoutSchema((prev) => ({ ...prev, job_title: job.role_title }));
+    if (suggestedJobTitle) {
+      hasEditedHeaderRef.current = true;
+      setLayoutSchema((prev) => ({ ...prev, job_title: suggestedJobTitle }));
     }
-  }, [job?.role_title]);
+  }, [suggestedJobTitle]);
 
   const handleUpdateContactInfo = useCallback(
     (field: keyof CandidateContactInfo, value: string) => {
+      hasEditedHeaderRef.current = true;
       setLayoutSchema((prev) => ({
         ...prev,
         contact_info: {
@@ -896,57 +938,17 @@ export const CVEditor: React.FC<CVEditorProps> = ({
             className="text-xs h-8 text-slate-600 dark:text-neutral-400 dark:hover:text-white rounded-xl shrink-0"
           >
             <ArrowLeft className="h-4 w-4 mr-1.5" />
-            Wróć do ofert
+            {backLabel}
           </Button>
 
           <div className="h-4 w-px bg-slate-200 dark:bg-neutral-800 shrink-0" />
 
-          <div className="truncate">
-            <h2 className="font-bold text-slate-900 dark:text-white text-sm truncate flex items-center gap-2">
-              <span className="truncate">{job.role_title || "CV bez tytułu"}</span>
-              <span className="text-slate-400 dark:text-neutral-500 font-normal shrink-0">
-                w
-              </span>
-              <span className="text-slate-700 dark:text-neutral-300 font-semibold truncate">
-                {job.company_name}
-              </span>
-            </h2>
-          </div>
+          <div className="min-w-0 flex-1">{headerTitleSlot}</div>
         </div>
 
         {/* Center / Right controls */}
         <div className="flex items-center gap-2.5 shrink-0">
-          {/* Version Switcher Dropdown */}
-          <div className="hidden md:flex items-center gap-1.5">
-            <label
-              htmlFor="cv-version-select"
-              className="text-[11px] font-semibold text-slate-500 dark:text-neutral-400 uppercase whitespace-nowrap"
-            >
-              Wersja:
-            </label>
-            <select
-              id="cv-version-select"
-              value={currentVersion.id}
-              onChange={(e) => {
-                const selected = allVersions.find((v) => v.id === e.target.value);
-                if (selected) {
-                  handleSwitchVersion(selected);
-                }
-              }}
-              className="h-8 rounded-xl border border-slate-200 dark:border-transparent bg-stone-50 dark:bg-neutral-950 px-2.5 py-1 text-xs font-semibold text-slate-800 dark:text-neutral-200 shadow-none outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-brand-500 dark:focus:border-brand-500/50 focus:ring-2 focus:ring-brand-500/20 dark:focus:ring-brand-500/40 transition-colors cursor-pointer"
-            >
-              {allVersions.map((v) => (
-                <option
-                  key={v.id}
-                  value={v.id}
-                  className="bg-white text-slate-900 dark:bg-neutral-900 dark:text-white"
-                >
-                  v{v.version_number} {v.is_active ? "(aktywna)" : ""}{" "}
-                  {v.change_summary ? `— ${v.change_summary}` : ""}
-                </option>
-              ))}
-            </select>
-          </div>
+          {headerControlsSlot}
 
           <ThemeToggle />
 
@@ -986,12 +988,12 @@ export const CVEditor: React.FC<CVEditorProps> = ({
           <Button
             size="sm"
             variant="primary"
-            onClick={handleSaveVersion}
+            onClick={handleSave}
             isLoading={isSaving}
             className="text-xs h-8 rounded-xl font-semibold"
           >
             <Save className="h-3.5 w-3.5 mr-1.5" />
-            Zapisz
+            {saveLabel}
           </Button>
 
           <Button
@@ -1071,7 +1073,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
                 fullName={layoutSchema.full_name}
                 jobTitle={layoutSchema.job_title}
                 contactInfo={layoutSchema.contact_info || null}
-                suggestedJobTitle={job?.role_title}
+                suggestedJobTitle={suggestedJobTitle}
                 isExpanded={isHeaderExpanded}
                 onToggleExpand={handleToggleHeaderExpand}
                 onUpdateFullName={handleUpdateFullName}
@@ -1149,8 +1151,8 @@ export const CVEditor: React.FC<CVEditorProps> = ({
                             title={sec.title}
                             summaryLabel={getSectionSummaryLabel(sec)}
                             isExpanded={expandedSectionIds.has(sec.id)}
-                            canRefine={sec.type !== "clause"}
-                            canRemove={isCustomOrOther}
+                            canRefine={Boolean(onRefineBlock) && sec.type !== "clause"}
+                            canRemove={allowRemoveAnySection || isCustomOrOther}
                             onToggleExpand={toggleSectionExpanded}
                             onUpdateTitle={updateSectionTitle}
                             onRefine={openRefineModal}
@@ -1192,17 +1194,63 @@ export const CVEditor: React.FC<CVEditorProps> = ({
                 </DragOverlay>
               </DndContext>
 
-              {/* Add Custom Section Button */}
-              <div className="flex justify-center pt-1 pb-6">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={addCustomSection}
-                  className="rounded-2xl border-dashed border-slate-300 dark:border-neutral-800 dark:bg-neutral-900/60 hover:border-brand-500 dark:hover:border-brand-400 hover:text-brand-600 dark:hover:text-brand-400 hover:bg-brand-50/40 dark:hover:bg-neutral-900 py-3 text-xs font-semibold w-full shadow-none"
-                >
-                  <Plus className="h-3.5 w-3.5 mr-1.5" />
-                  Dodaj własną sekcję do CV
-                </Button>
+              {/* Add Section Picker (Standard Missing Sections + Custom Section) */}
+              <div className="pt-1 pb-6 space-y-3">
+                {!isAddSectionOpen ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setIsAddSectionOpen(true)}
+                    className="rounded-2xl border-dashed border-slate-300 dark:border-neutral-800 dark:bg-neutral-900/60 hover:border-brand-500 dark:hover:border-brand-400 hover:text-brand-600 dark:hover:text-brand-400 hover:bg-brand-50/40 dark:hover:bg-neutral-900 py-3 text-xs font-semibold w-full shadow-none"
+                  >
+                    <Plus className="h-3.5 w-3.5 mr-1.5" />
+                    Dodaj sekcję do CV
+                  </Button>
+                ) : (
+                  <div className="rounded-2xl border border-slate-200/80 dark:border-transparent bg-white dark:bg-neutral-900 p-5 sm:p-6 space-y-3.5 kf-panel-glow shadow-none">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-neutral-200">
+                          Wybierz sekcję do dodania
+                        </h4>
+                        <p className="text-[11px] text-slate-500 dark:text-neutral-400 mt-0.5">
+                          Nowa sekcja zostanie dodana na końcu ostatniej strony i automatycznie rozwinięta.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setIsAddSectionOpen(false)}
+                        className="h-8 w-8 rounded-xl flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-stone-100 dark:text-neutral-500 dark:hover:text-white dark:hover:bg-neutral-800 transition-colors cursor-pointer"
+                        aria-label="Zamknij wybór sekcji"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      {missingStandardSections.map((opt) => (
+                        <button
+                          key={opt.type}
+                          type="button"
+                          onClick={() => addStandardSection(opt)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200/80 dark:border-transparent bg-stone-50 hover:bg-brand-50 hover:border-brand-300 hover:text-brand-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700 dark:hover:text-white transition-colors cursor-pointer"
+                        >
+                          {getSectionIcon(opt.type)}
+                          <span>{opt.label}</span>
+                        </button>
+                      ))}
+
+                      <button
+                        type="button"
+                        onClick={addCustomSection}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-dashed border-brand-300 dark:border-brand-500/40 bg-brand-50/50 hover:bg-brand-100/70 text-brand-700 dark:bg-brand-950/40 dark:text-brand-300 dark:hover:bg-brand-900/50 transition-colors cursor-pointer"
+                      >
+                        <FolderPlus className="h-3.5 w-3.5 shrink-0" />
+                        <span>Własna sekcja</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             </>
           )}
@@ -1244,15 +1292,15 @@ export const CVEditor: React.FC<CVEditorProps> = ({
         >
           <CVLivePreview
             layoutSchema={debouncedLayoutSchema}
-            jobOfferId={job.id}
-            language={layoutSchema.language || currentVersion.language || "pl"}
+            jobOfferId={jobOfferId}
+            language={activeLanguage}
             onElementClick={handleTargetElementClick}
           />
         </div>
       </div>
 
-      {/* Inline AI Refinement Modal */}
-      {refiningBlockId && (
+      {/* Inline AI Refinement Modal (only when onRefineBlock is provided) */}
+      {onRefineBlock && refiningBlockId && (
         <Modal
           isOpen={!!refiningBlockId}
           onClose={() => setRefiningBlockId(null)}
