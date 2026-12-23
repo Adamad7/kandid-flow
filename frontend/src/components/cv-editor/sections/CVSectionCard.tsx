@@ -1,4 +1,6 @@
 import React from "react";
+import { useSortable } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import {
   FileText,
   Code,
@@ -11,58 +13,55 @@ import {
   Heart,
   ShieldCheck,
   FolderPlus,
-  ChevronUp,
   ChevronDown,
   Sparkles,
   Trash2,
+  GripVertical,
 } from "lucide-react";
-import { Button } from "../../ui/Button";
+import { cn } from "../../../lib/utils";
 
 export interface CVSectionCardProps {
   id: string;
   type: string;
   title?: string;
-  index: number;
-  isFirst: boolean;
-  isLast: boolean;
+  summaryLabel?: string | null;
   isExpanded: boolean;
   canRefine: boolean;
   canRemove: boolean;
   onToggleExpand: (id: string) => void;
   onUpdateTitle: (id: string, title: string) => void;
-  onMoveUp: (index: number) => void;
-  onMoveDown: (index: number) => void;
   onRefine: (id: string) => void;
   onRemove?: (id: string) => void;
   children: React.ReactNode;
 }
 
-const getSectionIcon = (type: string) => {
+export const getSectionIcon = (type: string) => {
+  const iconClass = "h-4 w-4 text-brand-600 dark:text-brand-400 shrink-0";
   switch (type) {
     case "summary":
-      return <FileText className="h-4 w-4 text-brand-600 dark:text-brand-400 shrink-0" />;
+      return <FileText className={iconClass} />;
     case "skills":
-      return <Code className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />;
+      return <Code className={iconClass} />;
     case "experience":
-      return <Briefcase className="h-4 w-4 text-blue-600 dark:text-blue-400 shrink-0" />;
+      return <Briefcase className={iconClass} />;
     case "projects":
-      return <Code className="h-4 w-4 text-purple-600 dark:text-purple-400 shrink-0" />;
+      return <Code className={iconClass} />;
     case "education":
-      return <GraduationCap className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />;
+      return <GraduationCap className={iconClass} />;
     case "certificates":
-      return <Award className="h-4 w-4 text-rose-600 dark:text-rose-400 shrink-0" />;
+      return <Award className={iconClass} />;
     case "languages":
-      return <Languages className="h-4 w-4 text-cyan-600 dark:text-cyan-400 shrink-0" />;
+      return <Languages className={iconClass} />;
     case "trainings":
-      return <BookOpen className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />;
+      return <BookOpen className={iconClass} />;
     case "achievements":
-      return <Trophy className="h-4 w-4 text-yellow-600 dark:text-yellow-400 shrink-0" />;
+      return <Trophy className={iconClass} />;
     case "interests":
-      return <Heart className="h-4 w-4 text-rose-600 dark:text-rose-400 shrink-0" />;
+      return <Heart className={iconClass} />;
     case "clause":
-      return <ShieldCheck className="h-4 w-4 text-slate-600 dark:text-neutral-400 shrink-0" />;
+      return <ShieldCheck className="h-4 w-4 text-slate-500 dark:text-neutral-400 shrink-0" />;
     default:
-      return <FolderPlus className="h-4 w-4 text-teal-600 dark:text-teal-400 shrink-0" />;
+      return <FolderPlus className={iconClass} />;
   }
 };
 
@@ -78,16 +77,12 @@ function areSectionCardPropsEqual(
     prev.id !== next.id ||
     prev.type !== next.type ||
     prev.title !== next.title ||
-    prev.index !== next.index ||
-    prev.isFirst !== next.isFirst ||
-    prev.isLast !== next.isLast ||
+    prev.summaryLabel !== next.summaryLabel ||
     prev.isExpanded !== next.isExpanded ||
     prev.canRefine !== next.canRefine ||
     prev.canRemove !== next.canRemove ||
     prev.onToggleExpand !== next.onToggleExpand ||
     prev.onUpdateTitle !== next.onUpdateTitle ||
-    prev.onMoveUp !== next.onMoveUp ||
-    prev.onMoveDown !== next.onMoveDown ||
     prev.onRefine !== next.onRefine ||
     prev.onRemove !== next.onRemove
   ) {
@@ -115,120 +110,129 @@ const CVSectionCardComponent: React.FC<CVSectionCardProps> = ({
   id,
   type,
   title,
-  index,
-  isFirst,
-  isLast,
+  summaryLabel,
   isExpanded,
   canRefine,
   canRemove,
   onToggleExpand,
   onUpdateTitle,
-  onMoveUp,
-  onMoveDown,
   onRefine,
   onRemove,
   children,
 }) => {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id });
+
+  const style: React.CSSProperties = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+  };
+
   return (
     <div
+      ref={setNodeRef}
+      style={style}
       data-cv-section-id={id}
-      className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6 shadow-none dark:border-transparent dark:bg-neutral-900 [contain:content]"
+      className={cn(
+        "rounded-2xl border border-slate-200/80 dark:border-transparent bg-white dark:bg-neutral-900 kf-panel-glow shadow-none transition-opacity",
+        isDragging && "opacity-35 ring-2 ring-brand-500/50"
+      )}
     >
       {/* Section Header */}
-      <div className="flex items-center justify-between gap-2 sm:gap-4">
-        {/* Left: Section Icon + Editable Title */}
-        <div className="flex items-center gap-2.5 min-w-0 sm:flex-1">
-          <div className="shrink-0 text-brand-600 dark:text-brand-400">
-            {getSectionIcon(type)}
-          </div>
+      <div className="flex items-center justify-between gap-2 px-4 py-3.5 sm:px-5 sm:py-4">
+        {/* Left: Drag Handle + Icon + Editable Title + Summary Pill */}
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          <button
+            type="button"
+            {...attributes}
+            {...listeners}
+            aria-label={`Przeciągnij sekcję ${title || id}`}
+            title="Przeciągnij, aby zmienić kolejność lub stronę"
+            className="p-1.5 -ml-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:text-neutral-500 dark:hover:text-neutral-200 dark:hover:bg-neutral-800 cursor-grab active:cursor-grabbing touch-none transition-colors shrink-0 outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
+          >
+            <GripVertical className="h-4 w-4" />
+          </button>
+
+          <div className="shrink-0">{getSectionIcon(type)}</div>
+
           <input
             type="text"
             data-cv-field={`section-title:${id}`}
             value={title || ""}
             onChange={(e) => onUpdateTitle(id, e.target.value)}
-            className="font-semibold text-sm text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-brand-500 focus:outline-none px-1 py-0.5 truncate w-full max-w-[160px] sm:max-w-xs transition-colors"
+            aria-label="Nagłówek sekcji"
+            className="font-semibold text-sm text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-brand-500 focus:outline-none px-1 py-0.5 truncate min-w-0 flex-1 transition-colors"
             title="Kliknij, aby edytować nagłówek sekcji"
           />
+
+          {!isExpanded && summaryLabel && (
+            <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-stone-100 text-slate-500 dark:bg-neutral-800 dark:text-neutral-400 shrink-0 select-none">
+              {summaryLabel}
+            </span>
+          )}
         </div>
 
-        {/* Center: Reorder Up / Down buttons */}
-        <div className="flex items-center justify-center shrink-0">
-          <div className="flex items-center bg-slate-100 dark:bg-neutral-950 rounded-xl p-0.5 border border-slate-200 dark:border-transparent">
-            <button
-              type="button"
-              onClick={() => onMoveUp(index)}
-              disabled={isFirst}
-              className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:text-neutral-400 dark:hover:text-white disabled:opacity-25 disabled:cursor-not-allowed hover:bg-white dark:hover:bg-neutral-800 transition-colors cursor-pointer disabled:pointer-events-none"
-              title="Przesuń sekcję w górę"
-            >
-              <ChevronUp className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onMoveDown(index)}
-              disabled={isLast}
-              className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:text-neutral-400 dark:hover:text-white disabled:opacity-25 disabled:cursor-not-allowed hover:bg-white dark:hover:bg-neutral-800 transition-colors cursor-pointer disabled:pointer-events-none"
-              title="Przesuń sekcję w dół"
-            >
-              <ChevronDown className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-
-        {/* Right: Actions and Expand/Collapse Button */}
-        <div className="flex items-center justify-end gap-1.5 sm:gap-2 shrink-0 sm:flex-1">
-          {/* AI Refine button */}
+        {/* Right: Actions and Expand/Collapse */}
+        <div className="flex items-center justify-end gap-1.5 shrink-0">
           {canRefine && (
-            <Button
-              size="sm"
-              variant="outline"
+            <button
+              type="button"
               onClick={() => onRefine(id)}
-              className="text-xs h-8 text-brand-600 border-2 border-brand-200 hover:bg-brand-50 dark:border-brand-800/80 dark:text-brand-400 dark:hover:bg-neutral-800 rounded-xl font-semibold shadow-none"
+              className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-xl text-xs font-semibold text-brand-600 dark:text-brand-400 bg-brand-50/70 hover:bg-brand-100/80 dark:bg-brand-950/40 dark:hover:bg-brand-900/50 border border-brand-200/70 dark:border-transparent transition-colors cursor-pointer outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
+              title="Udoskonal treść tej sekcji z pomocą AI"
             >
-              <Sparkles className="h-3.5 w-3.5 mr-1" />
-              <span className="hidden sm:inline">Udoskonal z AI</span>
-              <span className="sm:hidden">AI</span>
-            </Button>
+              <Sparkles className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden sm:inline">AI</span>
+            </button>
           )}
 
-          {/* Remove button for custom or optional sections */}
           {canRemove && onRemove && (
             <button
               type="button"
               onClick={() => onRemove(id)}
-              className="p-1.5 text-slate-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+              className="h-8 w-8 flex items-center justify-center text-slate-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/40"
               title="Usuń sekcję"
+              aria-label="Usuń sekcję"
             >
               <Trash2 className="h-4 w-4" />
             </button>
           )}
 
-          {/* Expand/Collapse button */}
           <button
             type="button"
             onClick={() => onToggleExpand(id)}
-            className="px-3.5 py-1.5 h-8 min-w-[48px] rounded-xl border border-slate-200 dark:border-neutral-700 bg-slate-50/60 hover:bg-slate-100 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-slate-600 hover:text-slate-900 dark:text-neutral-300 dark:hover:text-white transition-all cursor-pointer flex items-center justify-center shrink-0 shadow-none"
+            aria-expanded={isExpanded}
+            className="h-8 w-9 rounded-xl border border-slate-200/80 dark:border-transparent bg-stone-50 hover:bg-stone-100 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-slate-600 hover:text-slate-900 dark:text-neutral-300 dark:hover:text-white transition-colors cursor-pointer flex items-center justify-center shrink-0 outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
             title={isExpanded ? "Zwiń sekcję" : "Rozwiń sekcję"}
+            aria-label={isExpanded ? "Zwiń sekcję" : "Rozwiń sekcję"}
           >
             <ChevronDown
-              className={`h-5 w-5 transition-transform duration-300 ${
-                isExpanded ? "rotate-180" : ""
-              }`}
+              className={cn(
+                "h-4 w-4 transition-transform duration-200",
+                isExpanded && "rotate-180"
+              )}
             />
           </button>
         </div>
       </div>
 
-      {/* Section Content Form based on sec.type */}
+      {/* Expandable Section Form */}
       <div
-        className={`grid transition-[grid-template-rows,opacity] duration-300 ease-in-out ${
+        className={cn(
+          "grid transition-[grid-template-rows,opacity] duration-200 ease-in-out",
           isExpanded
             ? "grid-rows-[1fr] opacity-100"
             : "grid-rows-[0fr] opacity-0 pointer-events-none"
-        }`}
+        )}
       >
         <div className="overflow-hidden min-h-0">
-          <div className="border-t border-slate-100 dark:border-neutral-800 mt-4 pt-4">
+          <div className="border-t border-slate-100 dark:border-neutral-800/80 px-5 pb-5 pt-4 sm:px-6 sm:pb-6">
             {children}
           </div>
         </div>

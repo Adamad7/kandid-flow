@@ -203,32 +203,10 @@ const CVLivePreviewComponent: React.FC<CVLivePreviewProps> = ({
   };
 
   return (
-    <div className="relative flex flex-col h-full w-full bg-slate-100/70 dark:bg-neutral-950 overflow-hidden">
-      <style>{`
-        .typst-page-svg a[href^="kf-target:"],
-        .typst-page-svg a[xlink\\:href^="kf-target:"] {
-          cursor: pointer;
-        }
-        .typst-page-svg a[href^="kf-target:"] rect,
-        .typst-page-svg a[xlink\\:href^="kf-target:"] rect {
-          transition: fill 0.15s ease-in-out, stroke 0.15s ease-in-out;
-          rx: 4px;
-          ry: 4px;
-        }
-        .typst-page-svg a[href^="kf-target:"]:hover rect,
-        .typst-page-svg a[href^="kf-target:"].kf-hovered rect,
-        .typst-page-svg a[href^="kf-target:"].typst-hover-active rect,
-        .typst-page-svg a[xlink\\:href^="kf-target:"]:hover rect,
-        .typst-page-svg a[xlink\\:href^="kf-target:"].kf-hovered rect,
-        .typst-page-svg a[xlink\\:href^="kf-target:"].typst-hover-active rect {
-          fill: var(--kf-typst-hover-fill) !important;
-          stroke: var(--kf-typst-hover-stroke) !important;
-          stroke-width: 1.5px !important;
-        }
-      `}</style>
+    <div className="relative flex flex-col h-full w-full bg-secondary/60 dark:bg-neutral-950 overflow-hidden">
       {/* Discreet compilation indicator */}
       {isCompiling && (
-        <div className="absolute top-4 right-4 z-20 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/95 dark:bg-neutral-900/95 backdrop-blur-sm border border-slate-200/80 dark:border-neutral-800 shadow-none text-xs font-semibold text-brand-600 dark:text-brand-400 select-none animate-pulse">
+        <div className="absolute top-4 right-4 z-20 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/95 dark:bg-neutral-900/95 backdrop-blur-sm border border-slate-200/80 dark:border-transparent shadow-none text-xs font-semibold text-brand-600 dark:text-brand-400 select-none animate-pulse">
           <RefreshCw className="h-3.5 w-3.5 animate-spin" />
           <span>Kompilacja...</span>
         </div>
@@ -298,7 +276,7 @@ const CVLivePreviewComponent: React.FC<CVLivePreviewProps> = ({
                   className="relative shrink-0 flex flex-col items-center select-text"
                 >
                   <div
-                    className="bg-white shadow-lg dark:shadow-2xl dark:shadow-black/70 rounded-sm overflow-hidden border border-slate-200/60 dark:border-neutral-800"
+                    className="bg-white shadow-lg dark:shadow-2xl dark:shadow-black/70 rounded-sm overflow-hidden border border-slate-200/60 dark:border-transparent"
                     style={{
                       width: `${scaledWidth}px`,
                       height: `${scaledHeight}px`,

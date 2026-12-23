@@ -1,4 +1,17 @@
-import React, { useEffect, useState, useRef, useCallback } from "react";
+import React, { useEffect, useState, useRef, useCallback, useMemo } from "react";
+import {
+  DndContext,
+  DragOverlay,
+  KeyboardSensor,
+  PointerSensor,
+  closestCorners,
+  useSensor,
+  useSensors,
+  type DragStartEvent,
+  type DragOverEvent,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import { arrayMove, sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import {
   ArrowLeft,
   Sparkles,
@@ -9,6 +22,7 @@ import {
   Palette,
   Plus,
   Download,
+  GripVertical,
 } from "lucide-react";
 import { api } from "../../lib/api";
 import { useDebounce } from "../../hooks/useDebounce";
@@ -33,7 +47,6 @@ import type {
   ClauseSectionBlock,
   CustomSectionBlock,
   CandidateSectionBlock,
-  PageBreakSectionBlock,
 } from "../../types";
 import { Button } from "../ui/Button";
 import { useToast } from "../ui/FeedbackProvider";
@@ -42,10 +55,16 @@ import { Modal } from "../ui/Modal";
 import { CVLivePreview } from "./CVLivePreview";
 import { CVStylePanel, DEFAULT_CV_STYLING } from "./CVStylePanel";
 import { ThemeToggle } from "../ui/ThemeToggle";
+import { CVPageContainer, NewPageDropZone } from "./CVPageContainer";
+import {
+  NEW_PAGE_DROP_ID,
+  splitSectionsIntoPages,
+  flattenPagesToSections,
+  getSectionSummaryLabel,
+} from "./pageLayoutUtils";
 import {
   CVHeaderCard,
   CVSectionCard,
-  PageBreakCard,
   SummarySectionForm,
   SkillsSectionForm,
   ExperienceSectionForm,
@@ -59,6 +78,7 @@ import {
   ClauseSectionForm,
   CustomSectionForm,
 } from "./sections";
+import { getSectionIcon } from "./sections/CVSectionCard";
 
 interface CVEditorProps {
   initialVersion: CVVersionRead;
@@ -99,14 +119,20 @@ export const CVEditor: React.FC<CVEditorProps> = ({
   // Debounced layout schema for Live Preview (Typst SVG isolation)
   const debouncedLayoutSchema = useDebounce(layoutSchema, 300);
 
-  // Left Panel Mode: "data" (Forms) or "style" (Typography, Margins, Spacing)
+  // Left Panel Mode: "data" (Content & Page Layout) or "style" (Typography, Margins, Spacing)
   const [leftPanelMode, setLeftPanelMode] = useState<"data" | "style">("data");
 
-  // Collapsed / Expanded sections tracking (Default: all collapsed!)
+  // Collapsed / Expanded sections tracking (Default: all collapsed for clean draggable overview)
   const [expandedSectionIds, setExpandedSectionIds] = useState<Set<string>>(
     new Set()
   );
-  const [isHeaderExpanded, setIsHeaderExpanded] = useState<boolean>(true);
+  const [isHeaderExpanded, setIsHeaderExpanded] = useState<boolean>(false);
+
+  // Pending empty page created by clicking "Dodaj Stronę N" before a section is dropped into it
+  const [hasPendingEmptyPage, setHasPendingEmptyPage] = useState<boolean>(false);
+
+  // Active dragged section ID for DragOverlay
+  const [activeDragId, setActiveDragId] = useState<string | null>(null);
 
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
@@ -123,7 +149,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
 
   // Draggable Split-View State (desktop)
   const [splitRatio, setSplitRatio] = useState<number>(50);
-  const [isDragging, setIsDragging] = useState<boolean>(false);
+  const [isDraggingSplitter, setIsDraggingSplitter] = useState<boolean>(false);
   const workspaceContainerRef = useRef<HTMLDivElement>(null);
   const currentRatioRef = useRef<number>(50);
   const rafIdRef = useRef<number | null>(null);
@@ -141,7 +167,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
 
   // Splitter mouse dragging with requestAnimationFrame (zero re-renders during mousemove)
   useEffect(() => {
-    if (!isDragging) return;
+    if (!isDraggingSplitter) return;
 
     document.body.style.cursor = "col-resize";
     document.body.style.userSelect = "none";
@@ -181,7 +207,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
       }
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
-      setIsDragging(false);
+      setIsDraggingSplitter(false);
       setSplitRatio(currentRatioRef.current);
     };
 
@@ -198,12 +224,12 @@ export const CVEditor: React.FC<CVEditorProps> = ({
       window.removeEventListener("mousemove", handleMouseMove);
       window.removeEventListener("mouseup", handleMouseUp);
     };
-  }, [isDragging]);
+  }, [isDraggingSplitter]);
 
   const handleSplitterMouseDown = (e: React.MouseEvent) => {
     e.preventDefault();
     currentRatioRef.current = splitRatio;
-    setIsDragging(true);
+    setIsDraggingSplitter(true);
   };
 
   const loadVersions = useCallback(async () => {
@@ -223,6 +249,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
 
   const handleSwitchVersion = (version: CVVersionRead) => {
     setCurrentVersion(version);
+    setHasPendingEmptyPage(false);
     setLayoutSchema(
       version.layout_schema
         ? {
@@ -324,7 +351,6 @@ export const CVEditor: React.FC<CVEditorProps> = ({
 
       const res = await api.cv.refineBlock(currentVersion.id, req);
 
-      // Replace block in layout schema
       setLayoutSchema((prev) => ({
         ...prev,
         sections: prev.sections.map((sec) =>
@@ -349,50 +375,250 @@ export const CVEditor: React.FC<CVEditorProps> = ({
   };
 
   // ==========================================
-  // Section & Page Break Reordering Handlers
+  // Page-Grouped Sections & Drag-and-Drop
   // ==========================================
-  const moveSectionUp = useCallback((index: number) => {
-    if (index <= 0) return;
-    setLayoutSchema((prev) => {
-      const newSections = [...prev.sections];
-      const temp = newSections[index - 1];
-      newSections[index - 1] = newSections[index];
-      newSections[index] = temp;
-      return { ...prev, sections: newSections };
+  const pages = useMemo(
+    () => splitSectionsIntoPages(layoutSchema.sections, hasPendingEmptyPage),
+    [layoutSchema.sections, hasPendingEmptyPage]
+  );
+
+  const totalContentSections = useMemo(
+    () => layoutSchema.sections.filter((s) => s.type !== "pagebreak").length,
+    [layoutSchema.sections]
+  );
+
+  const activeDraggedSection = useMemo(
+    () =>
+      activeDragId
+        ? layoutSchema.sections.find((s) => s.id === activeDragId) ?? null
+        : null,
+    [activeDragId, layoutSchema.sections]
+  );
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: { distance: 6 },
+    }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  );
+
+  const findPageIndexForId = useCallback(
+    (id: string, currentPages: ReturnType<typeof splitSectionsIntoPages>) => {
+      const containerIdx = currentPages.findIndex((p) => p.id === id);
+      if (containerIdx !== -1) return containerIdx;
+      return currentPages.findIndex((p) => p.sections.some((s) => s.id === id));
+    },
+    []
+  );
+
+  const handleDragStart = useCallback((event: DragStartEvent) => {
+    const draggedId = String(event.active.id);
+    setActiveDragId(draggedId);
+    // Collapse the dragged section so drag movement across pages stays crisp
+    setExpandedSectionIds((prev) => {
+      if (!prev.has(draggedId)) return prev;
+      const next = new Set(prev);
+      next.delete(draggedId);
+      return next;
     });
   }, []);
 
-  const moveSectionDown = useCallback((index: number) => {
-    setLayoutSchema((prev) => {
-      if (index >= prev.sections.length - 1) return prev;
-      const newSections = [...prev.sections];
-      const temp = newSections[index + 1];
-      newSections[index + 1] = newSections[index];
-      newSections[index] = temp;
-      return { ...prev, sections: newSections };
-    });
+  const handleDragOver = useCallback(
+    (event: DragOverEvent) => {
+      const { active, over } = event;
+      if (!over) return;
+
+      const activeId = String(active.id);
+      const overId = String(over.id);
+
+      if (overId === NEW_PAGE_DROP_ID || activeId === overId) {
+        return;
+      }
+
+      setLayoutSchema((prev) => {
+        const currentPages = splitSectionsIntoPages(
+          prev.sections,
+          hasPendingEmptyPage
+        );
+        const sourcePageIdx = findPageIndexForId(activeId, currentPages);
+        const targetPageIdx = findPageIndexForId(overId, currentPages);
+
+        if (
+          sourcePageIdx === -1 ||
+          targetPageIdx === -1 ||
+          sourcePageIdx === targetPageIdx
+        ) {
+          return prev;
+        }
+
+        const sourcePage = currentPages[sourcePageIdx];
+        const targetPage = currentPages[targetPageIdx];
+        const activeSectionIdx = sourcePage.sections.findIndex(
+          (s) => s.id === activeId
+        );
+        if (activeSectionIdx === -1) return prev;
+
+        const [movedSection] = sourcePage.sections.splice(activeSectionIdx, 1);
+
+        const overSectionIdx = targetPage.sections.findIndex(
+          (s) => s.id === overId
+        );
+        const insertIndex =
+          overSectionIdx >= 0 ? overSectionIdx : targetPage.sections.length;
+
+        targetPage.sections.splice(insertIndex, 0, movedSection);
+
+        if (hasPendingEmptyPage && targetPageIdx === currentPages.length - 1) {
+          setHasPendingEmptyPage(false);
+        }
+
+        return {
+          ...prev,
+          sections: flattenPagesToSections(currentPages),
+        };
+      });
+    },
+    [findPageIndexForId, hasPendingEmptyPage]
+  );
+
+  const handleDragEnd = useCallback(
+    (event: DragEndEvent) => {
+      const { active, over } = event;
+      setActiveDragId(null);
+
+      if (!over) return;
+
+      const activeId = String(active.id);
+      const overId = String(over.id);
+
+      if (overId === NEW_PAGE_DROP_ID) {
+        setLayoutSchema((prev) => {
+          const currentPages = splitSectionsIntoPages(
+            prev.sections,
+            hasPendingEmptyPage
+          );
+          const sourcePageIdx = findPageIndexForId(activeId, currentPages);
+          if (sourcePageIdx === -1) return prev;
+
+          const sourcePage = currentPages[sourcePageIdx];
+          const sectionIdx = sourcePage.sections.findIndex(
+            (s) => s.id === activeId
+          );
+          if (sectionIdx === -1) return prev;
+
+          // If it's the only section on the last page, no need to create another page
+          if (
+            sourcePageIdx === currentPages.length - 1 &&
+            sourcePage.sections.length === 1
+          ) {
+            return prev;
+          }
+
+          const [movedSection] = sourcePage.sections.splice(sectionIdx, 1);
+          currentPages.push({
+            id: `cv-page-${currentPages.length}`,
+            pageNumber: currentPages.length + 1,
+            sections: [movedSection],
+          });
+
+          return {
+            ...prev,
+            sections: flattenPagesToSections(currentPages),
+          };
+        });
+        setHasPendingEmptyPage(false);
+        return;
+      }
+
+      if (activeId === overId) return;
+
+      setLayoutSchema((prev) => {
+        const currentPages = splitSectionsIntoPages(
+          prev.sections,
+          hasPendingEmptyPage
+        );
+        const sourcePageIdx = findPageIndexForId(activeId, currentPages);
+        const targetPageIdx = findPageIndexForId(overId, currentPages);
+
+        if (sourcePageIdx === -1 || targetPageIdx === -1) return prev;
+
+        if (sourcePageIdx === targetPageIdx) {
+          const page = currentPages[sourcePageIdx];
+          const oldIdx = page.sections.findIndex((s) => s.id === activeId);
+          const newIdx = page.sections.findIndex((s) => s.id === overId);
+          if (oldIdx !== -1 && newIdx !== -1 && oldIdx !== newIdx) {
+            page.sections = arrayMove(page.sections, oldIdx, newIdx);
+            return {
+              ...prev,
+              sections: flattenPagesToSections(currentPages),
+            };
+          }
+          return prev;
+        }
+
+        const sourcePage = currentPages[sourcePageIdx];
+        const targetPage = currentPages[targetPageIdx];
+        const activeIdx = sourcePage.sections.findIndex(
+          (s) => s.id === activeId
+        );
+        if (activeIdx === -1) return prev;
+
+        const [movedSection] = sourcePage.sections.splice(activeIdx, 1);
+        const overIdx = targetPage.sections.findIndex((s) => s.id === overId);
+        const insertIdx = overIdx >= 0 ? overIdx : targetPage.sections.length;
+        targetPage.sections.splice(insertIdx, 0, movedSection);
+
+        if (hasPendingEmptyPage && targetPageIdx === currentPages.length - 1) {
+          setHasPendingEmptyPage(false);
+        }
+
+        return {
+          ...prev,
+          sections: flattenPagesToSections(currentPages),
+        };
+      });
+    },
+    [findPageIndexForId, hasPendingEmptyPage]
+  );
+
+  const handleDragCancel = useCallback(() => {
+    setActiveDragId(null);
   }, []);
 
-  const addPageBreakAt = useCallback((index: number) => {
-    const newPageBreak: PageBreakSectionBlock = {
-      id: `pagebreak_${Date.now()}`,
-      type: "pagebreak",
-      title: "Separator stron",
-    };
-    setLayoutSchema((prev) => {
-      const newSections = [...prev.sections];
-      newSections.splice(index, 0, newPageBreak);
-      return { ...prev, sections: newSections };
-    });
-  }, []);
+  const handleMergePageWithPrevious = useCallback(
+    (pageIndex: number) => {
+      if (pageIndex <= 0) return;
+      if (hasPendingEmptyPage && pageIndex === pages.length - 1) {
+        setHasPendingEmptyPage(false);
+        return;
+      }
+      setLayoutSchema((prev) => {
+        const currentPages = splitSectionsIntoPages(prev.sections, false);
+        if (pageIndex >= currentPages.length) return prev;
+        currentPages[pageIndex - 1].sections.push(
+          ...currentPages[pageIndex].sections
+        );
+        currentPages.splice(pageIndex, 1);
+        return {
+          ...prev,
+          sections: flattenPagesToSections(currentPages),
+        };
+      });
+    },
+    [hasPendingEmptyPage, pages.length]
+  );
 
-  const removePageBreakAt = useCallback((index: number) => {
-    setLayoutSchema((prev) => {
-      const newSections = prev.sections.filter((_, i) => i !== index);
-      return { ...prev, sections: newSections };
-    });
-  }, []);
+  const handleAddEmptyPage = useCallback(() => {
+    if (!hasPendingEmptyPage) {
+      setHasPendingEmptyPage(true);
+    }
+  }, [hasPendingEmptyPage]);
 
+  // ==========================================
+  // Section CRUD & Expand/Collapse Handlers
+  // ==========================================
   const updateSectionBlock = useCallback((updated: CandidateSectionBlock) => {
     setLayoutSchema((prev) => ({
       ...prev,
@@ -412,10 +638,16 @@ export const CVEditor: React.FC<CVEditorProps> = ({
   }, []);
 
   const removeSection = useCallback((sectionId: string) => {
-    setLayoutSchema((prev) => ({
-      ...prev,
-      sections: prev.sections.filter((sec) => sec.id !== sectionId),
-    }));
+    setLayoutSchema((prev) => {
+      const remaining = prev.sections.filter((sec) => sec.id !== sectionId);
+      const cleaned = flattenPagesToSections(
+        splitSectionsIntoPages(remaining, false)
+      );
+      return {
+        ...prev,
+        sections: cleaned,
+      };
+    });
     setExpandedSectionIds((prev) => {
       const next = new Set(prev);
       next.delete(sectionId);
@@ -453,7 +685,10 @@ export const CVEditor: React.FC<CVEditorProps> = ({
 
   const expandAllSections = useCallback(() => {
     setLayoutSchema((prev) => {
-      const allIds = prev.sections.map((s) => s.id).filter(Boolean);
+      const allIds = prev.sections
+        .filter((s) => s.type !== "pagebreak")
+        .map((s) => s.id)
+        .filter(Boolean);
       setExpandedSectionIds(new Set(allIds));
       return prev;
     });
@@ -497,17 +732,14 @@ export const CVEditor: React.FC<CVEditorProps> = ({
 
   const handleTargetElementClick = useCallback(
     (targetId: string) => {
-      // If mobile view is showing preview, switch to edit form
       if (mobileTab === "preview") {
         setMobileTab("edit");
       }
 
-      // If left panel is on styling, switch to data editing
       if (leftPanelMode === "style") {
         setLeftPanelMode("data");
       }
 
-      // Ensure header or section is expanded
       let sectionId: string | undefined;
       if (targetId.startsWith("header:")) {
         setIsHeaderExpanded(true);
@@ -523,30 +755,34 @@ export const CVEditor: React.FC<CVEditorProps> = ({
         }
       }
 
-      // Schedule DOM element lookup, smooth scroll into view, and focus with visual pulse
       setTimeout(() => {
         requestAnimationFrame(() => {
-          let el = document.querySelector(`[data-cv-field="${targetId}"]`) as HTMLElement | null;
+          let el = document.querySelector(
+            `[data-cv-field="${targetId}"]`
+          ) as HTMLElement | null;
           if (!el && sectionId) {
-            el = document.querySelector(`[data-cv-section-id="${sectionId}"]`) as HTMLElement | null;
+            el = document.querySelector(
+              `[data-cv-section-id="${sectionId}"]`
+            ) as HTMLElement | null;
           }
 
           if (!el) return;
 
           el.scrollIntoView({ behavior: "smooth", block: "center" });
 
-          const inputEl = (el.matches("input, textarea")
-            ? el
-            : el.querySelector("input, textarea")) as HTMLInputElement | HTMLTextAreaElement | null;
+          const inputEl = (
+            el.matches("input, textarea")
+              ? el
+              : el.querySelector("input, textarea")
+          ) as HTMLInputElement | HTMLTextAreaElement | null;
 
           if (inputEl) {
             inputEl.focus();
             const pulseClasses = [
               "ring-2",
-              "ring-blue-500",
+              "ring-brand-500",
               "ring-offset-2",
-              "bg-blue-50/70",
-              "dark:bg-blue-950/50",
+              "dark:ring-offset-neutral-900",
             ];
             inputEl.classList.add(...pulseClasses);
             setTimeout(() => {
@@ -554,7 +790,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
             }, 1500);
           }
         });
-      }, 50);
+      }, 60);
     },
     [mobileTab, leftPanelMode]
   );
@@ -649,35 +885,39 @@ export const CVEditor: React.FC<CVEditorProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-full w-full bg-slate-50 dark:bg-neutral-950 overflow-hidden">
+    <div className="flex flex-col h-full w-full bg-background dark:bg-neutral-950 overflow-hidden">
       {/* Top Navbar */}
-      <header className="border-b border-slate-200/80 bg-white/95 px-6 py-3 shrink-0 flex items-center justify-between gap-4 shadow-none dark:border-neutral-800 dark:bg-neutral-900/95 backdrop-blur-md">
-        <div className="flex items-center gap-3 truncate">
+      <header className="border-b border-slate-200/80 dark:border-transparent bg-white/95 dark:bg-neutral-900/95 px-5 py-3 shrink-0 flex items-center justify-between gap-4 shadow-none backdrop-blur-md">
+        <div className="flex items-center gap-3 min-w-0">
           <Button
             size="sm"
             variant="ghost"
             onClick={onBack}
-            className="text-xs h-8 text-slate-600 dark:text-neutral-400 dark:hover:text-white rounded-xl"
+            className="text-xs h-8 text-slate-600 dark:text-neutral-400 dark:hover:text-white rounded-xl shrink-0"
           >
             <ArrowLeft className="h-4 w-4 mr-1.5" />
             Wróć do ofert
           </Button>
 
-          <div className="h-4 w-px bg-slate-200 dark:bg-neutral-800" />
+          <div className="h-4 w-px bg-slate-200 dark:bg-neutral-800 shrink-0" />
 
           <div className="truncate">
             <h2 className="font-bold text-slate-900 dark:text-white text-sm truncate flex items-center gap-2">
-              <span>{job.role_title || "CV bez tytułu"}</span>
-              <span className="text-slate-400 dark:text-neutral-500 font-normal">w</span>
-              <span className="text-slate-700 dark:text-neutral-300 font-semibold">{job.company_name}</span>
+              <span className="truncate">{job.role_title || "CV bez tytułu"}</span>
+              <span className="text-slate-400 dark:text-neutral-500 font-normal shrink-0">
+                w
+              </span>
+              <span className="text-slate-700 dark:text-neutral-300 font-semibold truncate">
+                {job.company_name}
+              </span>
             </h2>
           </div>
         </div>
 
         {/* Center / Right controls */}
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-2.5 shrink-0">
           {/* Version Switcher Dropdown */}
-          <div className="flex items-center gap-1.5">
+          <div className="hidden md:flex items-center gap-1.5">
             <label
               htmlFor="cv-version-select"
               className="text-[11px] font-semibold text-slate-500 dark:text-neutral-400 uppercase whitespace-nowrap"
@@ -693,28 +933,32 @@ export const CVEditor: React.FC<CVEditorProps> = ({
                   handleSwitchVersion(selected);
                 }
               }}
-              className="h-8 rounded-xl border border-slate-200 dark:border-transparent bg-white dark:bg-neutral-950 px-2.5 py-1 text-xs font-semibold text-slate-800 dark:text-neutral-200 shadow-none outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-brand-500 dark:focus:border-brand-500/50 focus:ring-2 focus:ring-brand-500/20 dark:focus:ring-brand-500/40 transition-colors cursor-pointer"
+              className="h-8 rounded-xl border border-slate-200 dark:border-transparent bg-stone-50 dark:bg-neutral-950 px-2.5 py-1 text-xs font-semibold text-slate-800 dark:text-neutral-200 shadow-none outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-brand-500 dark:focus:border-brand-500/50 focus:ring-2 focus:ring-brand-500/20 dark:focus:ring-brand-500/40 transition-colors cursor-pointer"
             >
               {allVersions.map((v) => (
-                <option key={v.id} value={v.id}>
-                  v{v.version_number} {v.is_active ? "(aktywna)" : ""} {v.change_summary ? `— ${v.change_summary}` : ""}
+                <option
+                  key={v.id}
+                  value={v.id}
+                  className="bg-white text-slate-900 dark:bg-neutral-900 dark:text-white"
+                >
+                  v{v.version_number} {v.is_active ? "(aktywna)" : ""}{" "}
+                  {v.change_summary ? `— ${v.change_summary}` : ""}
                 </option>
               ))}
             </select>
           </div>
 
-          {/* Theme Toggle */}
           <ThemeToggle />
 
           {/* Mobile Edit/Preview Tabs (visible < lg) */}
-          <div className="flex lg:hidden bg-slate-100 dark:bg-neutral-950 rounded-xl p-0.5 border border-slate-200 dark:border-transparent">
+          <div className="flex lg:hidden bg-stone-100 dark:bg-neutral-950 rounded-xl p-0.5 border border-slate-200/80 dark:border-transparent">
             <button
               type="button"
               onClick={() => setMobileTab("edit")}
-              className={`px-3 py-1 text-xs font-semibold rounded-lg ${
+              className={`px-3 py-1 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
                 mobileTab === "edit"
-                  ? "bg-white text-slate-900 shadow-none dark:bg-neutral-850 dark:text-white"
-                  : "text-slate-600 dark:text-neutral-400"
+                  ? "bg-white text-slate-900 dark:bg-neutral-800 dark:text-white"
+                  : "bg-transparent text-slate-600 dark:bg-neutral-950 dark:text-neutral-400"
               }`}
             >
               Edycja
@@ -722,19 +966,18 @@ export const CVEditor: React.FC<CVEditorProps> = ({
             <button
               type="button"
               onClick={() => setMobileTab("preview")}
-              className={`px-3 py-1 text-xs font-semibold rounded-lg ${
+              className={`px-3 py-1 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
                 mobileTab === "preview"
-                  ? "bg-white text-slate-900 shadow-none dark:bg-neutral-850 dark:text-white"
-                  : "text-slate-600 dark:text-neutral-400"
+                  ? "bg-white text-slate-900 dark:bg-neutral-800 dark:text-white"
+                  : "bg-transparent text-slate-600 dark:bg-neutral-950 dark:text-neutral-400"
               }`}
             >
               Podgląd
             </button>
           </div>
 
-          {/* Save Status / Button */}
           {saveSuccess && (
-            <span className="hidden sm:flex items-center gap-1.5 text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200/60 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/60">
+            <span className="hidden sm:flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200/60 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-transparent">
               <Check className="h-3.5 w-3.5" />
               Zapisano
             </span>
@@ -747,8 +990,8 @@ export const CVEditor: React.FC<CVEditorProps> = ({
             isLoading={isSaving}
             className="text-xs h-8 rounded-xl font-semibold"
           >
-            <Save className="h-3.5 w-3.5 mr-1" />
-            Zapisz zmiany
+            <Save className="h-3.5 w-3.5 mr-1.5" />
+            Zapisz
           </Button>
 
           <Button
@@ -758,8 +1001,8 @@ export const CVEditor: React.FC<CVEditorProps> = ({
             isLoading={isExportingPdf}
             className="text-xs h-8 rounded-xl font-bold"
           >
-            <Download className="h-3.5 w-3.5 mr-1" />
-            Pobierz PDF
+            <Download className="h-3.5 w-3.5 mr-1.5" />
+            PDF
           </Button>
         </div>
       </header>
@@ -773,41 +1016,41 @@ export const CVEditor: React.FC<CVEditorProps> = ({
             : undefined
         }
         className={`flex-1 flex flex-col lg:flex-row overflow-hidden relative ${
-          isDragging ? "select-none" : ""
+          isDraggingSplitter ? "select-none" : ""
         }`}
       >
-        {/* Left Pane: Dynamic Block-Level Form Editor */}
+        {/* Left Pane: Dynamic Block-Level Form Editor & Page Layout */}
         <div
           style={isDesktop ? { width: "var(--split-ratio, 50%)" } : undefined}
-          className={`h-full overflow-y-auto p-4 sm:p-6 space-y-4 ${
+          className={`h-full overflow-y-auto p-4 sm:p-6 space-y-5 ${
             mobileTab === "preview" ? "hidden lg:block" : "block"
-          } ${isDragging ? "pointer-events-none select-none" : ""}`}
+          } ${isDraggingSplitter ? "pointer-events-none select-none" : ""}`}
         >
-          {/* Segmented Mode Switcher: Data vs Style */}
-          <div className="flex items-center bg-slate-100 dark:bg-neutral-950 p-1 rounded-xl border border-slate-200 dark:border-transparent shadow-none">
+          {/* Segmented Mode Switcher: Content & Layout vs Styling */}
+          <div className="flex items-center bg-stone-100 dark:bg-neutral-900 p-1 rounded-xl border border-slate-200/80 dark:border-transparent shadow-none">
             <button
               type="button"
               onClick={() => setLeftPanelMode("data")}
-              className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs transition-colors cursor-pointer outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
                 leftPanelMode === "data"
-                  ? "bg-white dark:bg-neutral-850 text-brand-600 dark:text-brand-400 shadow-none font-bold"
-                  : "text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white"
+                  ? "bg-white dark:bg-neutral-800 text-brand-600 dark:text-brand-400 font-bold"
+                  : "bg-transparent dark:bg-neutral-900 text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white font-semibold"
               }`}
             >
               <FileText className="h-4 w-4" />
-              <span>Wprowadzanie danych</span>
+              <span>Treść i układ stron</span>
             </button>
             <button
               type="button"
               onClick={() => setLeftPanelMode("style")}
-              className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs transition-colors cursor-pointer outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
                 leftPanelMode === "style"
-                  ? "bg-white dark:bg-neutral-850 text-brand-600 dark:text-brand-400 shadow-none font-bold"
-                  : "text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white"
+                  ? "bg-white dark:bg-neutral-800 text-brand-600 dark:text-brand-400 font-bold"
+                  : "bg-transparent dark:bg-neutral-900 text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white font-semibold"
               }`}
             >
               <Palette className="h-4 w-4" />
-              <span>Stylizowanie</span>
+              <span>Stylizacja</span>
             </button>
           </div>
 
@@ -837,11 +1080,16 @@ export const CVEditor: React.FC<CVEditorProps> = ({
                 onUpdateContactInfo={handleUpdateContactInfo}
               />
 
-              {/* Sections Header with Collapse/Expand Controls */}
-              <div className="flex items-center justify-between px-1 pt-1">
-                <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-neutral-400">
-                  Sekcje CV ({layoutSchema.sections.length})
-                </span>
+              {/* Sections Toolbar */}
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1 pt-1">
+                <div className="space-y-0.5">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-neutral-300">
+                    Sekcje i podział na strony ({totalContentSections})
+                  </span>
+                  <p className="text-[11px] text-slate-400 dark:text-neutral-500">
+                    Chwyć uchwyt po lewej, aby zmienić kolejność lub przenieść sekcję na inną stronę.
+                  </p>
+                </div>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
@@ -861,87 +1109,96 @@ export const CVEditor: React.FC<CVEditorProps> = ({
                 </div>
               </div>
 
-              {/* Dynamic Sections Rendered in layoutSchema.sections Order */}
-              {layoutSchema.sections.map((sec, index) => {
-                if (sec.type === "pagebreak") {
-                  return (
-                    <PageBreakCard
-                      key={sec.id || index}
-                      index={index}
-                      onRemove={removePageBreakAt}
-                    />
-                  );
-                }
-
-                const isCustomOrOther =
-                  sec.type === "custom" ||
-                  ![
-                    "summary",
-                    "skills",
-                    "experience",
-                    "projects",
-                    "education",
-                    "certificates",
-                    "clause",
-                  ].includes(sec.type);
-
-                const hasNextSection = index < layoutSchema.sections.length - 1;
-                const nextSec = hasNextSection
-                  ? layoutSchema.sections[index + 1]
-                  : null;
-                const canShowAddPageBreak =
-                  hasNextSection &&
-                  sec.type !== "pagebreak" &&
-                  nextSec?.type !== "pagebreak";
-
-                return (
-                  <React.Fragment key={sec.id || index}>
-                    <CVSectionCard
-                      id={sec.id}
-                      type={sec.type}
-                      title={sec.title}
-                      index={index}
-                      isFirst={index === 0}
-                      isLast={index === layoutSchema.sections.length - 1}
-                      isExpanded={expandedSectionIds.has(sec.id)}
-                      canRefine={sec.type !== "clause"}
-                      canRemove={isCustomOrOther}
-                      onToggleExpand={toggleSectionExpanded}
-                      onUpdateTitle={updateSectionTitle}
-                      onMoveUp={moveSectionUp}
-                      onMoveDown={moveSectionDown}
-                      onRefine={openRefineModal}
-                      onRemove={removeSection}
+              {/* Page-Grouped Draggable Section Lists */}
+              <DndContext
+                sensors={sensors}
+                collisionDetection={closestCorners}
+                onDragStart={handleDragStart}
+                onDragOver={handleDragOver}
+                onDragEnd={handleDragEnd}
+                onDragCancel={handleDragCancel}
+              >
+                <div className="space-y-5">
+                  {pages.map((page, pageIndex) => (
+                    <CVPageContainer
+                      key={page.id}
+                      page={page}
+                      pageIndex={pageIndex}
+                      totalPages={pages.length}
+                      isDraggingAny={activeDragId !== null}
+                      onMergeWithPrevious={handleMergePageWithPrevious}
                     >
-                      {renderSectionForm(sec)}
-                    </CVSectionCard>
+                      {page.sections.map((sec) => {
+                        const isCustomOrOther =
+                          sec.type === "custom" ||
+                          ![
+                            "summary",
+                            "skills",
+                            "experience",
+                            "projects",
+                            "education",
+                            "certificates",
+                            "clause",
+                          ].includes(sec.type);
 
-                    {canShowAddPageBreak && (
-                      <div className="flex items-center justify-center py-0.5 group">
-                        <div className="h-px bg-slate-200 dark:bg-neutral-800 flex-1 transition-colors group-hover:bg-brand-300 dark:group-hover:bg-brand-800" />
-                        <button
-                          type="button"
-                          onClick={() => addPageBreakAt(index + 1)}
-                          className="mx-3 inline-flex items-center gap-1.5 px-3 py-1 text-[11px] font-semibold text-slate-500 hover:text-brand-600 dark:text-neutral-400 dark:hover:text-brand-400 bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 hover:border-brand-400 dark:hover:border-brand-600 rounded-full shadow-none transition-all hover:scale-105 cursor-pointer"
-                          title="Wstaw podział na nową stronę w tym miejscu"
-                        >
-                          <Plus className="h-3 w-3" />
-                          <span>Dodaj separator stron</span>
-                        </button>
-                        <div className="h-px bg-slate-200 dark:bg-neutral-800 flex-1 transition-colors group-hover:bg-brand-300 dark:group-hover:bg-brand-800" />
-                      </div>
-                    )}
-                  </React.Fragment>
-                );
-              })}
+                        return (
+                          <CVSectionCard
+                            key={sec.id}
+                            id={sec.id}
+                            type={sec.type}
+                            title={sec.title}
+                            summaryLabel={getSectionSummaryLabel(sec)}
+                            isExpanded={expandedSectionIds.has(sec.id)}
+                            canRefine={sec.type !== "clause"}
+                            canRemove={isCustomOrOther}
+                            onToggleExpand={toggleSectionExpanded}
+                            onUpdateTitle={updateSectionTitle}
+                            onRefine={openRefineModal}
+                            onRemove={removeSection}
+                          >
+                            {renderSectionForm(sec)}
+                          </CVSectionCard>
+                        );
+                      })}
+                    </CVPageContainer>
+                  ))}
+
+                  {/* Drop zone / button to add a new page */}
+                  {!hasPendingEmptyPage && (
+                    <NewPageDropZone
+                      nextPageNumber={pages.length + 1}
+                      isDraggingAny={activeDragId !== null}
+                      onAddEmptyPage={handleAddEmptyPage}
+                    />
+                  )}
+                </div>
+
+                {/* Compact Floating Overlay while Dragging */}
+                <DragOverlay>
+                  {activeDraggedSection ? (
+                    <div className="rounded-2xl border border-brand-400/70 dark:border-brand-500/50 bg-white dark:bg-neutral-900 px-4 py-3.5 shadow-xl flex items-center gap-2.5 cursor-grabbing">
+                      <GripVertical className="h-4 w-4 text-brand-500 shrink-0" />
+                      {getSectionIcon(activeDraggedSection.type)}
+                      <span className="font-semibold text-sm text-slate-900 dark:text-neutral-100 truncate">
+                        {activeDraggedSection.title || activeDraggedSection.id}
+                      </span>
+                      {getSectionSummaryLabel(activeDraggedSection) && (
+                        <span className="ml-auto inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-brand-50 text-brand-700 dark:bg-brand-950/60 dark:text-brand-300 shrink-0">
+                          {getSectionSummaryLabel(activeDraggedSection)}
+                        </span>
+                      )}
+                    </div>
+                  ) : null}
+                </DragOverlay>
+              </DndContext>
 
               {/* Add Custom Section Button */}
-              <div className="flex justify-center pt-2 pb-6">
+              <div className="flex justify-center pt-1 pb-6">
                 <Button
                   type="button"
                   variant="outline"
                   onClick={addCustomSection}
-                  className="rounded-2xl border-dashed border-2 border-slate-300 dark:border-neutral-700 hover:border-brand-500 dark:hover:border-brand-400 hover:text-brand-600 dark:hover:text-brand-400 hover:bg-brand-50/50 dark:hover:bg-brand-950/20 py-3.5 text-xs font-semibold w-full max-w-md shadow-none"
+                  className="rounded-2xl border-dashed border-slate-300 dark:border-neutral-800 dark:bg-neutral-900/60 hover:border-brand-500 dark:hover:border-brand-400 hover:text-brand-600 dark:hover:text-brand-400 hover:bg-brand-50/40 dark:hover:bg-neutral-900 py-3 text-xs font-semibold w-full shadow-none"
                 >
                   <Plus className="h-3.5 w-3.5 mr-1.5" />
                   Dodaj własną sekcję do CV
@@ -958,8 +1215,8 @@ export const CVEditor: React.FC<CVEditorProps> = ({
           aria-valuenow={splitRatio}
           aria-label="Zmień szerokość paneli"
           onMouseDown={handleSplitterMouseDown}
-          className={`hidden lg:flex w-2.5 shrink-0 items-center justify-center cursor-col-resize hover:bg-brand-500/15 active:bg-brand-500/25 transition-colors z-20 group select-none border-x border-slate-200/60 dark:border-neutral-800 bg-slate-100/60 dark:bg-neutral-900/60 ${
-            isDragging
+          className={`hidden lg:flex w-2 shrink-0 items-center justify-center cursor-col-resize hover:bg-brand-500/15 active:bg-brand-500/25 transition-colors z-20 group select-none border-x border-slate-200/60 dark:border-transparent bg-stone-100/70 dark:bg-neutral-900/70 ${
+            isDraggingSplitter
               ? "bg-brand-500/20 dark:bg-brand-900/40 ring-1 ring-brand-500/30"
               : ""
           }`}
@@ -967,7 +1224,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
         >
           <div
             className={`w-0.5 h-12 rounded-full transition-colors ${
-              isDragging
+              isDraggingSplitter
                 ? "bg-brand-600 dark:bg-brand-400"
                 : "bg-slate-300 dark:bg-neutral-700 group-hover:bg-brand-500 dark:group-hover:bg-brand-400"
             }`}
@@ -983,7 +1240,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
           }
           className={`w-full h-full overflow-hidden ${
             mobileTab === "edit" ? "hidden lg:block" : "block"
-          } ${isDragging ? "pointer-events-none select-none" : ""}`}
+          } ${isDraggingSplitter ? "pointer-events-none select-none" : ""}`}
         >
           <CVLivePreview
             layoutSchema={debouncedLayoutSchema}
@@ -1000,15 +1257,15 @@ export const CVEditor: React.FC<CVEditorProps> = ({
           isOpen={!!refiningBlockId}
           onClose={() => setRefiningBlockId(null)}
           title="Udoskonal sekcję za pomocą AI"
-          description={`Wprowadź polecenie lub wybierz szybką akcję dla sekcji "${
+          description={`Wprowadź polecenie lub wybierz szybką akcję dla sekcji „${
             layoutSchema.sections.find((s) => s.id === refiningBlockId)?.title ||
             refiningBlockId
-          }"`}
+          }”`}
           maxWidth="md"
         >
           <div className="space-y-4">
             {refinementError && (
-              <div className="rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 p-3 text-xs text-rose-700 dark:text-rose-400 flex items-center gap-2">
+              <div className="rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-transparent p-3 text-xs text-rose-700 dark:text-rose-400 flex items-center gap-2">
                 <AlertCircle className="h-4 w-4 shrink-0" />
                 <span>{refinementError}</span>
               </div>
@@ -1016,8 +1273,8 @@ export const CVEditor: React.FC<CVEditorProps> = ({
 
             {/* Quick Action Pills */}
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-600 dark:text-neutral-400 uppercase">
-                Szybkie modyfikacje:
+              <label className="text-xs font-semibold text-slate-600 dark:text-neutral-400 uppercase tracking-wider">
+                Szybkie modyfikacje
               </label>
               <div className="flex flex-wrap gap-2">
                 {[
@@ -1030,7 +1287,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
                     key={idx}
                     type="button"
                     onClick={() => setRefinementInstruction(action)}
-                    className="text-xs px-2.5 py-1 rounded-xl border border-slate-200 dark:border-neutral-700 bg-slate-50 dark:bg-neutral-950 text-slate-700 dark:text-neutral-300 hover:bg-brand-50 hover:border-brand-300 dark:hover:bg-neutral-800 text-left transition-colors cursor-pointer shadow-none"
+                    className="text-xs px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-transparent bg-stone-50 dark:bg-neutral-800 text-slate-700 dark:text-neutral-200 hover:bg-brand-50 hover:border-brand-300 dark:hover:bg-neutral-700 text-left transition-colors cursor-pointer shadow-none"
                   >
                     {action}
                   </button>
@@ -1039,7 +1296,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
             </div>
 
             <Textarea
-              label="Twoja własna instrukcja dla AI:"
+              label="Twoja własna instrukcja dla AI"
               value={refinementInstruction}
               onChange={(e) => setRefinementInstruction(e.target.value)}
               placeholder="np. Podkreśl doświadczenie w architekturze mikroserwisowej i usuń wzmianki o starszych technologiach..."
