@@ -47,6 +47,9 @@ document.addEventListener("DOMContentLoaded", async () => {
   // DOM Elements — Header & Navigation
   const mainView = document.getElementById("main-view");
   const settingsView = document.getElementById("settings-view");
+  const toggleThemeBtn = document.getElementById("toggle-theme-btn");
+  const themeIconSun = document.getElementById("theme-icon-sun");
+  const themeIconMoon = document.getElementById("theme-icon-moon");
   const toggleSettingsBtn = document.getElementById("toggle-settings-btn");
   const backToMainBtn = document.getElementById("back-to-main-btn");
   const connectionIndicator = document.getElementById("connection-indicator");
@@ -108,11 +111,71 @@ document.addEventListener("DOMContentLoaded", async () => {
   const backendUrlInput = document.getElementById("backend-url");
   const apiTokenInput = document.getElementById("api-token");
   const toggleTokenVisibilityBtn = document.getElementById("toggle-token-visibility");
+  const tokenEyeOpenIcon = document.getElementById("token-eye-open");
+  const tokenEyeClosedIcon = document.getElementById("token-eye-closed");
   const testConnectionBtn = document.getElementById("test-connection-btn");
   const testSpinner = document.getElementById("test-spinner");
   const testConnectionResult = document.getElementById("test-connection-result");
   const saveSettingsBtn = document.getElementById("save-settings-btn");
   const settingsStatus = document.getElementById("settings-status-message");
+
+  // Theme Management (aligned with frontend/src/hooks/useTheme.ts — dark by default)
+  const THEME_STORAGE_KEY = "kandid_theme";
+  let currentTheme = "dark";
+
+  function applyTheme(theme) {
+    currentTheme = theme === "light" ? "light" : "dark";
+    const isDark = currentTheme === "dark";
+    document.documentElement.classList.toggle("dark", isDark);
+
+    if (toggleThemeBtn) {
+      const label = isDark ? "Przełącz na tryb jasny" : "Przełącz na tryb ciemny";
+      toggleThemeBtn.setAttribute("aria-checked", isDark ? "true" : "false");
+      toggleThemeBtn.setAttribute("aria-label", label);
+      toggleThemeBtn.title = label;
+    }
+    if (themeIconSun && themeIconMoon) {
+      themeIconSun.classList.toggle("hidden", !isDark);
+      themeIconMoon.classList.toggle("hidden", isDark);
+    }
+  }
+
+  async function loadStoredTheme() {
+    if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.local) {
+      return new Promise((resolve) => {
+        chrome.storage.local.get([THEME_STORAGE_KEY], (res) => {
+          resolve(res[THEME_STORAGE_KEY] === "light" ? "light" : "dark");
+        });
+      });
+    }
+    try {
+      const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+      return saved === "light" ? "light" : "dark";
+    } catch {
+      return "dark";
+    }
+  }
+
+  function persistTheme(theme) {
+    if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.local) {
+      chrome.storage.local.set({ [THEME_STORAGE_KEY]: theme });
+    }
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  applyTheme(await loadStoredTheme());
+
+  if (toggleThemeBtn) {
+    toggleThemeBtn.addEventListener("click", () => {
+      const nextTheme = currentTheme === "dark" ? "light" : "dark";
+      applyTheme(nextTheme);
+      persistTheme(nextTheme);
+    });
+  }
 
   // State
   let currentPayload = null;
@@ -125,10 +188,10 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   const RATING_LABELS = {
     1: "1 — Mało ważna",
-    2: "2 — Standardowa",
-    3: "3 — Umiarkowana",
-    4: "4 — Ważna",
-    5: "5 — Priorytet",
+    2: "2 — Umiarkowanie ważna",
+    3: "3 — Ważna",
+    4: "4 — Bardzo ważna",
+    5: "5 — Priorytetowa",
   };
 
   const DEFAULT_BACKEND_URL = "http://localhost:8000";
@@ -608,7 +671,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       canonicalUrlEl.title = payload.source_url || "";
       duplicateBanner.className = "alert-banner warning";
       duplicateBanner.classList.remove("hidden");
-      duplicateIcon.textContent = "ℹ️";
+      duplicateIcon.dataset.icon = "info";
       duplicateTitle.textContent = "Otwórz szczegóły oferty pracy";
       duplicateDesc.textContent = "Przejdź do widoku oferty lub wybierz ogłoszenie z listy na LinkedIn.";
       if (openManualFromSupportedBtn) {
@@ -654,7 +717,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     // Deadline Badge
     if (payload.application_deadline) {
-      deadlineBadge.textContent = `📅 Termin: ${payload.application_deadline}`;
+      deadlineBadge.textContent = `Termin: ${payload.application_deadline}`;
       deadlineBadge.classList.remove("hidden");
     } else {
       deadlineBadge.classList.add("hidden");
@@ -695,7 +758,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   async function checkDuplicateOffer(payload) {
     if (!payload || !payload.title || !payload.company) {
       duplicateBanner.className = "alert-banner success";
-      duplicateIcon.textContent = "✨";
+      duplicateIcon.dataset.icon = "success";
       duplicateTitle.textContent = "Nowa oferta — gotowa do zapisania";
       duplicateDesc.textContent = "Tej oferty nie ma jeszcze w Twoim panelu rekrutacji.";
       saveBtnText.textContent = "Zapisz ofertę w KandidFlow";
@@ -705,7 +768,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     updateConnectionStatus("checking", "Weryfikacja...");
     duplicateBanner.classList.remove("hidden", "warning", "success");
     duplicateBanner.classList.add("info");
-    duplicateIcon.textContent = "⏳";
+    duplicateIcon.dataset.icon = "loading";
     duplicateTitle.textContent = "Sprawdzanie duplikatów w bazie...";
     duplicateDesc.textContent = "Trwa łączenie z serwerem KandidFlow...";
 
@@ -732,7 +795,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (response.status === 401) {
           updateConnectionStatus("disconnected", "Błąd tokenu");
           duplicateBanner.className = "alert-banner warning";
-          duplicateIcon.textContent = "🔑";
+          duplicateIcon.dataset.icon = "key";
           duplicateTitle.textContent = "Błąd autoryzacji (HTTP 401)";
           duplicateDesc.textContent = "Wprowadź prawidłowy EXTENSION_API_TOKEN w ustawieniach.";
           return;
@@ -745,7 +808,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
       if (data.exists) {
         duplicateBanner.className = "alert-banner warning";
-        duplicateIcon.textContent = "⚠️";
+        duplicateIcon.dataset.icon = "warning";
         duplicateTitle.textContent = "Ta oferta znajduje się już w bazie KandidFlow";
         const statusMap = {
           inbox: "Oczekuje w kolejce (inbox)",
@@ -763,7 +826,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         saveBtnText.textContent = "Zaktualizuj / Zapisz ponownie";
       } else {
         duplicateBanner.className = "alert-banner success";
-        duplicateIcon.textContent = "✨";
+        duplicateIcon.dataset.icon = "success";
         duplicateTitle.textContent = "Nowa oferta — gotowa do zapisania";
         duplicateDesc.textContent = "Tej oferty nie ma jeszcze w Twoim panelu rekrutacji.";
         saveBtnText.textContent = "Zapisz ofertę w KandidFlow";
@@ -771,7 +834,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     } catch (err) {
       updateConnectionStatus("disconnected", "Brak połączenia");
       duplicateBanner.className = "alert-banner warning";
-      duplicateIcon.textContent = "⚠️";
+      duplicateIcon.dataset.icon = "warning";
       duplicateTitle.textContent = "Brak połączenia z KandidFlow";
       duplicateDesc.textContent = "Upewnij się, że serwer backendu działa pod adresem " + backendUrl;
     }
@@ -846,11 +909,11 @@ document.addEventListener("DOMContentLoaded", async () => {
 
       await response.json();
 
-      statusMessage.textContent = "🎉 Zapisano pomyślnie! Oferta trafiła do kolejki KandidFlow.";
+      statusMessage.textContent = "Zapisano pomyślnie! Oferta trafiła do kolejki KandidFlow.";
       statusMessage.className = "status-banner success";
       statusMessage.classList.remove("hidden");
 
-      saveBtnText.textContent = "✅ Oferta zapisana!";
+      saveBtnText.textContent = "Oferta zapisana";
       saveJobBtn.disabled = true;
 
       // Reset rating to default state (1)
@@ -990,7 +1053,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
       await response.json();
       updateConnectionStatus("connected", "Połączono");
-      showManualStatus("success", "🎉 Oferta została zapisana i trafiła do kolejki parsowania AI.");
+      showManualStatus("success", "Oferta została zapisana i trafiła do kolejki parsowania AI.");
       manualPostSaveActions.classList.remove("hidden");
       manualSaveBtn.disabled = false;
       manualSaveBtnText.textContent = "Zapisz i sparsuj ofertę";
@@ -1063,13 +1126,15 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   // Toggle Password Visibility
   toggleTokenVisibilityBtn.addEventListener("click", () => {
-    if (apiTokenInput.type === "password") {
-      apiTokenInput.type = "text";
-      toggleTokenVisibilityBtn.textContent = "🔒";
-    } else {
-      apiTokenInput.type = "password";
-      toggleTokenVisibilityBtn.textContent = "👁️";
+    const isPassword = apiTokenInput.type === "password";
+    apiTokenInput.type = isPassword ? "text" : "password";
+    if (tokenEyeOpenIcon && tokenEyeClosedIcon) {
+      tokenEyeOpenIcon.classList.toggle("hidden", isPassword);
+      tokenEyeClosedIcon.classList.toggle("hidden", !isPassword);
     }
+    const label = isPassword ? "Ukryj token" : "Pokaż token";
+    toggleTokenVisibilityBtn.title = label;
+    toggleTokenVisibilityBtn.setAttribute("aria-label", label);
   });
 
   // Load Saved Settings into Form
