@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="kf-bg" x1="0" y1="128" x2="128" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#058FBD" />
+      <stop offset="52%" stop-color="#00BFFF" />
+      <stop offset="100%" stop-color="#29C9FF" />
+    </linearGradient>
+    <radialGradient id="kf-glow" cx="24%" cy="18%" r="72%" gradientUnits="objectBoundingBox">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.26" />
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.06" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <!-- Rounded square badge -->
+  <rect x="2" y="2" width="124" height="124" rx="28" fill="url(#kf-bg)" />
+  <rect x="2" y="2" width="124" height="124" rx="28" fill="url(#kf-glow)" />
+
+  <!-- Briefcase mark (aligned with KandidFlow header & extension logo-mark) -->
+  <rect
+    x="24"
+    y="44"
+    width="80"
+    height="56"
+    rx="10"
+    fill="#FFFFFF"
+    fill-opacity="0.12"
+    stroke="#FFFFFF"
+    stroke-width="9"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M80 100V35a7 7 0 0 0-7-7H55a7 7 0 0 0-7 7v65"
+    stroke="#FFFFFF"
+    stroke-width="9"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>

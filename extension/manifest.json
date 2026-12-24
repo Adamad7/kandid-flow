@@ -5,6 +5,7 @@
   "description": "Automatyczny kolektor ofert pracy dla platformy KandidFlow z Just Join IT, Pracuj.pl, No Fluff Jobs, LinkedIn i stron karier.",
   "icons": {
     "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
   },
@@ -13,6 +14,7 @@
     "default_title": "KandidFlow — Zapisz ofertę",
     "default_icon": {
       "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
       "48": "icons/icon48.png",
       "128": "icons/icon128.png"
     }
