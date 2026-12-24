@@ -415,141 +415,156 @@ export const App: React.FC = () => {
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-neutral-950 flex flex-col font-sans text-slate-900 dark:text-neutral-100 transition-colors">
       {/* Top Application Header */}
-      <header className="sticky top-0 z-40 border-b border-slate-200/80 dark:border-neutral-800 bg-white/95 dark:bg-neutral-900/95 backdrop-blur-md px-3 sm:px-6 py-3 sm:py-3.5 shadow-none">
+      <header className="sticky top-0 z-40 border-b border-slate-200/80 dark:border-neutral-800 bg-white/95 dark:bg-neutral-900/95 backdrop-blur-md px-3 lg:px-6 py-3 sm:py-3.5 shadow-none">
         <div className="flex items-center justify-between gap-2 max-w-[1800px] mx-auto">
           {/* Logo & Brand */}
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+          <div
+            className="flex items-center gap-2 sm:gap-2.5 lg:gap-3 shrink-0"
+            title="KandidFlow — Automatyzacja rekrutacji IT & Wektorowy generator CV"
+          >
             <div className="h-9 w-9 shrink-0 rounded-xl bg-gradient-to-tr from-brand-600 to-brand-400 flex items-center justify-center text-white shadow-none">
               <Briefcase className="h-5 w-5" />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 sm:gap-2">
-                <span className="text-base sm:text-lg font-black tracking-tight text-slate-900 dark:text-white truncate">
+                <span className="hidden sm:inline min-[820px]:hidden lg:inline text-base lg:text-lg font-black tracking-tight text-slate-900 dark:text-white whitespace-nowrap">
                   Kandid<span className="text-brand-600 dark:text-brand-400">Flow</span>
                 </span>
-                <span className="hidden sm:inline-block rounded-full bg-brand-50 dark:bg-brand-950/60 px-2.5 py-0.5 text-[10px] font-bold text-brand-700 dark:text-brand-300 border border-brand-200/70 dark:border-brand-800/70 shrink-0">
+                <span className="hidden xl:inline-block rounded-full bg-brand-50 dark:bg-brand-950/60 px-2.5 py-0.5 text-[10px] font-bold text-brand-700 dark:text-brand-300 border border-brand-200/70 dark:border-brand-800/70 shrink-0 whitespace-nowrap">
                   v1.1
                 </span>
 
                 {/* Real-time SSE Status Badge */}
                 {realtimeStatus === "connected" && (
                   <span
-                    className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border-2 border-emerald-400 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-600 shadow-none whitespace-nowrap shrink-0"
+                    className="hidden min-[420px]:inline-flex items-center gap-1.5 p-1.5 xl:px-2.5 xl:py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border-2 border-emerald-400 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-600 shadow-none whitespace-nowrap shrink-0"
                     title="Połączono ze strumieniem zdarzeń w czasie rzeczywistym"
                   >
                     <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                    <span className="hidden sm:inline">Na żywo</span>
+                    <span className="hidden xl:inline">Na żywo</span>
                   </span>
                 )}
                 {realtimeStatus === "connecting" && (
                   <span
-                    className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border-2 border-amber-400 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-600 shadow-none"
+                    className="hidden min-[420px]:inline-flex items-center gap-1.5 p-1.5 xl:px-2.5 xl:py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border-2 border-amber-400 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-600 shadow-none whitespace-nowrap shrink-0"
                     title="Nawiązywanie połączenia na żywo..."
                   >
                     <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
-                    Łączenie...
+                    <span className="hidden xl:inline">Łączenie...</span>
                   </span>
                 )}
                 {realtimeStatus === "disconnected" && (
                   <span
-                    className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600 border-2 border-slate-300 dark:bg-neutral-800 dark:text-neutral-400 dark:border-neutral-700 shadow-none"
+                    className="hidden min-[420px]:inline-flex items-center gap-1.5 p-1.5 xl:px-2.5 xl:py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600 border-2 border-slate-300 dark:bg-neutral-800 dark:text-neutral-400 dark:border-neutral-700 shadow-none whitespace-nowrap shrink-0"
                     title="Brak połączenia na żywo (aktywne odpytywanie rezerwowe)"
                   >
                     <span className="h-2 w-2 rounded-full bg-slate-400 dark:bg-neutral-500" />
-                    Offline
+                    <span className="hidden xl:inline">Offline</span>
                   </span>
                 )}
               </div>
-              <p className="text-[11px] text-slate-500 dark:text-neutral-400 font-medium hidden sm:block">
+              <p className="text-[11px] text-slate-500 dark:text-neutral-400 font-medium hidden xl:block whitespace-nowrap">
                 Automatyzacja rekrutacji IT & Wektorowy generator CV
               </p>
             </div>
           </div>
 
           {/* Right Header: Navigation Tabs + Theme Toggle */}
-          <div className="flex items-center gap-2 sm:gap-4">
-            <nav className="flex items-center gap-0.5 sm:gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 lg:gap-4 shrink-0">
+            <nav className="flex items-center gap-0.5 lg:gap-1.5">
 
               <button
                 type="button"
                 onClick={() => setActiveTab("jobs")}
-                className={`flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                title="Oferty"
+                aria-label="Oferty"
+                className={`flex items-center gap-1.5 px-1.5 sm:px-2 lg:px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   activeTab === "jobs"
                     ? "bg-brand-600 text-white shadow-none"
                     : "text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-neutral-800"
                 }`}
               >
                 {jobsViewMode === "kanban" ? (
-                  <LayoutDashboard className="h-4 w-4" />
+                  <LayoutDashboard className="h-4 w-4 shrink-0" />
                 ) : (
-                  <List className="h-4 w-4" />
+                  <List className="h-4 w-4 shrink-0" />
                 )}
-                <span className="hidden sm:inline">Oferty</span>
+                <span className="hidden min-[820px]:inline">Oferty</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setActiveTab("presets")}
-                className={`flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                title="Moje CV"
+                aria-label="Moje CV"
+                className={`flex items-center gap-1.5 px-1.5 sm:px-2 lg:px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   activeTab === "presets"
                     ? "bg-brand-600 text-white shadow-none"
                     : "text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-neutral-800"
                 }`}
               >
-                <FileText className="h-4 w-4" />
-                <span className="hidden sm:inline">Moje CV</span>
+                <FileText className="h-4 w-4 shrink-0" />
+                <span className="hidden min-[820px]:inline">Moje CV</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setActiveTab("profile")}
-                className={`flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                title="Baza wiedzy"
+                aria-label="Baza wiedzy"
+                className={`flex items-center gap-1.5 px-1.5 sm:px-2 lg:px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   activeTab === "profile"
                     ? "bg-brand-600 text-white shadow-none"
                     : "text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-neutral-800"
                 }`}
               >
-                <User className="h-4 w-4" />
-                <span className="hidden sm:inline">Baza wiedzy</span>
+                <User className="h-4 w-4 shrink-0" />
+                <span className="hidden min-[820px]:inline">Baza wiedzy</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setActiveTab("analytics")}
-                className={`flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                title="Statystyki"
+                aria-label="Statystyki"
+                className={`flex items-center gap-1.5 px-1.5 sm:px-2 lg:px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   activeTab === "analytics"
                     ? "bg-brand-600 text-white shadow-none"
                     : "text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-neutral-800"
                 }`}
               >
-                <BarChart3 className="h-4 w-4" />
-                <span className="hidden sm:inline">Statystyki</span>
+                <BarChart3 className="h-4 w-4 shrink-0" />
+                <span className="hidden min-[820px]:inline">Statystyki</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setActiveTab("archive")}
-                className={`flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                title="Archiwum"
+                aria-label="Archiwum"
+                className={`flex items-center gap-1.5 px-1.5 sm:px-2 lg:px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   activeTab === "archive"
                     ? "bg-brand-600 text-white shadow-none"
                     : "text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-neutral-800"
                 }`}
               >
-                <Archive className="h-4 w-4" />
-                <span className="hidden sm:inline">Archiwum</span>
+                <Archive className="h-4 w-4 shrink-0" />
+                <span className="hidden min-[820px]:inline">Archiwum</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setActiveTab("settings")}
-                className={`flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                title="Ustawienia"
+                aria-label="Ustawienia"
+                className={`flex items-center gap-1.5 px-1.5 sm:px-2 lg:px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   activeTab === "settings"
                     ? "bg-brand-600 text-white shadow-none"
                     : "text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-neutral-800"
                 }`}
               >
-                <Settings className="h-4 w-4" />
-                <span className="hidden sm:inline">Ustawienia</span>
+                <Settings className="h-4 w-4 shrink-0" />
+                <span className="hidden min-[820px]:inline">Ustawienia</span>
               </button>
             </nav>
 
