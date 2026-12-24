@@ -1274,7 +1274,9 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
                     <div>
                       <div className="flex items-center gap-2">
                         <span className="font-bold text-sm text-slate-900 dark:text-white">
-                          Wersja v{v.version_number}
+                          {v.title
+                            ? `${v.title} (v${v.version_number})`
+                            : `Wersja v${v.version_number}`}
                         </span>
                         {v.is_active && (
                           <Badge variant="success">Aktywna</Badge>

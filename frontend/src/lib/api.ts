@@ -25,8 +25,10 @@ import type {
   CVPreviewResponse,
   CVRefineBlockRequest,
   CVRefineBlockResponse,
+  CVVersionDuplicateRequest,
   CVVersionRead,
   CVVersionUpdate,
+  CVVersionWithJobRead,
   EventType,
   ExtractedJobPayload,
   FollowUpGenerateRequest,
@@ -374,6 +376,10 @@ export const api = {
       });
     },
 
+    listAll: (): Promise<CVVersionWithJobRead[]> => {
+      return request<CVVersionWithJobRead[]>("/api/v1/cv");
+    },
+
     listVersions: (jobOfferId: string): Promise<CVVersionRead[]> => {
       return request<CVVersionRead[]>(`/api/v1/cv/versions/${jobOfferId}`);
     },
@@ -386,6 +392,22 @@ export const api = {
       return request<CVVersionRead>(`/api/v1/cv/${cvVersionId}`, {
         method: "PATCH",
         body: JSON.stringify(data),
+      });
+    },
+
+    deleteVersion: (cvVersionId: string): Promise<void> => {
+      return request<void>(`/api/v1/cv/${cvVersionId}`, {
+        method: "DELETE",
+      });
+    },
+
+    duplicateVersion: (
+      cvVersionId: string,
+      data?: CVVersionDuplicateRequest
+    ): Promise<CVVersionWithJobRead> => {
+      return request<CVVersionWithJobRead>(`/api/v1/cv/${cvVersionId}/duplicate`, {
+        method: "POST",
+        body: JSON.stringify(data || {}),
       });
     },
 

@@ -122,6 +122,7 @@ Versioned historical records of generated and tailored CVs.
 * `job_offer_id`: `UUID NOT NULL REFERENCES job_offers(id) ON DELETE CASCADE`
 * `parent_preset_id`: `UUID NULL REFERENCES base_cv_presets(id) ON DELETE SET NULL` (optional archetype preset used as starting point)
 * `version_number`: `INTEGER NOT NULL DEFAULT 1`
+* `title`: `VARCHAR(200) NULL` (optional user-defined display name for the CV version)
 * `is_active`: `BOOLEAN NOT NULL DEFAULT TRUE`
 * `language`: `VARCHAR(10) NOT NULL DEFAULT 'pl'` (`pl`, `en`)
 * `layout_schema`: `JSONB NOT NULL` (dynamic array of CV blocks and contents validated via `CVLayoutSchema`)

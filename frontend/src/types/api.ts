@@ -540,6 +540,7 @@ export interface CVVersionBase {
   job_offer_id: string; // UUID
   parent_preset_id?: string | null; // UUID
   version_number: number;
+  title?: string | null;
   is_active: boolean;
   language: string;
   layout_schema: CVLayoutSchema;
@@ -550,6 +551,7 @@ export interface CVVersionCreate extends CVVersionBase {}
 
 export interface CVVersionUpdate {
   parent_preset_id?: string | null;
+  title?: string | null;
   is_active?: boolean;
   layout_schema?: CVLayoutSchema | null;
   change_summary?: string | null;
@@ -558,6 +560,17 @@ export interface CVVersionUpdate {
 export interface CVVersionRead extends CVVersionBase {
   id: string; // UUID
   created_at: string; // ISO 8601
+}
+
+export interface CVVersionWithJobRead extends CVVersionRead {
+  job_role_title?: string | null;
+  job_company_name?: string | null;
+  job_status?: string | null;
+}
+
+export interface CVVersionDuplicateRequest {
+  title?: string | null;
+  target_job_offer_id?: string | null; // UUID
 }
 
 export interface CVRefineBlockRequest {

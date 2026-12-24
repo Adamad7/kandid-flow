@@ -44,6 +44,10 @@ class CVVersion(Base):
         default=1,
         server_default=text("1"),
     )
+    title: Mapped[str | None] = mapped_column(
+        String(200),
+        nullable=True,
+    )
     is_active: Mapped[bool] = mapped_column(
         Boolean,
         nullable=False,

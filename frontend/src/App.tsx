@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from "react";
 import {
   LayoutDashboard,
   User,
-  Layers,
+  FileText,
   Settings,
   Briefcase,
   List,
@@ -12,6 +12,7 @@ import {
 import type {
   BaseCVPresetRead,
   CVVersionRead,
+  CVVersionWithJobRead,
   JobOfferRead,
   JobOfferSummaryRead,
 } from "./types";
@@ -81,6 +82,8 @@ export const App: React.FC = () => {
   const [editingCVJob, setEditingCVJob] = useState<
     JobOfferRead | JobOfferSummaryRead | null
   >(null);
+  const [editingCVBackLabel, setEditingCVBackLabel] =
+    useState<string>("Wróć do ofert");
   const [editingPresetSession, setEditingPresetSession] = useState<
     { mode: "create" } | { mode: "edit"; preset: BaseCVPresetRead } | null
   >(null);
@@ -327,6 +330,7 @@ export const App: React.FC = () => {
     setIsCVGeneratorOpen(false);
     setIsDetailsOpen(false);
     // Switch to Split-View CV Editor!
+    setEditingCVBackLabel("Wróć do ofert");
     setEditingCVVersion(version);
     setEditingCVJob(job);
   };
@@ -336,8 +340,20 @@ export const App: React.FC = () => {
     job: JobOfferSummaryRead | JobOfferRead
   ) => {
     setIsDetailsOpen(false);
+    setEditingCVBackLabel("Wróć do ofert");
     setEditingCVVersion(version);
     setEditingCVJob(job);
+  };
+
+  const handleOpenCVFromHub = async (cv: CVVersionWithJobRead) => {
+    try {
+      const job = await api.jobs.get(cv.job_offer_id);
+      setEditingCVBackLabel("Wróć do Moich CV");
+      setEditingCVVersion(cv);
+      setEditingCVJob(job);
+    } catch {
+      toast.error("Nie udało się pobrać powiązanej oferty pracy dla tego CV.");
+    }
   };
 
   const handleJobUpdated = (updatedJob: JobOfferRead) => {
@@ -363,6 +379,7 @@ export const App: React.FC = () => {
         <JobCVEditor
           initialVersion={editingCVVersion}
           job={editingCVJob}
+          backLabel={editingCVBackLabel}
           onBack={() => {
             setEditingCVVersion(null);
             setEditingCVJob(null);
@@ -472,30 +489,17 @@ export const App: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => setActiveTab("archive")}
+                onClick={() => setActiveTab("presets")}
                 className={`flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-                  activeTab === "archive"
+                  activeTab === "presets"
                     ? "bg-brand-600 text-white shadow-none"
                     : "text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-neutral-800"
                 }`}
               >
-                <Archive className="h-4 w-4" />
-                <span className="hidden sm:inline">Archiwum</span>
+                <FileText className="h-4 w-4" />
+                <span className="hidden sm:inline">Moje CV</span>
               </button>
 
-              <button
-                type="button"
-                onClick={() => setActiveTab("analytics")}
-                className={`flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-                  activeTab === "analytics"
-                    ? "bg-brand-600 text-white shadow-none"
-                    : "text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-neutral-800"
-                }`}
-              >
-                <BarChart3 className="h-4 w-4" />
-                <span className="hidden sm:inline">Statystyki</span>
-              </button>
-              
               <button
                 type="button"
                 onClick={() => setActiveTab("profile")}
@@ -511,15 +515,28 @@ export const App: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => setActiveTab("presets")}
+                onClick={() => setActiveTab("analytics")}
                 className={`flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-                  activeTab === "presets"
+                  activeTab === "analytics"
                     ? "bg-brand-600 text-white shadow-none"
                     : "text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-neutral-800"
                 }`}
               >
-                <Layers className="h-4 w-4" />
-                <span className="hidden sm:inline">Szablony bazowe</span>
+                <BarChart3 className="h-4 w-4" />
+                <span className="hidden sm:inline">Statystyki</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab("archive")}
+                className={`flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                  activeTab === "archive"
+                    ? "bg-brand-600 text-white shadow-none"
+                    : "text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-neutral-800"
+                }`}
+              >
+                <Archive className="h-4 w-4" />
+                <span className="hidden sm:inline">Archiwum</span>
               </button>
 
               <button
@@ -610,6 +627,9 @@ export const App: React.FC = () => {
             onEditPreset={(preset) =>
               setEditingPresetSession({ mode: "edit", preset })
             }
+            onOpenCVVersion={(cv) => {
+              void handleOpenCVFromHub(cv);
+            }}
             refreshTrigger={refreshTrigger}
           />
         </div>

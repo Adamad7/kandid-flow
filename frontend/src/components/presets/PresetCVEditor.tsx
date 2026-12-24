@@ -175,7 +175,7 @@ export const PresetCVEditor: React.FC<PresetCVEditorProps> = ({
     <CVEditor
       initialLayoutSchema={initialLayoutSchema}
       language={language}
-      backLabel="Wróć do szablonów"
+      backLabel="Wróć do Moich CV"
       onBack={onBack}
       headerTitleSlot={headerTitleSlot}
       headerControlsSlot={headerControlsSlot}

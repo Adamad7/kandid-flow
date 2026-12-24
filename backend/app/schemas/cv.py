@@ -301,6 +301,16 @@ class CVGenerateRequest(BaseModel):
         return parsed
 
 
+def _normalize_optional_title(value: Any) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        stripped = str(value).strip()
+        return stripped if stripped else None
+    stripped = value.strip()
+    return stripped if stripped else None
+
+
 class CVVersionBase(BaseModel):
     """Base schema for tailored CV version record."""
 
@@ -309,6 +319,11 @@ class CVVersionBase(BaseModel):
         default=None, description="Optional archetype preset ID used as baseline"
     )
     version_number: int = Field(default=1, description="Sequential version index")
+    title: str | None = Field(
+        default=None,
+        max_length=200,
+        description="Optional user-defined CV display name",
+    )
     is_active: bool = Field(default=True, description="Whether this version is currently active")
     language: str = Field(default="pl", description="Resume language: pl or en")
     layout_schema: CVLayoutSchema = Field(
@@ -317,6 +332,11 @@ class CVVersionBase(BaseModel):
     change_summary: str | None = Field(
         default=None, description="Short summary of changes made in this version"
     )
+
+    @field_validator("title", mode="before")
+    @classmethod
+    def normalize_title(cls, v: Any) -> str | None:
+        return _normalize_optional_title(v)
 
 
 class CVVersionCreate(CVVersionBase):
@@ -329,9 +349,15 @@ class CVVersionUpdate(BaseModel):
     """Schema for modifying an existing CV version (e.g. from Split-View editor)."""
 
     parent_preset_id: UUID | None = None
+    title: str | None = Field(default=None, max_length=200)
     is_active: bool | None = None
     layout_schema: CVLayoutSchema | None = None
     change_summary: str | None = None
+
+    @field_validator("title", mode="before")
+    @classmethod
+    def normalize_title(cls, v: Any) -> str | None:
+        return _normalize_optional_title(v)
 
 
 class CVVersionRead(CVVersionBase):
@@ -341,6 +367,39 @@ class CVVersionRead(CVVersionBase):
     created_at: datetime = Field(..., description="Creation timestamp")
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class CVVersionWithJobRead(CVVersionRead):
+    """CV version enriched with associated job offer metadata for global CV hub."""
+
+    job_role_title: str | None = Field(
+        default=None, description="Role title from the associated job offer"
+    )
+    job_company_name: str | None = Field(
+        default=None, description="Company name from the associated job offer"
+    )
+    job_status: str | None = Field(
+        default=None, description="Current recruitment status of the associated job offer"
+    )
+
+
+class CVVersionDuplicateRequest(BaseModel):
+    """Optional payload for creating a new CV version cloned from an existing one."""
+
+    title: str | None = Field(
+        default=None,
+        max_length=200,
+        description="Optional custom name for the new CV version",
+    )
+    target_job_offer_id: UUID | None = Field(
+        default=None,
+        description="Optional target job offer ID; defaults to the source CV's job offer",
+    )
+
+    @field_validator("title", mode="before")
+    @classmethod
+    def normalize_title(cls, v: Any) -> str | None:
+        return _normalize_optional_title(v)
 
 
 class CVRefineBlockRequest(BaseModel):

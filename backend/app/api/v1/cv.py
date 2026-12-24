@@ -1,15 +1,17 @@
 """CV generation, versioning, live preview, and export endpoints."""
 
+import copy
 import logging
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
-from sqlalchemy import select
+from fastapi import APIRouter, Body, Depends, HTTPException, Response, status
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db_session
 from app.models.candidate import CandidateProfile
 from app.models.cv import CVVersion
+from app.models.job import JobOffer
 from app.schemas.candidate import CandidateContactInfo, CandidateSectionBlock
 from app.schemas.cv import (
     CVGenerateRequest,
@@ -18,8 +20,10 @@ from app.schemas.cv import (
     CVPreviewResponse,
     CVRefineBlockRequest,
     CVRefineBlockResponse,
+    CVVersionDuplicateRequest,
     CVVersionRead,
     CVVersionUpdate,
+    CVVersionWithJobRead,
 )
 from app.services.cv_generator import cv_generator
 from app.services.typst_compiler import TypstCompilationError, typst_compiler
@@ -162,6 +166,43 @@ async def generate_cv(
     return CVVersionRead.model_validate(cv_version)
 
 
+def _to_cv_with_job(
+    version: CVVersion,
+    role_title: str | None,
+    company_name: str | None,
+    job_status: str | None,
+) -> CVVersionWithJobRead:
+    base = CVVersionRead.model_validate(version)
+    return CVVersionWithJobRead(
+        **base.model_dump(),
+        job_role_title=role_title,
+        job_company_name=company_name,
+        job_status=job_status,
+    )
+
+
+@router.get(
+    "",
+    response_model=list[CVVersionWithJobRead],
+    summary="List all CV versions across all job offers",
+)
+async def list_all_cv_versions(
+    db: AsyncSession = Depends(get_db_session),
+) -> list[CVVersionWithJobRead]:
+    """Retrieve all saved CV versions enriched with their job offer title and company."""
+    stmt = (
+        select(CVVersion, JobOffer.role_title, JobOffer.company_name, JobOffer.status)
+        .outerjoin(JobOffer, CVVersion.job_offer_id == JobOffer.id)
+        .order_by(CVVersion.created_at.desc())
+    )
+    result = await db.execute(stmt)
+    rows = result.all()
+    return [
+        _to_cv_with_job(version, role_title, company_name, job_status)
+        for version, role_title, company_name, job_status in rows
+    ]
+
+
 @router.get(
     "/versions/{job_offer_id}",
     response_model=list[CVVersionRead],
@@ -235,6 +276,102 @@ async def update_cv_version(
     await db.commit()
     await db.refresh(version)
     return CVVersionRead.model_validate(version)
+
+
+@router.delete(
+    "/{cv_version_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete a CV version",
+)
+async def delete_cv_version(
+    cv_version_id: UUID,
+    db: AsyncSession = Depends(get_db_session),
+) -> None:
+    """Permanently delete a saved CV version."""
+    stmt = select(CVVersion).where(CVVersion.id == cv_version_id)
+    result = await db.execute(stmt)
+    version = result.scalar_one_or_none()
+
+    if not version:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"CV version with ID '{cv_version_id}' not found",
+        )
+
+    await db.delete(version)
+    await db.commit()
+    logger.info("Deleted CV version %s", cv_version_id)
+
+
+@router.post(
+    "/{cv_version_id}/duplicate",
+    response_model=CVVersionWithJobRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a new CV version cloned from an existing CV version",
+)
+async def duplicate_cv_version(
+    cv_version_id: UUID,
+    payload: CVVersionDuplicateRequest = Body(default_factory=CVVersionDuplicateRequest),
+    db: AsyncSession = Depends(get_db_session),
+) -> CVVersionWithJobRead:
+    """Clone an existing CV version into a new version for the same or another job offer."""
+    stmt = select(CVVersion).where(CVVersion.id == cv_version_id)
+    result = await db.execute(stmt)
+    source = result.scalar_one_or_none()
+
+    if not source:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"CV version with ID '{cv_version_id}' not found",
+        )
+
+    target_job_id = payload.target_job_offer_id or source.job_offer_id
+    job_res = await db.execute(select(JobOffer).where(JobOffer.id == target_job_id))
+    target_job = job_res.scalar_one_or_none()
+    if not target_job:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Target job offer with ID '{target_job_id}' not found",
+        )
+
+    max_ver_res = await db.execute(
+        select(func.coalesce(func.max(CVVersion.version_number), 0)).where(
+            CVVersion.job_offer_id == target_job_id
+        )
+    )
+    next_version = int(max_ver_res.scalar_one()) + 1
+
+    cloned_layout = copy.deepcopy(source.layout_schema)
+    source_label = source.title or f"CV v{source.version_number}"
+    new_title = payload.title if payload.title is not None else f"{source_label} (kopia)"
+
+    new_version = CVVersion(
+        job_offer_id=target_job_id,
+        parent_preset_id=source.parent_preset_id,
+        version_number=next_version,
+        title=new_title[:200],
+        is_active=True,
+        language=source.language,
+        layout_schema=cloned_layout,
+        change_summary=f"Utworzono na podstawie {source_label}",
+    )
+    db.add(new_version)
+    await db.commit()
+    await db.refresh(new_version)
+
+    logger.info(
+        "Duplicated CV version %s into %s (v%d for job %s)",
+        source.id,
+        new_version.id,
+        next_version,
+        target_job_id,
+    )
+    return _to_cv_with_job(
+        new_version,
+        target_job.role_title,
+        target_job.company_name,
+        target_job.status,
+    )
 
 
 @router.post(

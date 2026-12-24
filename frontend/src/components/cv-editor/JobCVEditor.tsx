@@ -15,12 +15,14 @@ import { normalizeLayoutSchema } from "./sectionTemplates";
 export interface JobCVEditorProps {
   initialVersion: CVVersionRead;
   job: JobOfferSummaryRead | JobOfferRead;
+  backLabel?: string;
   onBack: () => void;
 }
 
 export const JobCVEditor: React.FC<JobCVEditorProps> = ({
   initialVersion,
   job,
+  backLabel = "Wróć do ofert",
   onBack,
 }) => {
   const [currentVersion, setCurrentVersion] =
@@ -103,7 +105,9 @@ export const JobCVEditor: React.FC<JobCVEditorProps> = ({
   const headerTitleSlot = (
     <div className="truncate">
       <h2 className="font-bold text-slate-900 dark:text-white text-sm truncate flex items-center gap-2">
-        <span className="truncate">{job.role_title || "CV bez tytułu"}</span>
+        <span className="truncate">
+          {currentVersion.title || job.role_title || "CV bez tytułu"}
+        </span>
         <span className="text-slate-400 dark:text-neutral-500 font-normal shrink-0">
           w
         </span>
@@ -139,7 +143,8 @@ export const JobCVEditor: React.FC<JobCVEditorProps> = ({
             value={v.id}
             className="bg-white text-slate-900 dark:bg-neutral-900 dark:text-white"
           >
-            v{v.version_number} {v.is_active ? "(aktywna)" : ""}{" "}
+            {v.title ? `${v.title} (v${v.version_number})` : `v${v.version_number}`}{" "}
+            {v.is_active ? "(aktywna)" : ""}{" "}
             {v.change_summary ? `— ${v.change_summary}` : ""}
           </option>
         ))}
@@ -151,7 +156,7 @@ export const JobCVEditor: React.FC<JobCVEditorProps> = ({
     <CVEditor
       key={currentVersion.id}
       initialLayoutSchema={initialLayoutSchema}
-      backLabel="Wróć do ofert"
+      backLabel={backLabel}
       onBack={onBack}
       headerTitleSlot={headerTitleSlot}
       headerControlsSlot={headerControlsSlot}
