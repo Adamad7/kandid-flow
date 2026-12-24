@@ -36,6 +36,15 @@ import type {
 import type { JobRealtimeHint } from "../../hooks/useRealtime";
 import { FollowUpModal } from "../modals/FollowUpModal";
 import { AddManualJobModal } from "./AddManualJobModal";
+import {
+  ColumnVisibilityMenu,
+  DEFAULT_COLUMN_VISIBILITY,
+  JOB_LIST_COLUMNS,
+  loadColumnVisibility,
+  saveColumnVisibility,
+  type ColumnVisibilityState,
+  type JobListColumnKey,
+} from "./ColumnVisibilityMenu";
 import { JobsViewToggle, type JobsViewMode } from "./JobsViewToggle";
 import {
   LANGUAGE_BADGE_STYLES,
@@ -154,6 +163,51 @@ export const JobListView: React.FC<JobListViewProps> = ({
   // Sorting states
   const [sortField, setSortField] = useState<SortField>("created_at");
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
+
+  // Column visibility state (persisted in localStorage; role_title is always locked visible)
+  const [visibleColumns, setVisibleColumns] = useState<ColumnVisibilityState>(() =>
+    loadColumnVisibility()
+  );
+
+  const handleToggleColumn = (key: JobListColumnKey) => {
+    if (key === "role_title") return;
+    setVisibleColumns((prev) => {
+      const next: ColumnVisibilityState = {
+        ...prev,
+        [key]: !prev[key],
+        role_title: true,
+      };
+      saveColumnVisibility(next);
+      return next;
+    });
+  };
+
+  const handleResetColumns = () => {
+    const next: ColumnVisibilityState = { ...DEFAULT_COLUMN_VISIBILITY };
+    setVisibleColumns(next);
+    saveColumnVisibility(next);
+  };
+
+  const { gridTemplateColumns, tableMinWidthPx } = useMemo(() => {
+    const actionsWidthPx = isArchive ? 72 : 36;
+    const activeCols = JOB_LIST_COLUMNS.filter(
+      (col) => col.locked || visibleColumns[col.key]
+    );
+    const tracks = [
+      "40px",
+      ...activeCols.map((col) => col.gridTrack),
+      `${actionsWidthPx}px`,
+    ];
+    const sumMinWidths =
+      40 +
+      activeCols.reduce((acc, col) => acc + col.minWidthPx, 0) +
+      actionsWidthPx;
+    const gapsPx = (tracks.length - 1) * 16;
+    return {
+      gridTemplateColumns: tracks.join(" "),
+      tableMinWidthPx: sumMinWidths + gapsPx + 48,
+    };
+  }, [visibleColumns, isArchive]);
 
   // Selection & Bulk actions states
   const [selectedJobIds, setSelectedJobIds] = useState<Set<string>>(new Set());
@@ -821,6 +875,12 @@ export const JobListView: React.FC<JobListViewProps> = ({
               )}
             </Button>
 
+            <ColumnVisibilityMenu
+              visibleColumns={visibleColumns}
+              onToggleColumn={handleToggleColumn}
+              onResetColumns={handleResetColumns}
+            />
+
             {!isArchive && onSwitchView && (
               <JobsViewToggle mode={viewMode} onChange={onSwitchView} />
             )}
@@ -1107,9 +1167,17 @@ export const JobListView: React.FC<JobListViewProps> = ({
       {/* Main List Container */}
       <div className="rounded-2xl border border-slate-200/80 bg-white shadow-none dark:border-transparent dark:bg-neutral-900 overflow-hidden">
         <div className="overflow-x-auto min-w-full">
-          <div className="md:min-w-[1080px]">
+          <div
+            style={
+              {
+                "--kf-job-list-cols": gridTemplateColumns,
+                "--kf-job-list-min-w": `${tableMinWidthPx}px`,
+              } as React.CSSProperties
+            }
+            className="md:min-w-[var(--kf-job-list-min-w)]"
+          >
             {/* Table / List Header */}
-            <div className="bg-slate-50/80 border-b border-slate-200/80 px-6 py-3.5 hidden md:grid md:grid-cols-[40px_minmax(65px,0.45fr)_minmax(160px,2fr)_minmax(95px,0.95fr)_minmax(95px,1fr)_minmax(100px,1.1fr)_minmax(85px,0.9fr)_minmax(100px,1.1fr)_minmax(160px,1.6fr)] gap-4 text-xs font-semibold text-slate-600 select-none dark:bg-neutral-800/80 dark:border-neutral-800 dark:text-neutral-300">
+            <div className="bg-slate-50/80 border-b border-slate-200/80 px-6 py-3.5 hidden md:grid md:[grid-template-columns:var(--kf-job-list-cols)] gap-4 text-xs font-semibold text-slate-600 select-none dark:bg-neutral-800/80 dark:border-neutral-800 dark:text-neutral-300">
               {/* Checkbox (zaznacz wszystkie) */}
               <div className="flex items-center justify-center">
                 <input
@@ -1124,15 +1192,17 @@ export const JobListView: React.FC<JobListViewProps> = ({
               </div>
 
               {/* Dodano (Sortable, narrow, on the far left) */}
-              <div
-                onClick={() => handleToggleSort("created_at")}
-                className="flex items-center justify-center gap-1 cursor-pointer hover:text-slate-900 dark:hover:text-white group text-center"
-              >
-                <span>Dodano</span>
-                {renderSortIndicator("created_at")}
-              </div>
+              {visibleColumns.created_at && (
+                <div
+                  onClick={() => handleToggleSort("created_at")}
+                  className="flex items-center justify-center gap-1 cursor-pointer hover:text-slate-900 dark:hover:text-white group text-center"
+                >
+                  <span>Dodano</span>
+                  {renderSortIndicator("created_at")}
+                </div>
+              )}
 
-              {/* Stanowisko (Sortable) */}
+              {/* Stanowisko (Sortable, always visible) */}
               <div
                 onClick={() => handleToggleSort("role_title")}
                 className="flex items-center gap-1.5 cursor-pointer hover:text-slate-900 dark:hover:text-white group"
@@ -1142,54 +1212,69 @@ export const JobListView: React.FC<JobListViewProps> = ({
               </div>
 
               {/* Ranga (Sortable) */}
-              <div
-                onClick={() => handleToggleSort("rating")}
-                className="flex items-center gap-1.5 cursor-pointer hover:text-slate-900 dark:hover:text-white group"
-              >
-                <span>Ranga</span>
-                {renderSortIndicator("rating")}
-              </div>
+              {visibleColumns.rating && (
+                <div
+                  onClick={() => handleToggleSort("rating")}
+                  className="flex items-center gap-1.5 cursor-pointer hover:text-slate-900 dark:hover:text-white group"
+                >
+                  <span>Ranga</span>
+                  {renderSortIndicator("rating")}
+                </div>
+              )}
 
               {/* Firma (NON-SORTABLE by user requirement: "poza nazwą firmy") */}
-              <div className="flex items-center text-slate-500 dark:text-neutral-400 font-medium">
-                <span>Firma</span>
-              </div>
+              {visibleColumns.company && (
+                <div className="flex items-center text-slate-500 dark:text-neutral-400 font-medium">
+                  <span>Firma</span>
+                </div>
+              )}
 
               {/* Lokalizacja firmy (Sortable alfabetycznie) */}
-              <div
-                onClick={() => handleToggleSort("location")}
-                className="flex items-center gap-1.5 cursor-pointer hover:text-slate-900 dark:hover:text-white group"
-              >
-                <span>Lokalizacja</span>
-                {renderSortIndicator("location")}
-              </div>
+              {visibleColumns.location && (
+                <div
+                  onClick={() => handleToggleSort("location")}
+                  className="flex items-center gap-1.5 cursor-pointer hover:text-slate-900 dark:hover:text-white group"
+                >
+                  <span>Lokalizacja</span>
+                  {renderSortIndicator("location")}
+                </div>
+              )}
 
               {/* Tryb pracy (Sortable) */}
-              <div
-                onClick={() => handleToggleSort("work_model")}
-                className="flex items-center gap-1.5 cursor-pointer hover:text-slate-900 dark:hover:text-white group"
-              >
-                <span>Tryb pracy</span>
-                {renderSortIndicator("work_model")}
-              </div>
+              {visibleColumns.work_model && (
+                <div
+                  onClick={() => handleToggleSort("work_model")}
+                  className="flex items-center gap-1.5 cursor-pointer hover:text-slate-900 dark:hover:text-white group"
+                >
+                  <span>Tryb pracy</span>
+                  {renderSortIndicator("work_model")}
+                </div>
+              )}
 
               {/* Zarobki (Sortable) */}
-              <div
-                onClick={() => handleToggleSort("salary")}
-                className="flex items-center gap-1.5 cursor-pointer hover:text-slate-900 dark:hover:text-white group"
-              >
-                <span>Zarobki</span>
-                {renderSortIndicator("salary")}
-              </div>
+              {visibleColumns.salary && (
+                <div
+                  onClick={() => handleToggleSort("salary")}
+                  className="flex items-center gap-1.5 cursor-pointer hover:text-slate-900 dark:hover:text-white group"
+                >
+                  <span>Zarobki</span>
+                  {renderSortIndicator("salary")}
+                </div>
+              )}
 
-              {/* Status (Sortable, ujednolicona rubryka po prawej stronie) */}
-              <div
-                onClick={() => handleToggleSort("status")}
-                className="flex items-center gap-1.5 cursor-pointer hover:text-slate-900 dark:hover:text-white group"
-              >
-                <span>Status</span>
-                {renderSortIndicator("status")}
-              </div>
+              {/* Status (Sortable) */}
+              {visibleColumns.status && (
+                <div
+                  onClick={() => handleToggleSort("status")}
+                  className="flex items-center gap-1.5 cursor-pointer hover:text-slate-900 dark:hover:text-white group"
+                >
+                  <span>Status</span>
+                  {renderSortIndicator("status")}
+                </div>
+              )}
+
+              {/* Akcje (kolumna pomocnicza zawsze widoczna po prawej) */}
+              <div aria-hidden="true" />
             </div>
 
             {/* List Content */}
@@ -1238,7 +1323,7 @@ export const JobListView: React.FC<JobListViewProps> = ({
                         onSelectJob(job);
                       }}
                       className={cn(
-                        "group px-6 py-4 hover:bg-slate-50/80 dark:hover:bg-neutral-800/35 transition-colors cursor-pointer grid grid-cols-1 md:grid-cols-[40px_minmax(65px,0.45fr)_minmax(160px,2fr)_minmax(95px,0.95fr)_minmax(95px,1fr)_minmax(100px,1.1fr)_minmax(85px,0.9fr)_minmax(100px,1.1fr)_minmax(160px,1.6fr)] gap-3 md:gap-4 items-center",
+                        "group px-6 py-4 hover:bg-slate-50/80 dark:hover:bg-neutral-800/35 transition-colors cursor-pointer grid grid-cols-1 md:[grid-template-columns:var(--kf-job-list-cols)] gap-3 md:gap-4 items-center",
                         isSelected && "ring-2 ring-brand-600 dark:ring-brand-500 bg-brand-50/20 dark:bg-neutral-900"
                       )}
                     >
@@ -1262,23 +1347,25 @@ export const JobListView: React.FC<JobListViewProps> = ({
                       </div>
 
                       {/* Dodano (narrow) - po lewej stronie */}
-                      <div className="flex items-center justify-center text-center text-xs text-slate-500 dark:text-neutral-400">
-                        {createdDateInfo ? (
-                          <span
-                            className="cursor-help font-medium text-slate-600 dark:text-neutral-300 hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap"
-                            title={`Dodano: ${createdDateInfo.fullDate}`}
-                          >
-                            <span className="md:hidden text-slate-400 dark:text-neutral-500 mr-1.5 font-normal">
-                              Dodano:
+                      {visibleColumns.created_at && (
+                        <div className="flex items-center justify-start md:justify-center md:text-center text-xs text-slate-500 dark:text-neutral-400">
+                          {createdDateInfo ? (
+                            <span
+                              className="cursor-help font-medium text-slate-600 dark:text-neutral-300 hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap"
+                              title={`Dodano: ${createdDateInfo.fullDate}`}
+                            >
+                              <span className="md:hidden text-slate-400 dark:text-neutral-500 mr-1.5 font-normal">
+                                Dodano:
+                              </span>
+                              {createdDateInfo.text}
                             </span>
-                            {createdDateInfo.text}
-                          </span>
-                        ) : (
-                          <span className="italic text-slate-400 dark:text-neutral-500">—</span>
-                        )}
-                      </div>
+                          ) : (
+                            <span className="italic text-slate-400 dark:text-neutral-500">—</span>
+                          )}
+                        </div>
+                      )}
 
-                      {/* Stanowisko */}
+                      {/* Stanowisko (always visible) */}
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-semibold text-[0.8rem] text-slate-900 dark:text-white group-hover:text-brand-600 dark:group-hover:text-brand-400 transition-colors break-words">
@@ -1316,128 +1403,144 @@ export const JobListView: React.FC<JobListViewProps> = ({
                         )}
 
                         {/* Mobile-only rating view */}
-                        <div className="md:hidden flex items-center gap-2 mt-1.5 text-xs text-slate-500 dark:text-neutral-400 font-medium">
-                          <span className="text-slate-500 dark:text-neutral-400">Ranga:</span>
+                        {visibleColumns.rating && (
+                          <div className="md:hidden flex items-center gap-2 mt-1.5 text-xs text-slate-500 dark:text-neutral-400 font-medium">
+                            <span className="text-slate-500 dark:text-neutral-400">Ranga:</span>
+                            <RatingStars
+                              rating={job.rating || 1}
+                              size="xs"
+                            />
+                          </div>
+                        )}
+
+                        {/* Mobile-only company view */}
+                        {visibleColumns.company && (
+                          <div className="md:hidden flex items-start gap-1.5 mt-1 text-xs text-slate-500 dark:text-neutral-400 font-medium">
+                            <Building className="h-3.5 w-3.5 text-brand-500 shrink-0 mt-0.5" />
+                            <span className="break-words">{job.company_name || "Nieznana firma"}</span>
+                          </div>
+                        )}
+
+                        {/* Mobile-only location view */}
+                        {visibleColumns.location && (
+                          <div className="md:hidden flex items-start gap-1.5 mt-1 text-xs text-slate-500 dark:text-neutral-400 font-medium">
+                            <MapPin className="h-3.5 w-3.5 text-brand-500 shrink-0 mt-0.5" />
+                            <span className="break-words">{locationDisplay}</span>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Ranga */}
+                      {visibleColumns.rating && (
+                        <div className="hidden md:flex items-center">
                           <RatingStars
                             rating={job.rating || 1}
                             size="xs"
                           />
                         </div>
-
-                        {/* Mobile-only company view */}
-                        <div className="md:hidden flex items-start gap-1.5 mt-1 text-xs text-slate-500 dark:text-neutral-400 font-medium">
-                          <Building className="h-3.5 w-3.5 text-brand-500 shrink-0 mt-0.5" />
-                          <span className="break-words">{job.company_name || "Nieznana firma"}</span>
-                        </div>
-
-                        {/* Mobile-only location view */}
-                        <div className="md:hidden flex items-start gap-1.5 mt-1 text-xs text-slate-500 dark:text-neutral-400 font-medium">
-                          <MapPin className="h-3.5 w-3.5 text-brand-500 shrink-0 mt-0.5" />
-                          <span className="break-words">{locationDisplay}</span>
-                        </div>
-                      </div>
-
-                      {/* Ranga */}
-                      <div className="hidden md:flex items-center">
-                        <RatingStars
-                          rating={job.rating || 1}
-                          size="xs"
-                        />
-                      </div>
+                      )}
 
                       {/* Firma */}
-                      <div className="hidden md:flex items-start gap-1.5 text-xs text-slate-600 dark:text-neutral-400 font-medium min-w-0">
-                        <Building className="h-3.5 w-3.5 text-brand-500 shrink-0 mt-0.5" />
-                        <span className="break-words" title={job.company_name || undefined}>
-                          {job.company_name || "Nieznana firma"}
-                        </span>
-                      </div>
+                      {visibleColumns.company && (
+                        <div className="hidden md:flex items-start gap-1.5 text-xs text-slate-600 dark:text-neutral-400 font-medium min-w-0">
+                          <Building className="h-3.5 w-3.5 text-brand-500 shrink-0 mt-0.5" />
+                          <span className="break-words" title={job.company_name || undefined}>
+                            {job.company_name || "Nieznana firma"}
+                          </span>
+                        </div>
+                      )}
 
                       {/* Lokalizacja firmy */}
-                      <div className="hidden md:flex items-start gap-1.5 text-xs text-slate-600 dark:text-neutral-400 font-medium min-w-0">
-                        <MapPin className="h-3.5 w-3.5 text-brand-500 shrink-0 mt-0.5" />
-                        <span
-                          className="break-words line-clamp-2"
-                          title={locationDisplay !== "Brak danych" ? locationDisplay : undefined}
-                        >
-                          {locationDisplay}
-                        </span>
-                      </div>
+                      {visibleColumns.location && (
+                        <div className="hidden md:flex items-start gap-1.5 text-xs text-slate-600 dark:text-neutral-400 font-medium min-w-0">
+                          <MapPin className="h-3.5 w-3.5 text-brand-500 shrink-0 mt-0.5" />
+                          <span
+                            className="break-words line-clamp-2"
+                            title={locationDisplay !== "Brak danych" ? locationDisplay : undefined}
+                          >
+                            {locationDisplay}
+                          </span>
+                        </div>
+                      )}
 
                       {/* Tryb pracy */}
-                      <div className="flex items-center">
-                        {job.work_model ? (
-                          (() => {
-                            const hasDetails = hasMeaningfulWorkModelDetails(
-                              job.work_model,
-                              job.work_model_details
-                            );
-                            if (!hasDetails) {
+                      {visibleColumns.work_model && (
+                        <div className="flex items-center">
+                          {job.work_model ? (
+                            (() => {
+                              const hasDetails = hasMeaningfulWorkModelDetails(
+                                job.work_model,
+                                job.work_model_details
+                              );
+                              if (!hasDetails) {
+                                return (
+                                  <Badge variant="outline" className="text-xs">
+                                    <span>{WORK_MODEL_LABELS[job.work_model] || job.work_model}</span>
+                                  </Badge>
+                                );
+                              }
                               return (
-                                <Badge variant="outline" className="text-xs">
+                                <Badge
+                                  variant="outline"
+                                  className="text-xs cursor-help"
+                                  onMouseEnter={(e) =>
+                                    setWorkModelTooltip({
+                                      text: job.work_model_details!,
+                                      rect: e.currentTarget.getBoundingClientRect(),
+                                    })
+                                  }
+                                  onMouseLeave={() => setWorkModelTooltip(null)}
+                                >
                                   <span>{WORK_MODEL_LABELS[job.work_model] || job.work_model}</span>
+                                  <HelpCircle className="h-3 w-3 inline-block shrink-0 text-slate-400 hover:text-slate-600 dark:hover:text-neutral-200 transition-colors" />
                                 </Badge>
                               );
-                            }
-                            return (
-                              <Badge
-                                variant="outline"
-                                className="text-xs cursor-help"
-                                onMouseEnter={(e) =>
-                                  setWorkModelTooltip({
-                                    text: job.work_model_details!,
-                                    rect: e.currentTarget.getBoundingClientRect(),
-                                  })
-                                }
-                                onMouseLeave={() => setWorkModelTooltip(null)}
-                              >
-                                <span>{WORK_MODEL_LABELS[job.work_model] || job.work_model}</span>
-                                <HelpCircle className="h-3 w-3 inline-block shrink-0 text-slate-400 hover:text-slate-600 dark:hover:text-neutral-200 transition-colors" />
-                              </Badge>
-                            );
-                          })()
-                        ) : (
-                          <span className="text-xs text-slate-400 dark:text-neutral-500 italic">Brak danych</span>
-                        )}
-                      </div>
+                            })()
+                          ) : (
+                            <span className="text-xs text-slate-400 dark:text-neutral-500 italic">Brak danych</span>
+                          )}
+                        </div>
+                      )}
 
                       {/* Zarobki */}
-                      <div className="flex items-center">
-                        {salaryText ? (
-                          (() => {
-                            const isNonMonthly = job.salary_period && job.salary_period !== "month";
-                            const periodLabel = getSalaryPeriodLabel(job.salary_period);
-                            if (!isNonMonthly) {
+                      {visibleColumns.salary && (
+                        <div className="flex items-center">
+                          {salaryText ? (
+                            (() => {
+                              const isNonMonthly = job.salary_period && job.salary_period !== "month";
+                              const periodLabel = getSalaryPeriodLabel(job.salary_period);
+                              if (!isNonMonthly) {
+                                return (
+                                  <span className="font-bold text-xs text-emerald-700 bg-emerald-50 dark:text-emerald-300 dark:bg-emerald-950/50 px-3 py-1 rounded-full border border-emerald-200/60 dark:border-emerald-800/60 inline-flex items-center gap-1.5">
+                                    {salaryText}
+                                  </span>
+                                );
+                              }
                               return (
-                                <span className="font-bold text-xs text-emerald-700 bg-emerald-50 dark:text-emerald-300 dark:bg-emerald-950/50 px-3 py-1 rounded-full border border-emerald-200/60 dark:border-emerald-800/60 inline-flex items-center gap-1.5">
-                                  {salaryText}
+                                <span
+                                  className="font-bold text-xs text-emerald-700 bg-emerald-50 dark:text-emerald-300 dark:bg-emerald-950/50 px-3 py-1 rounded-full border border-emerald-200/60 dark:border-emerald-800/60 inline-flex items-center gap-1.5 cursor-help"
+                                  onMouseEnter={(e) =>
+                                    setSalaryTooltip({
+                                      text: periodLabel,
+                                      rect: e.currentTarget.getBoundingClientRect(),
+                                    })
+                                  }
+                                  onMouseLeave={() => setSalaryTooltip(null)}
+                                >
+                                  <span>{salaryText}</span>
+                                  <HelpCircle className="h-3 w-3 inline-block shrink-0 text-emerald-600 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-200 transition-colors" />
                                 </span>
                               );
-                            }
-                            return (
-                              <span
-                                className="font-bold text-xs text-emerald-700 bg-emerald-50 dark:text-emerald-300 dark:bg-emerald-950/50 px-3 py-1 rounded-full border border-emerald-200/60 dark:border-emerald-800/60 inline-flex items-center gap-1.5 cursor-help"
-                                onMouseEnter={(e) =>
-                                  setSalaryTooltip({
-                                    text: periodLabel,
-                                    rect: e.currentTarget.getBoundingClientRect(),
-                                  })
-                                }
-                                onMouseLeave={() => setSalaryTooltip(null)}
-                              >
-                                <span>{salaryText}</span>
-                                <HelpCircle className="h-3 w-3 inline-block shrink-0 text-emerald-600 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-200 transition-colors" />
-                              </span>
-                            );
-                          })()
-                        ) : (
-                          <span className="text-xs text-slate-400 dark:text-neutral-500 italic">Brak danych</span>
-                        )}
-                      </div>
+                            })()
+                          ) : (
+                            <span className="text-xs text-slate-400 dark:text-neutral-500 italic">Brak danych</span>
+                          )}
+                        </div>
+                      )}
 
-                      {/* Ujednolicony Status & Akcje */}
-                      <div className="flex items-center justify-between gap-2">
-                        <div>
+                      {/* Ujednolicony Status */}
+                      {visibleColumns.status && (
+                        <div className="flex items-center">
                           {(() => {
                             const statusInfo = getUnifiedJobStatus(
                               job,
@@ -1466,66 +1569,66 @@ export const JobListView: React.FC<JobListViewProps> = ({
                             );
                           })()}
                         </div>
+                      )}
 
-                        {/* Actions Menu Trigger & Quick Actions */}
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          {isArchive && (
-                            (() => {
-                              const isExpired = isDeadlineExpiredWithoutApplication(job);
-                              if (isExpired) {
-                                return (
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      onSelectJob(job);
-                                    }}
-                                    title="Termin zgłoszeń minął. Otwórz szczegóły oferty i wybierz status 'Zaaplikowano' lub dalszy, aby ją przywrócić."
-                                    className="p-1.5 rounded-xl text-slate-300 dark:text-neutral-600 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-slate-100 dark:hover:bg-neutral-800 transition-colors cursor-help"
-                                  >
-                                    <ArchiveRestore className="h-4 w-4" />
-                                  </button>
-                                );
-                              }
+                      {/* Actions Menu Trigger & Quick Actions (always visible on the right) */}
+                      <div className="flex items-center justify-end gap-1.5 shrink-0">
+                        {isArchive && (
+                          (() => {
+                            const isExpired = isDeadlineExpiredWithoutApplication(job);
+                            if (isExpired) {
                               return (
                                 <button
                                   type="button"
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    handleRestoreJob(job);
+                                    onSelectJob(job);
                                   }}
-                                  title="Przywróć ofertę do gotowych do aplikacji"
-                                  className="p-1.5 rounded-xl text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 transition-colors cursor-pointer"
+                                  title="Termin zgłoszeń minął. Otwórz szczegóły oferty i wybierz status 'Zaaplikowano' lub dalszy, aby ją przywrócić."
+                                  className="p-1.5 rounded-xl text-slate-300 dark:text-neutral-600 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-slate-100 dark:hover:bg-neutral-800 transition-colors cursor-help"
                                 >
                                   <ArchiveRestore className="h-4 w-4" />
                                 </button>
                               );
-                            })()
-                          )}
+                            }
+                            return (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleRestoreJob(job);
+                                }}
+                                title="Przywróć ofertę do gotowych do aplikacji"
+                                className="p-1.5 rounded-xl text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 transition-colors cursor-pointer"
+                              >
+                                <ArchiveRestore className="h-4 w-4" />
+                              </button>
+                            );
+                          })()
+                        )}
 
-                          <button
-                            type="button"
-                            data-menu-trigger={job.id}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (activeMenu?.job.id === job.id) {
-                                setActiveMenu(null);
-                              } else {
-                                const rect = e.currentTarget.getBoundingClientRect();
-                                setActiveMenu({ job, rect });
-                              }
-                            }}
-                            className={cn(
-                              "p-1.5 rounded-xl transition-colors cursor-pointer",
-                              isMenuOpen
-                                ? "text-brand-600 bg-brand-50 dark:text-brand-400 dark:bg-neutral-800"
-                                : "text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:text-neutral-500 dark:hover:text-neutral-300 dark:hover:bg-neutral-800"
-                            )}
-                            title="Opcje oferty"
-                          >
-                            <MoreVertical className="h-4 w-4" />
-                          </button>
-                        </div>
+                        <button
+                          type="button"
+                          data-menu-trigger={job.id}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (activeMenu?.job.id === job.id) {
+                              setActiveMenu(null);
+                            } else {
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              setActiveMenu({ job, rect });
+                            }
+                          }}
+                          className={cn(
+                            "p-1.5 rounded-xl transition-colors cursor-pointer",
+                            isMenuOpen
+                              ? "text-brand-600 bg-brand-50 dark:text-brand-400 dark:bg-neutral-800"
+                              : "text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:text-neutral-500 dark:hover:text-neutral-300 dark:hover:bg-neutral-800"
+                          )}
+                          title="Opcje oferty"
+                        >
+                          <MoreVertical className="h-4 w-4" />
+                        </button>
                       </div>
                     </div>
                   );
