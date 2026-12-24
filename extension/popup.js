@@ -106,6 +106,30 @@ document.addEventListener("DOMContentLoaded", async () => {
   const saveBtnText = document.getElementById("save-btn-text");
   const statusMessage = document.getElementById("status-message");
   const dashboardLinkWrapper = document.getElementById("dashboard-link-wrapper");
+  const dashboardLink = document.getElementById("dashboard-link");
+  const manualDashboardLink = document.getElementById("manual-dashboard-link");
+
+  function deriveDashboardUrl(backendUrl) {
+    try {
+      const parsed = new URL(backendUrl || DEFAULT_BACKEND_URL);
+      if (parsed.port === "8000") {
+        parsed.port = "5173";
+      }
+      return parsed.origin;
+    } catch {
+      return "http://localhost:5173";
+    }
+  }
+
+  function updateDashboardLinks(backendUrl) {
+    const dashboardUrl = deriveDashboardUrl(backendUrl);
+    if (dashboardLink) {
+      dashboardLink.href = dashboardUrl;
+    }
+    if (manualDashboardLink) {
+      manualDashboardLink.href = dashboardUrl;
+    }
+  }
 
   // DOM Elements — Settings
   const backendUrlInput = document.getElementById("backend-url");
@@ -1141,6 +1165,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   const currentConfig = await getStoredConfig();
   backendUrlInput.value = currentConfig.backendUrl;
   apiTokenInput.value = currentConfig.apiToken;
+  updateDashboardLinks(currentConfig.backendUrl);
 
   // Test Connection Action in Settings
   testConnectionBtn.addEventListener("click", async () => {
@@ -1187,6 +1212,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.local) {
       chrome.storage.local.set({ backendUrl, apiToken }, () => {
+        updateDashboardLinks(backendUrl);
         settingsStatus.textContent = "Ustawienia zostały pomyślnie zapisane.";
         settingsStatus.className = "status-banner success";
         settingsStatus.classList.remove("hidden");

@@ -33,6 +33,7 @@ services:
       DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://${POSTGRES_USER:-kandid_user}:${POSTGRES_PASSWORD:-kandid_secret_change_me}@db:5432/${POSTGRES_DB:-kandid_db}}
       EXTENSION_API_TOKEN: ${EXTENSION_API_TOKEN:-kandid_dev_secret_token_replace_in_production_32chars}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+      CORS_ALLOW_LAN: ${CORS_ALLOW_LAN:-true}
       AUTO_PARSE_MODE: ${AUTO_PARSE_MODE:-auto_ollama_fallback_api}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:14b}
@@ -58,7 +59,8 @@ services:
     ports:
       - "${FRONTEND_PORT:-5173}:5173"
     environment:
-      VITE_API_URL: ${VITE_API_URL:-http://localhost:8000}
+      VITE_API_URL: ${VITE_API_URL:-}
+      VITE_PROXY_TARGET: ${VITE_PROXY_TARGET:-http://backend:8000}
     depends_on:
       - backend
     networks:

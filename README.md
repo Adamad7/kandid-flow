@@ -245,9 +245,10 @@ docker compose exec backend python scripts/seed_dev.py
 ```
 
 ### 5. Access the Application
-- **Web UI:** [http://localhost:5173](http://localhost:5173)
+- **Web UI (local):** [http://localhost:5173](http://localhost:5173)
+- **Web UI (LAN devices):** `http://<HOST_LAN_IP>:5173` *(API & SSE traffic is proxied automatically via same-origin `/api` — no IP hardcoding required)*
 - **Interactive API Docs (Swagger):** [http://localhost:8000/docs](http://localhost:8000/docs)
-- **Health Check:** [http://localhost:8000/health](http://localhost:8000/health)
+- **Health Check:** [http://localhost:5173/health](http://localhost:5173/health) (or [http://localhost:8000/health](http://localhost:8000/health))
 
 ---
 

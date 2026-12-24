@@ -72,11 +72,11 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# CORS Middleware configuration allowing Vite dev server and Chrome extension origin
+# CORS Middleware configuration allowing Vite dev server, LAN origins, and Chrome extension origin
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins_list,
-    allow_origin_regex=r"^chrome-extension://.*$",
+    allow_origin_regex=settings.cors_origin_regex,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

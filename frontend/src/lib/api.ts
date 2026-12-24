@@ -54,7 +54,7 @@ import type {
   WorkModelType,
 } from "../types";
 
-const API_BASE = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
+export const API_BASE = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
 
 class ApiError extends Error {
   status: number;

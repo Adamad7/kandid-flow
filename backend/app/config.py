@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     # Security & Extensions
     EXTENSION_API_TOKEN: str = "kandid_dev_secret_token_replace_in_production_32chars"
     CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
+    CORS_ALLOW_LAN: bool = True
 
     # Initial LLM Settings (used strictly for seeding AppSettings id=1 on fresh DB)
     INITIAL_AUTO_PARSE_MODE: str = "auto_ollama_fallback_api"
@@ -45,9 +46,27 @@ class Settings(BaseSettings):
 
     @property
     def cors_origins_list(self) -> list[str]:
-        """Return list of allowed CORS origins, allowing Chrome extension schemes."""
+        """Return list of explicitly allowed CORS origins."""
         origins = [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
         return origins if origins else ["*"]
+
+    @property
+    def cors_origin_regex(self) -> str:
+        """Return regex matching Chrome extensions and optionally private LAN origins."""
+        if not self.CORS_ALLOW_LAN:
+            return r"^chrome-extension://.*$"
+        return (
+            r"^(?:chrome-extension://.*|"
+            r"https?://(?:"
+            r"localhost|"
+            r"127\.0\.0\.1|"
+            r"\[::1\]|"
+            r"10(?:\.\d{1,3}){3}|"
+            r"172\.(?:1[6-9]|2\d|3[0-1])(?:\.\d{1,3}){2}|"
+            r"192\.168(?:\.\d{1,3}){2}|"
+            r"[a-zA-Z0-9-]+\.local"
+            r")(?::\d{1,5})?)$"
+        )
 
 
 settings = Settings()

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { API_BASE } from "../lib/api";
 import type { JobStatusType, RealtimeEvent } from "../types";
 
 export interface JobRealtimeHint {
@@ -79,8 +80,7 @@ export const useRealtime = ({
 
     setStatus("connecting");
 
-    const apiBase = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
-    const url = `${apiBase}/api/v1/realtime/stream`;
+    const url = `${API_BASE}/api/v1/realtime/stream`;
 
     try {
       const es = new EventSource(url);
