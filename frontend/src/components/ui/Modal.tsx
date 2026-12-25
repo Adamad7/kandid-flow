@@ -73,6 +73,7 @@ export interface ModalProps {
   description?: string;
   children: React.ReactNode;
   className?: string;
+  style?: React.CSSProperties;
   contentClassName?: string;
   hideHeaderDivider?: boolean;
   maxWidth?: "sm" | "md" | "lg" | "xl" | "2xl" | "3xl" | "4xl" | "5xl" | "full";
@@ -85,6 +86,7 @@ export const Modal: React.FC<ModalProps> = ({
   description,
   children,
   className,
+  style,
   contentClassName,
   hideHeaderDivider = false,
   maxWidth = "lg",
@@ -138,6 +140,7 @@ export const Modal: React.FC<ModalProps> = ({
           maxWidthStyles[maxWidth],
           className
         )}
+        style={style}
         role="dialog"
         aria-modal="true"
       >

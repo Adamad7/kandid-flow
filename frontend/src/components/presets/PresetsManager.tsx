@@ -10,7 +10,6 @@ import {
   FileText,
   Layers,
   Loader2,
-  Pencil,
   Plus,
   Search,
   Trash2,
@@ -44,6 +43,12 @@ export interface PresetsManagerProps {
 }
 
 type LanguageFilter = "all" | "pl" | "en";
+
+const A4_WIDTH_PX = 793.7;
+const A4_HEIGHT_PX = 1122.52;
+const PREVIEW_BASE_SCALE = 1.2;
+const PREVIEW_MODAL_CHROME_PX = 120;
+const PREVIEW_MODAL_MIN_WIDTH_PX = 896;
 
 function sanitizeFilenamePart(value: string): string {
   const normalized = value
@@ -288,6 +293,7 @@ export const PresetsManager: React.FC<PresetsManagerProps> = ({
   };
 
   const handleOpenPreview = async (preset: BaseCVPresetRead) => {
+    setZoomScale(1);
     setPreviewTarget({ kind: "preset", preset });
     setPreviewResult(null);
     setPreviewError(null);
@@ -304,6 +310,7 @@ export const PresetsManager: React.FC<PresetsManagerProps> = ({
   };
 
   const handleOpenCVPreview = async (cv: CVVersionWithJobRead) => {
+    setZoomScale(1);
     setPreviewTarget({ kind: "cv", cv });
     setPreviewResult(null);
     setPreviewError(null);
@@ -537,14 +544,22 @@ export const PresetsManager: React.FC<PresetsManagerProps> = ({
               const isExporting = exportingId === `preset:${p.id}`;
 
               return (
-                <div
+                <article
                   key={p.id}
-                  className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-none hover:border-slate-300 dark:hover:bg-neutral-900/90 transition-colors flex flex-col justify-between dark:border-transparent dark:bg-neutral-900 kf-panel-glow"
+                  onClick={() => {
+                    if (!isRenaming) {
+                      void handleOpenPreview(p);
+                    }
+                  }}
+                  className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-none hover:border-brand-400/70 dark:hover:bg-neutral-800/70 transition-colors flex flex-col justify-between dark:border-transparent dark:bg-neutral-900 kf-panel-glow cursor-pointer"
                 >
                   <div>
                     <div className="flex items-start justify-between gap-2 mb-1.5">
                       {isRenaming ? (
-                        <div className="flex items-center gap-1.5 flex-1 min-w-0">
+                        <div
+                          className="flex items-center gap-1.5 flex-1 min-w-0"
+                          onClick={(e) => e.stopPropagation()}
+                        >
                           <input
                             type="text"
                             autoFocus
@@ -566,7 +581,10 @@ export const PresetsManager: React.FC<PresetsManagerProps> = ({
                           <button
                             type="button"
                             disabled={isSavingRename}
-                            onClick={() => void commitInlineRename()}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void commitInlineRename();
+                            }}
                             className="p-1.5 rounded-lg bg-brand-600 text-white hover:bg-brand-700 disabled:opacity-50 cursor-pointer"
                             title="Zapisz nazwę"
                           >
@@ -574,7 +592,10 @@ export const PresetsManager: React.FC<PresetsManagerProps> = ({
                           </button>
                           <button
                             type="button"
-                            onClick={cancelInlineRename}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              cancelInlineRename();
+                            }}
                             className="p-1.5 rounded-lg bg-stone-100 text-slate-600 hover:bg-stone-200 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700 cursor-pointer"
                             title="Anuluj"
                           >
@@ -583,12 +604,17 @@ export const PresetsManager: React.FC<PresetsManagerProps> = ({
                         </div>
                       ) : (
                         <>
-                          <h4
-                            className="font-bold text-slate-900 dark:text-neutral-100 text-base line-clamp-1"
-                            title={p.title}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              startInlineRename("preset", p.id, p.title);
+                            }}
+                            className="text-left font-bold text-slate-900 dark:text-neutral-100 hover:text-brand-600 dark:hover:text-brand-400 hover:underline decoration-dashed underline-offset-4 transition-colors text-base line-clamp-1 min-w-0 cursor-text"
+                            title={`${p.title} — kliknij, aby zmienić nazwę`}
                           >
                             {p.title}
-                          </h4>
+                          </button>
                           <Badge
                             variant={p.language === "pl" ? "default" : "secondary"}
                             className="shrink-0"
@@ -622,11 +648,17 @@ export const PresetsManager: React.FC<PresetsManagerProps> = ({
                   </div>
 
                   {/* Preset Actions */}
-                  <div className="pt-3.5 mt-4 border-t border-slate-100 dark:border-neutral-800 flex items-center justify-between gap-1.5">
+                  <div
+                    className="pt-3.5 mt-4 border-t border-slate-100 dark:border-neutral-800 flex items-center justify-between gap-1.5"
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     <Button
                       size="sm"
                       variant="primary"
-                      onClick={() => onEditPreset(p)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onEditPreset(p);
+                      }}
                       className="text-xs rounded-xl font-semibold shadow-none px-3"
                     >
                       <Edit2 className="h-3.5 w-3.5 mr-1.5" />
@@ -636,7 +668,10 @@ export const PresetsManager: React.FC<PresetsManagerProps> = ({
                     <div className="flex items-center gap-0.5">
                       <button
                         type="button"
-                        onClick={() => handleOpenPreview(p)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleOpenPreview(p);
+                        }}
                         className="p-1.5 text-slate-500 hover:text-brand-600 hover:bg-stone-100 dark:text-neutral-400 dark:hover:text-brand-400 dark:hover:bg-neutral-800/70 rounded-lg transition-colors cursor-pointer"
                         title="Szybki podgląd Typst"
                         aria-label="Szybki podgląd Typst"
@@ -647,7 +682,10 @@ export const PresetsManager: React.FC<PresetsManagerProps> = ({
                       <button
                         type="button"
                         disabled={isExporting}
-                        onClick={() => void handleDownloadPresetPdf(p)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleDownloadPresetPdf(p);
+                        }}
                         className="p-1.5 text-slate-500 hover:text-brand-600 hover:bg-stone-100 dark:text-neutral-400 dark:hover:text-brand-400 dark:hover:bg-neutral-800/70 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
                         title="Pobierz jako PDF"
                         aria-label="Pobierz szablon jako PDF"
@@ -661,17 +699,10 @@ export const PresetsManager: React.FC<PresetsManagerProps> = ({
 
                       <button
                         type="button"
-                        onClick={() => startInlineRename("preset", p.id, p.title)}
-                        className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-stone-100 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-neutral-800/70 rounded-lg transition-colors cursor-pointer"
-                        title="Zmień nazwę"
-                        aria-label="Zmień nazwę szablonu"
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => void handleDuplicatePreset(p)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleDuplicatePreset(p);
+                        }}
                         className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-stone-100 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-neutral-800/70 rounded-lg transition-colors cursor-pointer"
                         title="Utwórz kopię szablonu"
                         aria-label="Utwórz kopię szablonu"
@@ -681,9 +712,10 @@ export const PresetsManager: React.FC<PresetsManagerProps> = ({
 
                       <button
                         type="button"
-                        onClick={(e) =>
-                          handleDeletePreset(p, toAnchorRect(e.currentTarget))
-                        }
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDeletePreset(p, toAnchorRect(e.currentTarget));
+                        }}
                         className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:text-neutral-500 dark:hover:text-rose-400 dark:hover:bg-rose-950/40 rounded-lg transition-colors cursor-pointer"
                         title="Usuń szablon"
                         aria-label="Usuń szablon"
@@ -692,7 +724,7 @@ export const PresetsManager: React.FC<PresetsManagerProps> = ({
                       </button>
                     </div>
                   </div>
-                </div>
+                </article>
               );
             })}
           </div>
@@ -1174,113 +1206,132 @@ export const PresetsManager: React.FC<PresetsManagerProps> = ({
       {/* =================================================================== */}
       {/* MODAL: Live Read-Only SVG Preview (Base Template or CV)             */}
       {/* =================================================================== */}
-      {previewTarget && (
-        <Modal
-          isOpen={!!previewTarget}
-          onClose={() => setPreviewTarget(null)}
-          title={
-            previewTarget.kind === "preset"
-              ? `Podgląd Typst: ${previewTarget.preset.title}`
-              : `Podgląd CV: ${getCVDisplayName(previewTarget.cv)}${
-                  previewTarget.cv.job_company_name
-                    ? ` — ${previewTarget.cv.job_company_name}`
-                    : ""
-                }`
-          }
-          maxWidth="4xl"
-        >
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 bg-stone-100 dark:bg-neutral-800 px-4 py-2 rounded-lg">
-              <span className="text-xs text-slate-600 dark:text-neutral-300">
-                {previewTarget.kind === "cv"
-                  ? "Podgląd tylko do odczytu (wektorowy SVG)."
-                  : "Silnik Typst kompiluje layout do wektorów SVG dla każdej strony."}
-              </span>
+      {previewTarget && (() => {
+        const effectiveScale = zoomScale * PREVIEW_BASE_SCALE;
+        const scaledWidth = Math.round(A4_WIDTH_PX * effectiveScale);
+        const scaledHeight = Math.round(A4_HEIGHT_PX * effectiveScale);
+        const modalMaxWidth = Math.max(
+          PREVIEW_MODAL_MIN_WIDTH_PX,
+          scaledWidth + PREVIEW_MODAL_CHROME_PX
+        );
 
-              <div className="flex items-center gap-2">
-                {previewTarget.kind === "cv" ? (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={exportingId === `cv:${previewTarget.cv.id}`}
-                    onClick={() => void handleDownloadCVPdf(previewTarget.cv)}
-                    className="text-xs h-7"
-                  >
-                    <Download className="h-3 w-3 mr-1" />
-                    Pobierz PDF
-                  </Button>
-                ) : (
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    onClick={() => {
-                      const toEdit = previewTarget.preset;
-                      setPreviewTarget(null);
-                      onEditPreset(toEdit);
-                    }}
-                    className="text-xs h-7"
-                  >
-                    <Edit2 className="h-3 w-3 mr-1" />
-                    Otwórz w edytorze
-                  </Button>
-                )}
+        return (
+          <Modal
+            isOpen={!!previewTarget}
+            onClose={() => setPreviewTarget(null)}
+            title={
+              previewTarget.kind === "preset"
+                ? `Podgląd Typst: ${previewTarget.preset.title}`
+                : `${getCVDisplayName(previewTarget.cv)}${
+                    previewTarget.cv.job_company_name
+                      ? ` — ${previewTarget.cv.job_company_name}`
+                      : ""
+                  }`
+            }
+            maxWidth="4xl"
+            style={{ maxWidth: `min(100%, ${modalMaxWidth}px)` }}
+          >
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:items-center bg-stone-100 dark:bg-neutral-800 px-4 py-2.5 rounded-xl">
+                <div className="justify-self-start">
+                  {previewTarget.kind === "cv" ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={exportingId === `cv:${previewTarget.cv.id}`}
+                      onClick={() => void handleDownloadCVPdf(previewTarget.cv)}
+                      className="text-xs h-9 rounded-xl"
+                    >
+                      <Download className="h-3.5 w-3.5 mr-1.5" />
+                      Pobierz PDF
+                    </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      onClick={() => {
+                        const toEdit = previewTarget.preset;
+                        setPreviewTarget(null);
+                        onEditPreset(toEdit);
+                      }}
+                      className="text-xs h-9 rounded-xl"
+                    >
+                      <Edit2 className="h-3.5 w-3.5 mr-1.5" />
+                      Otwórz w edytorze
+                    </Button>
+                  )}
+                </div>
 
-                <div className="flex items-center bg-white dark:bg-neutral-900 rounded-md border border-slate-200 dark:border-transparent">
+                <div className="justify-self-center inline-flex items-center gap-1 h-9 px-1 bg-white dark:bg-neutral-900 rounded-xl border border-slate-200/80 dark:border-transparent">
                   <button
                     type="button"
+                    disabled={zoomScale <= 0.5}
                     onClick={() =>
-                      setZoomScale((s) => Math.max(0.5, s - 0.1))
+                      setZoomScale((s) =>
+                        Math.max(0.5, Math.round((s - 0.1) * 100) / 100)
+                      )
                     }
-                    className="p-1 text-slate-600 hover:text-slate-900 dark:text-neutral-400 dark:hover:text-white cursor-pointer"
+                    className="h-7 w-7 inline-flex items-center justify-center rounded-lg text-slate-600 hover:text-slate-900 hover:bg-stone-100 dark:text-neutral-300 dark:hover:text-white dark:hover:bg-neutral-800 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                    title="Oddal"
+                    aria-label="Oddal"
                   >
-                    <ZoomOut className="h-3.5 w-3.5" />
+                    <ZoomOut className="h-4 w-4" />
                   </button>
-                  <span className="text-xs px-2 font-mono dark:text-neutral-200">
+                  <span className="text-sm font-semibold px-2.5 font-mono tabular-nums text-slate-800 dark:text-neutral-100 min-w-[60px] text-center select-none">
                     {Math.round(zoomScale * 100)}%
                   </span>
                   <button
                     type="button"
+                    disabled={zoomScale >= 2.0}
                     onClick={() =>
-                      setZoomScale((s) => Math.min(1.5, s + 0.1))
+                      setZoomScale((s) =>
+                        Math.min(2.0, Math.round((s + 0.1) * 100) / 100)
+                      )
                     }
-                    className="p-1 text-slate-600 hover:text-slate-900 dark:text-neutral-400 dark:hover:text-white cursor-pointer"
+                    className="h-7 w-7 inline-flex items-center justify-center rounded-lg text-slate-600 hover:text-slate-900 hover:bg-stone-100 dark:text-neutral-300 dark:hover:text-white dark:hover:bg-neutral-800 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                    title="Przybliż"
+                    aria-label="Przybliż"
                   >
-                    <ZoomIn className="h-3.5 w-3.5" />
+                    <ZoomIn className="h-4 w-4" />
                   </button>
                 </div>
-              </div>
-            </div>
 
-            {isPreviewLoading ? (
-              <div className="py-24 text-center text-sm text-slate-400 dark:text-neutral-500 animate-pulse">
-                Kompilacja Typst w toku...
+                <div className="hidden sm:block" aria-hidden="true" />
               </div>
-            ) : previewError ? (
-              <div className="p-4 bg-rose-50 text-rose-700 rounded-lg text-sm border border-rose-200 dark:bg-rose-950/50 dark:border-transparent dark:text-rose-300">
-                {previewError}
-              </div>
-            ) : (
-              <div className="max-h-[70vh] overflow-auto flex flex-col items-center gap-6 p-4 bg-stone-200/50 dark:bg-neutral-950 rounded-lg">
-                {previewResult?.svg_pages.map((svg, idx) => (
-                  <div
-                    key={idx}
-                    className="bg-white shadow-xl rounded-sm transition-transform duration-200"
-                    style={{
-                      transform: `scale(${zoomScale})`,
-                      transformOrigin: "top center",
-                    }}
-                  >
-                    <div
-                      className="pointer-events-none select-none"
-                      dangerouslySetInnerHTML={{ __html: svg }}
-                    />
+
+              {isPreviewLoading ? (
+                <div className="py-24 text-center text-sm text-slate-400 dark:text-neutral-500 animate-pulse">
+                  Kompilacja Typst w toku...
+                </div>
+              ) : previewError ? (
+                <div className="p-4 bg-rose-50 text-rose-700 rounded-lg text-sm border border-rose-200 dark:bg-rose-950/50 dark:border-transparent dark:text-rose-300">
+                  {previewError}
+                </div>
+              ) : (
+                <div className="max-h-[70vh] overflow-auto p-4 bg-stone-200/50 dark:bg-neutral-950 rounded-lg">
+                  <div className="min-w-full w-fit flex flex-col items-center gap-6">
+                    {previewResult?.svg_pages.map((svg, idx) => (
+                      <div
+                        key={idx}
+                        className="bg-white shadow-xl rounded-sm overflow-hidden border border-slate-200/60 dark:border-transparent shrink-0"
+                        style={{
+                          width: `${scaledWidth}px`,
+                          height: `${scaledHeight}px`,
+                        }}
+                      >
+                        <div
+                          className="w-full h-full pointer-events-none select-none [&>svg]:w-full [&>svg]:h-full [&>svg]:block"
+                          dangerouslySetInnerHTML={{ __html: svg }}
+                        />
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </Modal>
-      )}
+                </div>
+              )}
+            </div>
+          </Modal>
+        );
+      })()}
     </div>
   );
 };
