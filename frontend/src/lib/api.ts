@@ -25,6 +25,8 @@ import type {
   CVPreviewResponse,
   CVRefineBlockRequest,
   CVRefineBlockResponse,
+  CVVisualAuditRequest,
+  CVVisualAuditResponse,
   CVVersionDuplicateRequest,
   CVVersionRead,
   CVVersionUpdate,
@@ -418,6 +420,16 @@ export const api = {
       return request<CVRefineBlockResponse>(`/api/v1/cv/${cvVersionId}/refine-block`, {
         method: "POST",
         body: JSON.stringify(data),
+      });
+    },
+
+    auditVisual: (
+      cvVersionId: string,
+      data?: CVVisualAuditRequest
+    ): Promise<CVVisualAuditResponse> => {
+      return request<CVVisualAuditResponse>(`/api/v1/cv/${cvVersionId}/audit-visual`, {
+        method: "POST",
+        body: JSON.stringify(data || {}),
       });
     },
   },

@@ -509,6 +509,7 @@ export interface CVPreviewRequest {
   language: string;
   custom_instructions?: string | null;
   layout_schema?: CVLayoutSchema | null;
+  section_only?: boolean;
 }
 
 export interface CVPreviewResponse {
@@ -522,12 +523,31 @@ export interface CVSectionConfig {
   mode: SectionGenerationMode;
 }
 
+export interface CVMatchEvidence {
+  requirement: string;
+  evidence: string;
+  status: "matched" | "partial" | "missing";
+}
+
+export interface CVMatchReport {
+  overall_score: number;
+  positioning_summary: string;
+  matched_keywords: string[];
+  missing_requirements: string[];
+  requirement_mappings: CVMatchEvidence[];
+  recommendations: string[];
+  page_count?: number | null;
+  target_pages?: 1 | 2 | null;
+  page_budget_compressed: boolean;
+}
+
 export interface CVGenerateRequest {
   job_offer_id: string; // UUID
   sections?: CVSectionConfig[];
   preset_id?: string | null; // UUID
   tailoring_mode?: TailoringModeType;
   language?: string;
+  target_pages?: 1 | 2 | null;
   custom_instructions?: string | null;
   llm_provider?: LLMProviderType;
   llm_model?: string | null;
@@ -544,6 +564,7 @@ export interface CVVersionBase {
   is_active: boolean;
   language: string;
   layout_schema: CVLayoutSchema;
+  match_report?: CVMatchReport | null;
   change_summary?: string | null;
 }
 
@@ -554,6 +575,7 @@ export interface CVVersionUpdate {
   title?: string | null;
   is_active?: boolean;
   layout_schema?: CVLayoutSchema | null;
+  match_report?: CVMatchReport | null;
   change_summary?: string | null;
 }
 
@@ -573,20 +595,56 @@ export interface CVVersionDuplicateRequest {
   target_job_offer_id?: string | null; // UUID
 }
 
+export interface CVRefineTurn {
+  instruction: string;
+  change_summary: string;
+}
+
 export interface CVRefineBlockRequest {
   block_id: string;
   instruction: string;
   current_block?: CandidateSectionBlock | null;
+  preview_only?: boolean;
+  item_index?: number | null;
+  conversation_history?: CVRefineTurn[];
   llm_provider?: "default" | "local" | "api" | "ollama" | "gemini" | "openai";
   llm_model?: string | null;
-  enable_thinking?: boolean;
+  enable_thinking?: boolean | null;
   ai_model_id?: string | null;
 }
 
 export interface CVRefineBlockResponse {
   block_id: string;
   refined_block: CandidateSectionBlock;
+  change_explanation?: string | null;
+  applied: boolean;
   version?: CVVersionRead | null;
+}
+
+export interface CVVisualAuditRequest {
+  layout_schema?: CVLayoutSchema | null;
+  llm_provider?: "default" | "local" | "api" | "ollama" | "gemini" | "openai";
+  llm_model?: string | null;
+  enable_thinking?: boolean | null;
+  ai_model_id?: string | null;
+}
+
+export interface CVVisualAuditIssue {
+  severity: "high" | "medium" | "low";
+  category: "layout" | "content" | "ats" | "clarity";
+  section_id?: string | null;
+  title: string;
+  description: string;
+  suggested_instruction?: string | null;
+}
+
+export interface CVVisualAuditResponse {
+  overall_verdict: string;
+  visual_score: number;
+  page_count: number;
+  used_multimodal_pdf: boolean;
+  strengths: string[];
+  issues: CVVisualAuditIssue[];
 }
 
 // ============================================================================

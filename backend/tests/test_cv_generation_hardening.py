@@ -582,7 +582,7 @@ async def test_malformed_llm_output_sanitized_without_500(
         assert res_a.status_code == 201
         secs_a = {s["id"]: s for s in res_a.json()["layout_schema"]["sections"]}
         assert secs_a["summary"]["content"] == "Base summary"
-        assert secs_a["skills"]["items"] == [{"category": "Core", "skills": ["Python", "FastAPI"]}]
+        assert secs_a["skills"]["items"] == [{"category": "Core", "skills": ["Python"]}]
         assert secs_a["interests"]["content"] == ""
         assert secs_a["projects"]["items"][0]["name"] == "RealProj"
 

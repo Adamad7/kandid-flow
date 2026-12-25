@@ -179,7 +179,7 @@ class LLMClient:
         *,
         litellm_model: str,
         api_key: str,
-        messages: list[dict[str, str]],
+        messages: list[dict[str, Any]],
         response_format: dict[str, Any],
         max_tokens: int,
         timeout: float,
@@ -233,14 +233,41 @@ class LLMClient:
         temperature: float | None = 0.2,
         response_schema: dict[str, Any] | None,
         extra_kwargs: dict[str, Any],
+        attachments: list[dict[str, str]] | None = None,
     ) -> Any:
         """Invoke LiteLLM completion with structured json_schema and json_object fallback."""
         import litellm
 
         litellm.drop_params = True
-        messages = [
+        user_content: str | list[dict[str, Any]]
+        if attachments:
+            parts: list[dict[str, Any]] = [{"type": "text", "text": user_prompt}]
+            for att in attachments:
+                mime = (att.get("mime_type") or "application/pdf").strip()
+                b64 = (att.get("data_base64") or "").strip()
+                if not b64:
+                    continue
+                if mime.startswith("image/"):
+                    parts.append(
+                        {
+                            "type": "image_url",
+                            "image_url": {"url": f"data:{mime};base64,{b64}"},
+                        }
+                    )
+                else:
+                    parts.append(
+                        {
+                            "type": "file",
+                            "file": {"file_data": f"data:{mime};base64,{b64}"},
+                        }
+                    )
+            user_content = parts
+        else:
+            user_content = user_prompt
+
+        messages: list[dict[str, Any]] = [
             {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt},
+            {"role": "user", "content": user_content},
         ]
         if response_schema:
             structured_format: dict[str, Any] = {
@@ -487,6 +514,30 @@ class LLMClient:
             logger.warning("Could not load AIModel '%s': %s", ai_model_id, exc)
             return None
 
+    async def get_effective_context_window(
+        self,
+        *,
+        task: str | None = None,
+        ai_model_id: UUID | str | None = None,
+    ) -> int:
+        """Return effective context window for the active model/task (used for prompt budgets)."""
+        runtime_cfg = await self._resolve_runtime_config(task=task)
+        if ai_model_id is not None:
+            spec = await self._resolve_model_by_id(
+                ai_model_id, runtime_cfg.get("ollama_base_url", "")
+            )
+            if spec and spec.get("context_window"):
+                return int(spec["context_window"])
+        model_chain = runtime_cfg.get("model_chain")
+        if isinstance(model_chain, list) and model_chain:
+            first_ctx = model_chain[0].get("context_window")
+            if first_ctx:
+                return int(first_ctx)
+        routing_mode = runtime_cfg.get("routing_mode")
+        if routing_mode == "cloud":
+            return int(runtime_cfg.get("cloud_context_window") or 32768)
+        return int(runtime_cfg.get("local_context_window") or 32768)
+
     async def _execute_spec(
         self,
         *,
@@ -501,6 +552,7 @@ class LLMClient:
         task: str | None,
         response_schema: dict[str, Any] | None,
         temperature: float | None,
+        attachments: list[dict[str, str]] | None = None,
     ) -> Any:
         """Execute a single ResolvedModelSpec (local Ollama or cloud Gemini/OpenAI)."""
         kind = spec["kind"]
@@ -514,6 +566,12 @@ class LLMClient:
         eff_budget = spec.get("thinking_budget")
 
         if kind == "local":
+            if attachments and any(
+                not (att.get("mime_type") or "").startswith("image/") for att in attachments
+            ):
+                raise RuntimeError(
+                    "Model lokalny Ollama nie obsługuje multimodalnych załączników PDF."
+                )
             base_url = spec.get("base_url") or ""
             if not base_url:
                 raise RuntimeError(
@@ -570,24 +628,26 @@ class LLMClient:
             env_name = "GEMINI_API_KEY" if prov == "gemini" else "OPENAI_API_KEY"
             raise RuntimeError(f"Brak skonfigurowanego lub poprawny klucz {env_name} w pliku .env.")
 
-        cloud_timeout = timeout if timeout is not None else (120.0 if eff_thinking else 60.0)
-        eff_max_tokens = max_tokens or min(eff_ctx, 16384)
+        cloud_timeout = timeout if timeout is not None else (180.0 if eff_thinking else 90.0)
+        default_cloud_cap = 32768 if (eff_thinking or task == "cv_generation") else 16384
+        eff_max_tokens = max_tokens or min(eff_ctx, default_cloud_cap)
         extra_kwargs: dict[str, Any] = {}
 
         if prov == "gemini":
             litellm_model = (
                 model_name if model_name.startswith("gemini/") else f"gemini/{model_name}"
             )
-            if re.search(r"gemini-(?:2\.5|[3-9])", litellm_model.lower()):
-                max_cap = min(eff_ctx, 16384)
+            is_gemini_3_plus = bool(re.search(r"gemini-[3-9]", litellm_model.lower()))
+            is_gemini_reasoning = bool(re.search(r"gemini-(?:2\.5|[3-9])", litellm_model.lower()))
+            if is_gemini_reasoning:
+                max_cap = min(eff_ctx, 65536)
                 eff_max_tokens = min(max(eff_max_tokens, 4096), max_cap)
             if eff_thinking:
                 extra_kwargs["reasoning_effort"] = eff_effort
-                if eff_budget is not None and eff_budget > 0:
+                # Avoid mixing thinking_budget with reasoning_effort on Gemini 3+/4
+                if not is_gemini_3_plus and eff_budget is not None and eff_budget > 0:
                     extra_kwargs["thinking_budget"] = eff_budget
-            eff_temp: float | None = (
-                None if re.search(r"gemini-[3-9]", litellm_model.lower()) else temperature
-            )
+            eff_temp: float | None = None if is_gemini_3_plus else temperature
         else:
             litellm_model = model_name
             if eff_thinking and any(m in model_name.lower() for m in ("o1", "o3", "reasoning")):
@@ -604,6 +664,7 @@ class LLMClient:
             temperature=eff_temp,
             response_schema=response_schema,
             extra_kwargs=extra_kwargs,
+            attachments=attachments,
         )
 
     async def _execute_model_chain(
@@ -621,6 +682,7 @@ class LLMClient:
         task: str | None,
         response_schema: dict[str, Any] | None,
         temperature: float | None,
+        attachments: list[dict[str, str]] | None = None,
     ) -> Any:
         """Execute a prioritized list of AIModel specs, falling back on error."""
         errors: list[str] = []
@@ -638,6 +700,7 @@ class LLMClient:
                     task=task,
                     response_schema=response_schema,
                     temperature=temperature,
+                    attachments=attachments,
                 )
             except Exception as err:
                 label = (
@@ -673,6 +736,7 @@ class LLMClient:
         response_schema: dict[str, Any] | None = None,
         temperature: float | None = 0.2,
         ai_model_id: UUID | str | None = None,
+        attachments: list[dict[str, str]] | None = None,
     ) -> Any:
         """Attempt local Ollama or specified provider; fall back to cloud API or fallback data."""
         runtime_cfg = await self._resolve_runtime_config(task=task)
@@ -703,6 +767,7 @@ class LLMClient:
                 task=task,
                 response_schema=response_schema,
                 temperature=temperature,
+                attachments=attachments,
             )
 
         model_chain = runtime_cfg.get("model_chain")
@@ -729,6 +794,7 @@ class LLMClient:
                 task=task,
                 response_schema=response_schema,
                 temperature=temperature,
+                attachments=attachments,
             )
 
         # Resolve provider for "local", "api", or test environment routing
@@ -772,7 +838,10 @@ class LLMClient:
             and effective_auto_parse_mode in ("auto_ollama_fallback_api", "auto_ollama_only")
         )
         local_error_detail: str | None = None
-        if should_use_ollama:
+        if should_use_ollama and not (
+            attachments
+            and any(not (att.get("mime_type") or "").startswith("image/") for att in attachments)
+        ):
             ollama_target_model = model or effective_ollama_model
             if not effective_ollama_base_url:
                 local_error_detail = (
@@ -962,24 +1031,32 @@ class LLMClient:
                         if target_api_model.startswith("gemini/")
                         else f"gemini/{target_api_model}"
                     )
-                    eff_cloud_max_tokens = max_tokens or min(eff_cloud_context_window, 16384)
+                    default_cloud_cap = (
+                        32768 if (eff_cloud_enable_thinking or task == "cv_generation") else 16384
+                    )
+                    eff_cloud_max_tokens = max_tokens or min(
+                        eff_cloud_context_window, default_cloud_cap
+                    )
+                    is_gemini_3_plus = bool(re.search(r"gemini-[3-9]", litellm_model.lower()))
                     is_gemini_reasoning_model = bool(
                         re.search(r"gemini-(?:2\.5|[3-9])", litellm_model.lower())
                     )
                     if is_gemini_reasoning_model:
                         # Reasoning tokens share max_tokens on Gemini 2.5+/3+/4;
-                        # floor prevents empty content.
-                        max_cap = min(eff_cloud_context_window, 16384)
+                        # floor prevents empty content and higher cap prevents truncation.
+                        max_cap = min(eff_cloud_context_window, 65536)
                         eff_cloud_max_tokens = min(max(eff_cloud_max_tokens, 4096), max_cap)
                     gemini_kwargs: dict[str, Any] = {}
                     if eff_cloud_enable_thinking:
                         gemini_kwargs["reasoning_effort"] = eff_cloud_reasoning_effort
-                        if eff_cloud_thinking_budget is not None and eff_cloud_thinking_budget > 0:
+                        if (
+                            not is_gemini_3_plus
+                            and eff_cloud_thinking_budget is not None
+                            and eff_cloud_thinking_budget > 0
+                        ):
                             gemini_kwargs["thinking_budget"] = eff_cloud_thinking_budget
 
-                    effective_temperature: float | None = (
-                        None if re.search(r"gemini-[3-9]", litellm_model.lower()) else temperature
-                    )
+                    effective_temperature: float | None = None if is_gemini_3_plus else temperature
 
                     return await self._call_litellm_json(
                         litellm_model=litellm_model,
@@ -991,6 +1068,7 @@ class LLMClient:
                         temperature=effective_temperature,
                         response_schema=response_schema,
                         extra_kwargs=gemini_kwargs,
+                        attachments=attachments,
                     )
                 except Exception as err:
                     cloud_error_detail = (
@@ -1022,7 +1100,12 @@ class LLMClient:
                     ):
                         openai_kwargs["reasoning_effort"] = eff_cloud_reasoning_effort
 
-                    eff_cloud_max_tokens = max_tokens or min(eff_cloud_context_window, 16384)
+                    default_openai_cap = (
+                        32768 if (eff_cloud_enable_thinking or task == "cv_generation") else 16384
+                    )
+                    eff_cloud_max_tokens = max_tokens or min(
+                        eff_cloud_context_window, default_openai_cap
+                    )
                     return await self._call_litellm_json(
                         litellm_model=target_api_model,
                         api_key=openai_key or "",
@@ -1033,6 +1116,7 @@ class LLMClient:
                         temperature=temperature,
                         response_schema=response_schema,
                         extra_kwargs=openai_kwargs,
+                        attachments=attachments,
                     )
                 except Exception as err:
                     cloud_error_detail = (

@@ -66,6 +66,11 @@ class CVVersion(Base):
         default=dict,
         server_default=text("'{}'::jsonb"),
     )
+    match_report: Mapped[dict[str, Any] | None] = mapped_column(
+        JSONB,
+        nullable=True,
+        default=None,
+    )
     change_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

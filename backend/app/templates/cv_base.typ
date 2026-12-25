@@ -4,7 +4,8 @@
 #let raw_input = sys.inputs.at("cv_data", default: "{}")
 #let cv_data = json(bytes(raw_input))
 #let is_preview = sys.inputs.at("is_preview", default: "false") == "true"
-#let target-link(target_id, body) = if is_preview { link("kf-target:" + target_id, body) } else { body }
+#let section_only = sys.inputs.at("section_only", default: "false") == "true"
+#let target-link(target_id, body) = if is_preview and not section_only { link("kf-target:" + target_id, body) } else { body }
 
 // Candidate & Contact Details
 #let full_name = cv_data.at("full_name", default: cv_data.at("name", default: "Jan Kowalski"))
@@ -67,7 +68,8 @@
 
 #set page(
   paper: "a4",
-  margin: (x: margin_x, y: margin_y),
+  height: if section_only { auto } else { 29.7cm },
+  margin: if section_only { (x: 0.45cm, y: 0.4cm) } else { (x: margin_x, y: margin_y) },
 )
 
 // Global Document & Section Typography
@@ -234,36 +236,38 @@
 }
 
 // ---------------- HEADER ----------------
-#align(center)[
-  #text(
-    font: full_name_font,
-    size: full_name_size,
-    weight: full_name_weight,
-    fill: rgb("#111827"),
-  )[#target-link("header:full_name", full_name)]\
-  #if job_title != none and job_title != "" [
-    #v(-0.2em)
+#if not section_only [
+  #align(center)[
     #text(
-      font: job_title_font,
-      size: job_title_size,
-      weight: job_title_weight,
-      fill: accent_color,
-    )[#target-link("header:job_title", job_title)]\
-  ]
-  #if contact_items.len() > 0 [
-    #v(0.2em)
-    #text(
-      font: contact_font,
-      size: contact_size,
-      weight: contact_weight,
-      fill: rgb("#4b5563"),
-    )[
-      #contact_items.join("  |  ")
+      font: full_name_font,
+      size: full_name_size,
+      weight: full_name_weight,
+      fill: rgb("#111827"),
+    )[#target-link("header:full_name", full_name)]\
+    #if job_title != none and job_title != "" [
+      #v(-0.2em)
+      #text(
+        font: job_title_font,
+        size: job_title_size,
+        weight: job_title_weight,
+        fill: accent_color,
+      )[#target-link("header:job_title", job_title)]\
+    ]
+    #if contact_items.len() > 0 [
+      #v(0.2em)
+      #text(
+        font: contact_font,
+        size: contact_size,
+        weight: contact_weight,
+        fill: rgb("#4b5563"),
+      )[
+        #contact_items.join("  |  ")
+      ]
     ]
   ]
-]
 
-#v(0.3em)
+  #v(0.3em)
+]
 
 // ---------------- DYNAMIC SECTIONS ----------------
 #let sections_raw = cv_data.at("sections", default: ())

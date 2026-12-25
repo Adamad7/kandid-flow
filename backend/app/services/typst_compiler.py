@@ -69,6 +69,8 @@ class TypstCompilerService:
         self,
         cv_data: BaseModel | dict[str, Any] | list[Any],
         template_path: Path | str | None = None,
+        *,
+        section_only: bool = False,
     ) -> list[str]:
         """Compile CV data into a list of vector SVG strings (one per page) for live web preview.
 
@@ -93,7 +95,11 @@ class TypstCompilerService:
             result = typst.compile(
                 str(tpl),
                 format="svg",
-                sys_inputs={"cv_data": json_input, "is_preview": "true"},
+                sys_inputs={
+                    "cv_data": json_input,
+                    "is_preview": "false" if section_only else "true",
+                    "section_only": "true" if section_only else "false",
+                },
             )
             if isinstance(result, list):
                 raw_pages = [

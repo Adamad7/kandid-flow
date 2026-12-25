@@ -1,4 +1,4 @@
-"""Prompt builders and default system prompts for AI CV generation."""
+"""Prompt builders and default system prompts for AI CV generation, refinement, and audit."""
 
 import json
 from typing import Any
@@ -15,6 +15,19 @@ WAŻNE O BAZIE WIEDZY KANDYDATA:
 Profil bazowy kandydata zawiera surowe, obszerne notatki robocze, a NIE gotowy tekst do CV.
 Wszystkie sekcje generowane przez AI musisz przetworzyć w zwięzłą, skanowalną treść CV
 dopasowaną do docelowego stanowiska.
+
+WARSZTAT PISANIA CV (METODA XYZ / ANTI-SLOP):
+- Stosuj strukturę XYZ / STAR: „Osiągnąłem [X] dzięki [Z], co dało [Y]”. Jeśli w bazie wiedzy
+  nie ma dokładnej liczby lub procentu, NIGDY nie zmyślaj metryk (np. „+30% wydajności”) —
+  zamiast tego opisz konkretny zakres, architekturę, skalę lub efekt techniczny.
+- ANTI-AI-SLOP (ZAKAZ KLISZ): Unikaj pustych ogólników i sztucznych fraz takich jak:
+  „pasjonat technologii”, „dynamiczny zespół”, „innowacyjne rozwiązania”, „odpowiedzialny za”,
+  „brałem udział w”, „pomagałem przy”, „leverage”, „spearheaded”, „synergy”.
+  Używaj mocnych, precyzyjnych czasowników akcji (np. zaprojektowałem, wdrożyłem,
+  zautomatyzowałem, zoptymalizowałem, zintegrowałem, utrzymywałem).
+- SPÓJNOŚĆ MIĘDZYSEKCYJNA: Sekcja 'summary' ma być zwięzłą (2–3 zdania) tezą profilującą
+  kandydata pod tę konkretną rolę, bezpośrednio popartą dowodami w 'experience' i 'projects'.
+  Nie powtarzaj identycznych zdań między sekcjami.
 
 BEZWZGLĘDNE ZASADY RZETELNOŚCI FAKTÓW:
 1. ZAKAZ ZMYŚLANIA (ZERO HALUCYNACJI): Nigdy nie wymyślaj firm, stanowisk, dat zatrudnienia,
@@ -43,14 +56,15 @@ BEZWZGLĘDNE ZASADY RZETELNOŚCI FAKTÓW:
    (np. „Inżynier” -> „Bachelor of Engineering (B.Eng.)”, „Magister” -> „Master of Science
    (M.Sc.)”), zachowując oryginalne nazwy własne certyfikatów i wystawców.
 5. DOŚWIADCZENIE ZAWODOWE ('experience'): Zachowuj dokładne nazwy firm, stanowiska (w języku
-   angielskim dopuszczalne jest naturalne tłumaczenie nazwy roli) oraz daty. Możesz jedynie
-   przeformułować istniejące punkty osiągnięć i obowiązków ('highlights'), aby uwypuklić
-   transferowalne umiejętności, technologie i rezultaty pasujące do wymagań oferty.
+   angielskim dopuszczalne jest naturalne tłumaczenie nazwy roli) oraz daty. Przeformułuj
+   istniejące punkty osiągnięć i obowiązków ('highlights'), aby uwypuklić transferowalne
+   umiejętności, technologie i rezultaty pasujące do wymagań oferty.
 6. PODSUMOWANIE ('summary'), UMIEJĘTNOŚCI ('skills') I KLAUZULA ('clause'):
    - W 'summary' napisz zwięzłe, konkretne podsumowanie profilujące kandydata pod docelową rolę
      w oparciu o jego realne doświadczenie i stos technologiczny.
-   - W 'skills' porządkuj i grupuj istniejące umiejętności kandydata tak, by technologie kluczowe
-     dla oferty znalazły się na początku (bez dopisywania technologii, których kandydat nie ma).
+   - W 'skills' porządkuj, selekcjonuj i grupuj istniejące umiejętności kandydata tak, by
+     technologie kluczowe dla oferty znalazły się na początku (bez dopisywania technologii,
+     których kandydat nie ma).
    - W 'clause' dostosuj treść zgody RODO/GDPR imiennie dla docelowej firmy w docelowym języku."""
 
 SECTION_DEFAULT_TITLES: dict[str, dict[str, str]] = {
@@ -67,6 +81,23 @@ SECTION_DEFAULT_TITLES: dict[str, dict[str, str]] = {
     "clause": {"pl": "Klauzula RODO", "en": "GDPR Clause"},
 }
 
+_FEW_SHOT_STYLE_EXAMPLES: dict[str, str] = {
+    "pl": (
+        "\n=== PRZYKŁAD STYLU (PRZED -> PO) ===\n"
+        'Słabo (ogólnik): "Odpowiedzialny za pisanie API w Pythonie i pracę z bazą danych."\n'
+        'Dobrze (konkret): "Zaprojektowałem i wdrożyłem asynchroniczne REST API w FastAPI '
+        "z kolejką zadań PostgreSQL (FOR UPDATE SKIP LOCKED), automatyzując przetwarzanie "
+        'zgłoszeń i eliminując duplikaty."\n'
+    ),
+    "en": (
+        "\n=== STYLE EXAMPLE (BEFORE -> AFTER) ===\n"
+        'Weak (vague): "Responsible for building Python APIs and working with databases."\n'
+        'Strong (concrete): "Designed and deployed an asynchronous FastAPI REST service backed '
+        "by a PostgreSQL job queue (FOR UPDATE SKIP LOCKED), automating intake processing and "
+        'eliminating duplicate records."\n'
+    ),
+}
+
 
 def build_cv_generation_system_prompt(
     custom_system_prompt: str | None,
@@ -75,13 +106,15 @@ def build_cv_generation_system_prompt(
     ai_section_ids: list[str],
     tailoring_mode: str,
     project_budget: int | None = None,
+    target_pages: int | None = None,
+    include_match_report: bool = True,
 ) -> str:
     """Assemble final system prompt combining user-editable editorial base and JSON contract."""
     base_prompt = (custom_system_prompt or "").strip() or DEFAULT_CV_GENERATION_SYSTEM_PROMPT
-    lang_label = "English (en)" if target_language == "en" else "Polski (pl)"
+    lang_key = "en" if target_language == "en" else "pl"
+    lang_label = "English (en)" if lang_key == "en" else "Polski (pl)"
     sections_list_str = ", ".join(ai_section_ids) if ai_section_ids else "(brak)"
 
-    mode_rule = ""
     if tailoring_mode == "targeted_summary_keywords":
         mode_rule = (
             "3. TRYB CELOWANY (targeted_summary_keywords): Możesz modyfikować WYŁĄCZNIE sekcje "
@@ -93,13 +126,14 @@ def build_cv_generation_system_prompt(
             "bazowym kandydata i wymaganiami oferty.\n"
         )
 
-    projects_rule = ""
+    extra_rules: list[str] = []
     next_rule_idx = 4
+
     if ("projects" in ai_section_ids or project_budget is not None) and (
         tailoring_mode != "targeted_summary_keywords"
     ):
         limit = project_budget or 3
-        projects_rule = (
+        extra_rules.append(
             f"{next_rule_idx}. SELEKCJA I ZWIĘZŁOŚĆ PROJEKTÓW ('projects'): Wybierz TYLKO "
             f"1–{limit} najbardziej trafnych projektów pod tę ofertę (chyba że "
             "'custom_instructions' wskazuje inaczej) i pomiń projekty poboczne. "
@@ -109,16 +143,46 @@ def build_cv_generation_system_prompt(
         )
         next_rule_idx += 1
 
+    if target_pages is not None:
+        page_hint = (
+            "zwięźle i gęsto informacyjnie, aby całe CV zmieściło się na 1 stronie A4"
+            if target_pages == 1
+            else "klarownie i z umiarem, aby całe CV zamknęło się w 2 stronach A4 bez krótkich wdów"
+        )
+        extra_rules.append(
+            f"{next_rule_idx}. BUDŻET STRON ({target_pages} str.): Pisz {page_hint}.\n"
+        )
+        next_rule_idx += 1
+
+    match_rule = ""
+    if include_match_report:
+        match_rule = (
+            f"{next_rule_idx}. ANALIZA DOPASOWANIA PRZED SYNTEZĄ ('match_report'): "
+            "Wypełnij obiekt 'match_report' PRZED sekcjami CV (wszystkie teksty w języku polskim "
+            "dla UI): oszacuj realny wynik dopasowania 'overall_score' (0–100), opisz w 1–2 "
+            "zdaniach strategię pozycjonowania ('positioning_summary'), wypisz dopasowane słowa "
+            "kluczowe ATS ('matched_keywords'), wskaż rzeczywiste luki ('missing_requirements'), "
+            "zmapuj 4–8 kluczowych wymagań oferty na konkretne dowody z bazy wiedzy "
+            "('requirement_mappings') oraz dodaj 2–3 konkretne rekomendacje ('recommendations').\n"
+        )
+        next_rule_idx += 1
+
+    match_field_doc = (
+        '  "match_report": { ...analiza dopasowania... },\n' if include_match_report else ""
+    )
+
     technical_contract = (
-        "\n\n=== KONTRAKT TECHNICZNY WYJŚCIA (NIEMODYFIKOWALNY) ===\n"
-        f"1. JĘZYK WYJŚCIA: Cała wygenerowana treść (tytuły sekcji, opisy, punkty, klauzula) "
-        f"MUSI być w języku: {lang_label}.\n"
+        f"{_FEW_SHOT_STYLE_EXAMPLES[lang_key]}"
+        "\n=== KONTRAKT TECHNICZNY WYJŚCIA (NIEMODYFIKOWALNY) ===\n"
+        f"1. JĘZYK WYJŚCIA SEKCJI CV: Cała wygenerowana treść CV (tytuły sekcji, opisy, punkty, "
+        f"klauzula) MUSI być w języku: {lang_label}.\n"
         "2. DOKŁADNA LISTA SEKCJI DO ZWRÓCENIA: W tablicy 'sections' zwróć WYŁĄCZNIE "
         f"sekcje o następujących ID (zachowaj ich dokładne 'id' oraz 'type'): "
         f"[{sections_list_str}]. "
         "NIGDY nie zwracaj w odpowiedzi sekcji oznaczonych jako 'raw', 'off' ani 'pagebreak'.\n"
         f"{mode_rule}"
-        f"{projects_rule}"
+        f"{''.join(extra_rules)}"
+        f"{match_rule}"
         f"{next_rule_idx}. INSTRUKCJA KANDYDATA: Jeśli w prompcie użytkownika znajduje się sekcja "
         "'KRÓTKA INSTRUKCJA KANDYDATA DLA TEGO CV', nadaj jej wysoki priorytet przy kształtowaniu "
         "treści sekcji AI, jednak nigdy nie łam zasad rzetelności faktów ani schematu JSON.\n"
@@ -126,6 +190,7 @@ def build_cv_generation_system_prompt(
         "poprawny obiekt JSON (bez bloków markdown ```json ani komentarzy) zgodny ze schematem "
         "CVTailoredLLMOutput:\n"
         "{\n"
+        f"{match_field_doc}"
         '  "job_title": string | null,\n'
         '  "sections": [ ...obiekty sekcji zachowujące dokładną strukturę pól wejściowych... ]\n'
         "}"
@@ -166,9 +231,14 @@ def build_cv_generation_user_prompt(
     custom_instructions: str | None,
     tailoring_mode: str,
     project_budget: int | None = None,
+    context_window: int = 32768,
 ) -> str:
-    """Build structured JSON-serialized user prompt for CV tailoring."""
-    max_desc_chars = 1500 if tailoring_mode == "targeted_summary_keywords" else 2500
+    """Build structured JSON-serialized user prompt ordered for implicit prompt caching."""
+    if context_window <= 16384:
+        max_desc_chars = 1500 if tailoring_mode == "targeted_summary_keywords" else 2500
+    else:
+        max_desc_chars = 4000 if tailoring_mode == "targeted_summary_keywords" else 12000
+
     raw_desc = str((raw_payload or {}).get("description_text") or "")
     cleaned_desc = prepare_description_for_llm(raw_desc, max_chars=max_desc_chars)
 
@@ -189,9 +259,9 @@ def build_cv_generation_user_prompt(
 
     requirements_json = json.dumps(effective_requirements, ensure_ascii=False, indent=2)
     ai_sections_json = json.dumps(ai_sections, ensure_ascii=False, indent=2)
-
     lang_label = "English (en)" if target_language == "en" else "Polski (pl)"
 
+    # Static prefix first (job offer + readonly candidate profile) for prompt caching
     parts: list[str] = [
         "=== CELOWANA OFERTA PRACY ===",
         f"Stanowisko docelowe: {role}",
@@ -202,18 +272,18 @@ def build_cv_generation_user_prompt(
         f"Oczyszczony opis oferty:\n{cleaned_desc or '(brak opisu)'}",
     ]
 
-    cleaned_instruction = (custom_instructions or "").strip()
-    if cleaned_instruction:
-        parts.append(
-            "\n=== KRÓTKA INSTRUKCJA KANDYDATA DLA TEGO CV (WYSOKI PRIORYTET) ===\n"
-            f"{cleaned_instruction}"
-        )
-
     if readonly_sections:
         readonly_json = json.dumps(readonly_sections, ensure_ascii=False, indent=2)
         parts.append(
             "\n=== PROFIL KANDYDATA (KONTEKST TYLKO DO ODCZYTU — ŹRÓDŁO FAKTÓW) ===\n"
             f"{readonly_json}"
+        )
+
+    cleaned_instruction = (custom_instructions or "").strip()
+    if cleaned_instruction:
+        parts.append(
+            "\n=== KRÓTKA INSTRUKCJA KANDYDATA DLA TEGO CV (WYSOKI PRIORYTET) ===\n"
+            f"{cleaned_instruction}"
         )
 
     has_ai_projects = "projects" in ai_ids or any(
@@ -236,3 +306,189 @@ def build_cv_generation_user_prompt(
     parts.append(f"\n=== SEKCJE DO DOSTOSOWANIA I ZWRÓCENIA W JSON ===\n{ai_sections_json}")
 
     return "\n".join(parts)
+
+
+def build_page_compression_prompts(
+    *,
+    target_language: str,
+    current_pages: int,
+    target_pages: int,
+    role: str,
+    company: str,
+    ai_sections: list[dict[str, Any]],
+) -> tuple[str, str]:
+    """Build system and user prompts for a single-pass Typst page-budget compression."""
+    lang_label = "English (en)" if target_language == "en" else "Polski (pl)"
+    ai_ids = [str(s.get("id") or s.get("type") or "") for s in ai_sections]
+
+    system_prompt = (
+        "Jesteś ekspertem ds. zwięzłego redagowania CV IT. Twoje jedyne zadanie to "
+        f"skrócenie przekazanych sekcji CV tak, aby dokument zmieścił się w {target_pages} "
+        f"stronie/stronach A4 (obecnie zajmuje {current_pages} str.).\n\n"
+        "ZASADY KOMPRESJI:\n"
+        f"1. JĘZYK: Zachowaj ściśle język {lang_label}.\n"
+        "2. ZERO HALUCYNACJI: Nie zmieniaj firm, stanowisk, dat, nazw projektów ani nie "
+        "dodawaj żadnych nowych faktów czy technologii.\n"
+        "3. ZACHOWAJ SŁOWA KLUCZOWE ATS: Usuwaj zbędne słowa, powtórzenia i przydługie wstępy, "
+        "skracając najdłuższe opisy i punkty o ok. 20–30%, ale zachowaj konkretne technologie "
+        "i mierzalne efekty kluczowe dla stanowiska.\n"
+        f"4. Zwróć WYŁĄCZNIE sekcje o ID [{', '.join(ai_ids)}] w formacie JSON:\n"
+        '{"job_title": string | null, "sections": [...]}'
+    )
+
+    sections_json = json.dumps(ai_sections, ensure_ascii=False, indent=2)
+    user_prompt = (
+        f"Stanowisko docelowe: {role} w {company}\n"
+        f"Aktualna liczba stron po kompilacji Typst: {current_pages}\n"
+        f"Docelowy budżet stron: {target_pages}\n\n"
+        f"=== SEKCJE DO SKRÓCENIA ===\n{sections_json}"
+    )
+    return system_prompt, user_prompt
+
+
+def build_block_refinement_prompts(
+    *,
+    target_language: str,
+    job_role: str,
+    job_company: str,
+    job_structured: dict[str, Any],
+    job_desc: str,
+    cand_name: str,
+    cand_sections: list[dict[str, Any]],
+    other_cv_sections: list[dict[str, Any]],
+    target_block: dict[str, Any],
+    instruction: str,
+    item_index: int | None = None,
+    conversation_history: list[dict[str, str]] | None = None,
+) -> tuple[str, str]:
+    """Build language-aware, cache-friendly prompts for inline single-block refinement."""
+    lang_key = "en" if target_language == "en" else "pl"
+    lang_label = "English (en)" if lang_key == "en" else "Polski (pl)"
+
+    item_rule = ""
+    if item_index is not None:
+        item_rule = (
+            f"5. ZAKRES EDYCJI (POJEDYNCZY WPIS #{item_index + 1}): Modyfikuj WYŁĄCZNIE element "
+            f"pod indeksem {item_index} (0-based) w tablicy 'items'. Pozostałe elementy tablicy "
+            "'items' MUSZĄ pozostać identyczne co do znaku i w tej samej kolejności.\n"
+        )
+
+    system_prompt = (
+        "Jesteś starszym rekruterem technicznym IT i redaktorem CV ATS. "
+        "Udoskonal pojedynczą sekcję CV zgodnie z instrukcją kandydata i wymaganiami oferty.\n\n"
+        "KRYTYCZNE ZASADY:\n"
+        f"1. JĘZYK WYJŚCIA SEKCJI: Cała treść pola 'block' MUSI być ściśle w języku: {lang_label} "
+        "(nawet jeśli instrukcja kandydata zawiera pojedyncze angielskie/polskie słowa).\n"
+        "2. ZERO HALUCYNACJI: Jedynym źródłem faktów jest Baza Wiedzy Kandydata. Nigdy nie "
+        "wymyślaj firm, dat, projektów ani technologii nieobecnych w bazie wiedzy.\n"
+        "3. SPÓJNOŚĆ Z RESZTĄ CV: Sprawdź sekcję 'POZOSTAŁE SEKCJE AKTUALNEGO CV', aby zachować "
+        "spójną narrację i nie powtarzać tych samych fraz ani nie powoływać się na odrzucone "
+        "projekty.\n"
+        "4. WARSZTAT XYZ / ANTI-SLOP: Pisz konkretnie, bez pustych klisz AI, używaj mocnych "
+        "czasowników akcji i zachowaj dokładną strukturę schematu sekcji (niepuste 'id', 'type', "
+        "'title').\n"
+        f"{item_rule}"
+        "Zwróć WYŁĄCZNIE poprawny JSON w formacie:\n"
+        "{\n"
+        '  "change_explanation": "1-2 zdania po polsku wyjaśniające co zmieniono i dlaczego",\n'
+        '  "block": { ...kompletny obiekt poprawionej sekcji... }\n'
+        "}"
+    )
+
+    # Cache-friendly static prefix: job offer + candidate knowledge base
+    job_structured_json = json.dumps(job_structured, ensure_ascii=False, indent=2)
+    parts: list[str] = [
+        "=== OFERTA PRACY ===",
+        f"Stanowisko: {job_role}",
+        f"Firma: {job_company}",
+        f"Wymagania strukturalne (JSON):\n{job_structured_json}",
+        f"Opis oferty:\n{job_desc or '(brak opisu)'}",
+        "\n=== BAZA WIEDZY KANDYDATA (ŹRÓDŁO FAKTÓW) ===",
+        f"Kandydat: {cand_name}",
+        json.dumps(cand_sections, ensure_ascii=False, indent=2),
+    ]
+
+    if other_cv_sections:
+        parts.append(
+            "\n=== POZOSTAŁE SEKCJE AKTUALNEGO CV (KONTEKST SPÓJNOŚCI — NIE ZWRACAJ ICH) ===\n"
+            + json.dumps(other_cv_sections, ensure_ascii=False, indent=2)
+        )
+
+    parts.append(
+        "\n=== CURRENT CV SECTION BLOCK TO REFINE ===\n"
+        + json.dumps(target_block, ensure_ascii=False, indent=2)
+    )
+
+    if conversation_history:
+        history_lines = [
+            f"- Tura {idx + 1}: instrukcja='{turn.get('instruction', '')}' -> "
+            f"zmiana='{turn.get('change_summary', '')}'"
+            for idx, turn in enumerate(conversation_history)
+        ]
+        parts.append(
+            "\n=== HISTORIA POPRZEDNICH POPRAWEK TEJ SEKCJI ===\n" + "\n".join(history_lines)
+        )
+
+    scope_note = (
+        f" (ZMODYFIKUJ TYLKO WPIS INDEKS {item_index}, RESZTĘ ZOSTAW BEZ ZMIAN)"
+        if item_index is not None
+        else ""
+    )
+    parts.append(f"\n=== CANDIDATE INSTRUCTION ==={scope_note}\n{instruction}")
+
+    return system_prompt, "\n".join(parts)
+
+
+def build_visual_audit_prompts(
+    *,
+    job_role: str,
+    job_company: str,
+    job_structured: dict[str, Any],
+    job_desc: str,
+    layout_schema: dict[str, Any],
+    page_count: int,
+    has_pdf_attachment: bool,
+) -> tuple[str, str]:
+    """Build prompts for recruiter-perspective visual & content CV audit."""
+    pdf_note = (
+        "W załączniku otrzymujesz wyrenderowany plik PDF tego CV. Oceń zarówno jego wygląd "
+        "wizualny (gęstość tekstu, ściany tekstu, sieroty/wdowy na ostatniej stronie, "
+        "hierarchię, czytelność w 6-sekundowym skanie rekrutera), jak i merytoryczne dopasowanie "
+        "do oferty."
+        if has_pdf_attachment
+        else "Oceń strukturę, objętość, czytelność i merytoryczne dopasowanie przekazanego CV "
+        "do oferty pracy (tryb tekstowo-strukturalny bez załącznika PDF)."
+    )
+
+    system_prompt = (
+        "Jesteś wymagającym starszym rekruterem technicznym IT i Hiring Managerem. "
+        f"{pdf_note}\n\n"
+        "ZASADY AUDYTU:\n"
+        "1. Wszystkie teksty oceny (overall_verdict, strengths, issues) pisz po POLSKU.\n"
+        "2. Wskaż 2–4 realne mocne strony ('strengths') oraz 2–6 konkretnych, priorytetyzowanych "
+        "uwag ('issues' z severity: high/medium/low oraz category: layout/content/ats/clarity).\n"
+        "3. Dla każdej uwagi dotyczącej konkretnej sekcji podaj jej dokładne 'section_id' "
+        "(np. 'summary', 'skills', 'experience', 'projects') oraz gotową, konkretną instrukcję "
+        "'suggested_instruction' (po polsku), którą kandydat może jednym kliknięciem wysłać do AI "
+        "aby poprawić tę sekcję.\n"
+        "4. Bądź szczery i konkretny — bez lania wody. Zwróć WYŁĄCZNIE poprawny JSON."
+    )
+
+    section_ids = [
+        str(s.get("id") or s.get("type") or "")
+        for s in (layout_schema.get("sections") or [])
+        if isinstance(s, dict) and str(s.get("type") or "") != "pagebreak"
+    ]
+
+    user_prompt = (
+        "=== OFERTA PRACY ===\n"
+        f"Stanowisko: {job_role}\n"
+        f"Firma: {job_company}\n"
+        f"Wymagania strukturalne:\n{json.dumps(job_structured, ensure_ascii=False, indent=2)}\n"
+        f"Opis oferty:\n{job_desc or '(brak opisu)'}\n\n"
+        "=== METADANE DOKUMENTU CV ===\n"
+        f"Liczba stron PDF: {page_count}\n"
+        f"Dostępne section_id w CV: {', '.join(section_ids)}\n"
+        f"Struktura CV (JSON):\n{json.dumps(layout_schema, ensure_ascii=False, indent=2)}"
+    )
+    return system_prompt, user_prompt

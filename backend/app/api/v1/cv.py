@@ -24,6 +24,8 @@ from app.schemas.cv import (
     CVVersionRead,
     CVVersionUpdate,
     CVVersionWithJobRead,
+    CVVisualAuditRequest,
+    CVVisualAuditResponse,
 )
 from app.services.cv_generator import cv_generator
 from app.services.typst_compiler import TypstCompilationError, typst_compiler
@@ -110,7 +112,10 @@ async def preview_cv(
     cv_data = await _resolve_cv_data(request, db)
 
     try:
-        svg_pages = typst_compiler.compile_to_svg(cv_data)
+        svg_pages = typst_compiler.compile_to_svg(
+            cv_data,
+            section_only=request.section_only,
+        )
         return CVPreviewResponse(
             svg_pages=svg_pages,
             svg_content="\n".join(svg_pages),
@@ -269,7 +274,7 @@ async def update_cv_version(
 
     update_dict = update_data.model_dump(exclude_unset=True)
     for field, value in update_dict.items():
-        if field == "layout_schema" and hasattr(value, "model_dump"):
+        if field in ("layout_schema", "match_report") and hasattr(value, "model_dump"):
             value = value.model_dump(mode="json")
         setattr(version, field, value)
 
@@ -353,6 +358,7 @@ async def duplicate_cv_version(
         is_active=True,
         language=source.language,
         layout_schema=cloned_layout,
+        match_report=copy.deepcopy(source.match_report),
         change_summary=f"Utworzono na podstawie {source_label}",
     )
     db.add(new_version)
@@ -384,13 +390,16 @@ async def refine_cv_block(
     payload: CVRefineBlockRequest,
     db: AsyncSession = Depends(get_db_session),
 ) -> CVRefineBlockResponse:
-    """Apply inline AI refinement prompt to a specific block and commit changes."""
-    refined_raw, updated_version = await cv_generator.refine_block(
+    """Apply inline AI refinement prompt to a specific block (or preview diff before commit)."""
+    refined_raw, updated_version, change_explanation, applied = await cv_generator.refine_block(
         cv_version_id=cv_version_id,
         block_id=payload.block_id,
         instruction=payload.instruction,
         db=db,
         current_block=payload.current_block,
+        preview_only=payload.preview_only,
+        item_index=payload.item_index,
+        conversation_history=payload.conversation_history,
         llm_provider=payload.llm_provider,
         llm_model=payload.llm_model,
         enable_thinking=payload.enable_thinking,
@@ -400,5 +409,25 @@ async def refine_cv_block(
     return CVRefineBlockResponse(
         block_id=payload.block_id,
         refined_block=refined_raw,
-        version=CVVersionRead.model_validate(updated_version),
+        change_explanation=change_explanation,
+        applied=applied,
+        version=CVVersionRead.model_validate(updated_version) if updated_version else None,
+    )
+
+
+@router.post(
+    "/{cv_version_id}/audit-visual",
+    response_model=CVVisualAuditResponse,
+    summary="Run multimodal PDF recruiter audit on a CV version",
+)
+async def audit_cv_visual(
+    cv_version_id: UUID,
+    payload: CVVisualAuditRequest = Body(default_factory=CVVisualAuditRequest),
+    db: AsyncSession = Depends(get_db_session),
+) -> CVVisualAuditResponse:
+    """Compile CV to PDF and run a recruiter visual and content audit via LLM."""
+    return await cv_generator.audit_cv_visual(
+        cv_version_id=cv_version_id,
+        request=payload,
+        db=db,
     )

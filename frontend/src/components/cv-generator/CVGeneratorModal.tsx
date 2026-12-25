@@ -243,6 +243,7 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
   const [customApiKey, setCustomApiKey] = useState("");
   const [customModel, setCustomModel] = useState("");
   const [language, setLanguage] = useState<"pl" | "en">("pl");
+  const [targetPages, setTargetPages] = useState<1 | 2 | null>(null);
   const [customInstructions, setCustomInstructions] = useState("");
   const [enableThinking, setEnableThinking] = useState(false);
   const [hasCustomSystemPrompt, setHasCustomSystemPrompt] = useState(false);
@@ -539,6 +540,7 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
         preset_id: selectedPresetId.trim() ? selectedPresetId : null,
         tailoring_mode: "full",
         language: language,
+        target_pages: targetPages,
         custom_instructions: customInstructions.trim() || null,
         llm_provider: providerValue,
         llm_model:
@@ -826,6 +828,43 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
               <option value="pl">Polski (PL)</option>
               <option value="en">Angielski (ENG)</option>
             </Select>
+
+            {/* Target Page Budget Selector */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+              <div>
+                <span className="text-xs font-semibold text-slate-700 dark:text-neutral-300">
+                  Docelowa objętość CV (budżet stron):
+                </span>
+                <p className="text-[11px] text-slate-500 dark:text-neutral-400">
+                  Gdy CV przekroczy wybrany limit, AI automatycznie skompresuje treść na podstawie kompilacji Typst.
+                </p>
+              </div>
+              <div className="inline-flex rounded-xl border border-slate-200 dark:border-transparent p-0.5 bg-slate-100 dark:bg-neutral-900 text-xs font-medium">
+                {(
+                  [
+                    { value: null, label: "Automatycznie" },
+                    { value: 1 as const, label: "1 strona" },
+                    { value: 2 as const, label: "2 strony" },
+                  ] as const
+                ).map((opt) => {
+                  const active = targetPages === opt.value;
+                  return (
+                    <button
+                      key={String(opt.value)}
+                      type="button"
+                      onClick={() => setTargetPages(opt.value)}
+                      className={`px-3 py-1.5 rounded-lg transition-colors duration-150 select-none whitespace-nowrap font-semibold cursor-pointer ${
+                        active
+                          ? "bg-brand-600 text-white shadow-none dark:bg-brand-600 dark:text-white"
+                          : "bg-transparent text-slate-600 hover:text-slate-900 dark:bg-transparent dark:text-neutral-400 dark:hover:text-white"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
 
           {/* 4. Short Per-CV Instructions (Prominent Placement Above Sections List) */}

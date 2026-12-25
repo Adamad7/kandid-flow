@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+import base64
 import copy
-import json
 import logging
 import re
 from typing import TYPE_CHECKING, Any
@@ -37,14 +37,28 @@ from app.schemas.candidate import (
     TrainingsSectionBlock,
     build_strict_llm_schema,
 )
-from app.schemas.cv import CVGenerateRequest, CVLayoutSchema, CVTailoredLLMOutput
+from app.schemas.cv import (
+    CVGenerateRequest,
+    CVLayoutSchema,
+    CVMatchEvidence,
+    CVMatchReport,
+    CVMatchReportLLMOutput,
+    CVRefineTurn,
+    CVVisualAuditLLMOutput,
+    CVVisualAuditRequest,
+    CVVisualAuditResponse,
+)
 from app.services.cv_prompts import (
     SECTION_DEFAULT_TITLES,
+    build_block_refinement_prompts,
     build_cv_generation_system_prompt,
     build_cv_generation_user_prompt,
+    build_page_compression_prompts,
+    build_visual_audit_prompts,
 )
 from app.services.heuristic_job_parser import prepare_description_for_llm
 from app.services.llm_client import llm_client
+from app.services.typst_compiler import typst_compiler
 
 if TYPE_CHECKING:
     from app.schemas.settings import AITasksConfig
@@ -524,25 +538,170 @@ def _ground_summary_or_clause(
     }
 
 
+def _build_dynamic_cv_generation_schema(
+    ai_sections: list[dict[str, Any]],
+    *,
+    include_match_report: bool = True,
+) -> dict[str, Any]:
+    """Build an inlined strict JSON schema restricted solely to active AI section types."""
+    seen_types: list[str] = []
+    for sec in ai_sections:
+        if not isinstance(sec, dict):
+            continue
+        sec_type = str(sec.get("type") or sec.get("id") or "custom")
+        if sec_type not in seen_types:
+            seen_types.append(sec_type)
+
+    section_schemas: list[dict[str, Any]] = []
+    for sec_type in seen_types:
+        model_cls = _BLOCK_MODEL_MAP.get(sec_type, CustomSectionBlock)
+        section_schemas.append(build_strict_llm_schema(model_cls))
+
+    if not section_schemas:
+        section_schemas.append(build_strict_llm_schema(CustomSectionBlock))
+
+    items_schema: dict[str, Any] = (
+        section_schemas[0] if len(section_schemas) == 1 else {"anyOf": section_schemas}
+    )
+
+    properties: dict[str, Any] = {}
+    required: list[str] = []
+    if include_match_report:
+        properties["match_report"] = build_strict_llm_schema(CVMatchReportLLMOutput)
+        required.append("match_report")
+
+    properties["job_title"] = {"anyOf": [{"type": "string"}, {"type": "null"}]}
+    required.append("job_title")
+    properties["sections"] = {"type": "array", "items": items_schema}
+    required.append("sections")
+
+    return {
+        "type": "object",
+        "properties": properties,
+        "required": required,
+    }
+
+
+def _collect_candidate_skill_evidence(
+    base_sec: dict[str, Any],
+    all_baseline_sections: list[dict[str, Any]] | None = None,
+) -> tuple[dict[str, str], str]:
+    """Collect canonical candidate skill map and lowercased full-profile evidence text."""
+    canonical_skills: dict[str, str] = {}
+    for item in base_sec.get("items") or []:
+        if isinstance(item, dict):
+            for raw_sk in item.get("skills") or []:
+                if isinstance(raw_sk, str | int | float):
+                    cleaned = str(raw_sk).strip()
+                    if cleaned:
+                        canonical_skills.setdefault(cleaned.lower(), cleaned)
+        elif isinstance(item, str) and item.strip():
+            cleaned = item.strip()
+            canonical_skills.setdefault(cleaned.lower(), cleaned)
+
+    evidence_chunks: list[str] = []
+    for sec in all_baseline_sections or [base_sec]:
+        if not isinstance(sec, dict):
+            continue
+        sec_content = sec.get("content")
+        if isinstance(sec_content, str) and sec_content.strip():
+            evidence_chunks.append(sec_content)
+        for item in sec.get("items") or []:
+            if isinstance(item, str):
+                evidence_chunks.append(item)
+            elif isinstance(item, dict):
+                for field in (
+                    "name",
+                    "title",
+                    "role",
+                    "position",
+                    "description",
+                    "category",
+                    "issuer",
+                    "field_of_study",
+                ):
+                    val = item.get(field)
+                    if isinstance(val, str) and val.strip():
+                        evidence_chunks.append(val)
+                for list_field in ("skills", "technologies", "highlights"):
+                    vals = item.get(list_field)
+                    if isinstance(vals, list):
+                        for entry in vals:
+                            if isinstance(entry, str | int | float):
+                                text = str(entry).strip()
+                                if text:
+                                    evidence_chunks.append(text)
+                                    if list_field in ("skills", "technologies"):
+                                        canonical_skills.setdefault(text.lower(), text)
+
+    return canonical_skills, " ".join(evidence_chunks).lower()
+
+
+def _is_skill_grounded(
+    skill: str,
+    canonical_skills: dict[str, str],
+    evidence_text_lower: str,
+) -> bool:
+    """Return True if a skill is directly backed by the candidate's baseline profile."""
+    low = skill.strip().lower()
+    if not low:
+        return False
+    if low in canonical_skills:
+        return True
+    # Check if skill matches a known canonical skill token or appears in profile evidence
+    for known_low in canonical_skills:
+        if len(low) >= 2 and re.search(
+            rf"(?<![A-Za-z0-9_]){re.escape(low)}(?![A-Za-z0-9_])", known_low
+        ):
+            return True
+        if len(known_low) >= 2 and re.search(
+            rf"(?<![A-Za-z0-9_]){re.escape(known_low)}(?![A-Za-z0-9_])", low
+        ):
+            return True
+    if len(low) >= 2 and re.search(
+        rf"(?<![A-Za-z0-9_]){re.escape(low)}(?![A-Za-z0-9_])",
+        evidence_text_lower,
+    ):
+        return True
+    return False
+
+
 def _ground_skills(
     base_sec: dict[str, Any],
     matching_tailored: dict[str, Any],
     target_language: str,
+    *,
+    all_baseline_sections: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Normalize and validate skills categories and deduplicated skill lists."""
+    """Normalize, deduplicate, and factually ground skills against candidate profile evidence."""
     raw_items = matching_tailored.get("items")
     normalized_items: list[dict[str, Any]] = []
     default_cat = "Skills" if target_language == "en" else "Umiejętności"
 
+    canonical_skills, evidence_text_lower = _collect_candidate_skill_evidence(
+        base_sec, all_baseline_sections
+    )
+    enforce_grounding = bool(canonical_skills or evidence_text_lower.strip())
+
+    def _filter_skill_list(raw_list: list[str]) -> list[str]:
+        clean_skills: list[str] = []
+        seen_sk: set[str] = set()
+        for sk in raw_list:
+            low = sk.lower()
+            if low in seen_sk:
+                continue
+            if enforce_grounding and not _is_skill_grounded(
+                sk, canonical_skills, evidence_text_lower
+            ):
+                continue
+            seen_sk.add(low)
+            clean_skills.append(canonical_skills.get(low, sk))
+        return clean_skills
+
     if isinstance(raw_items, list) and raw_items:
         if all(isinstance(x, str) for x in raw_items):
-            deduped: list[str] = []
-            seen: set[str] = set()
-            for raw_sk in raw_items:
-                cleaned = raw_sk.strip()
-                if cleaned and cleaned.lower() not in seen:
-                    seen.add(cleaned.lower())
-                    deduped.append(cleaned)
+            raw_list = [x.strip() for x in raw_items if x.strip()]
+            deduped = _filter_skill_list(raw_list)
             if deduped:
                 base_items = base_sec.get("items") or []
                 first_cat = (
@@ -559,24 +718,19 @@ def _ground_skills(
                     continue
                 cat = str(item.get("category") or "").strip() or default_cat
                 raw_sk = item.get("skills")
-                raw_list: list[str]
+                raw_list_item: list[str]
                 if isinstance(raw_sk, str):
-                    raw_list = [part.strip() for part in raw_sk.split(",") if part.strip()]
+                    raw_list_item = [part.strip() for part in raw_sk.split(",") if part.strip()]
                 elif isinstance(raw_sk, list):
-                    raw_list = [
+                    raw_list_item = [
                         str(s).strip()
                         for s in raw_sk
                         if isinstance(s, str | int | float) and str(s).strip()
                     ]
                 else:
-                    raw_list = []
+                    raw_list_item = []
 
-                clean_skills: list[str] = []
-                seen_sk: set[str] = set()
-                for sk in raw_list:
-                    if sk.lower() not in seen_sk:
-                        seen_sk.add(sk.lower())
-                        clean_skills.append(sk)
+                clean_skills = _filter_skill_list(raw_list_item)
                 if clean_skills:
                     normalized_items.append({"category": cat, "skills": clean_skills})
 
@@ -1372,7 +1526,12 @@ class CVGeneratorService:
                 )
             elif sec_type == "skills":
                 sanitized_sections.append(
-                    _ground_skills(base_sec, matching_tailored, target_language)
+                    _ground_skills(
+                        base_sec,
+                        matching_tailored,
+                        target_language,
+                        all_baseline_sections=baseline_sections,
+                    )
                 )
             elif sec_type == "experience":
                 sanitized_sections.append(
@@ -1418,6 +1577,121 @@ class CVGeneratorService:
 
         return sanitized_sections
 
+    def _build_deterministic_match_report(
+        self,
+        job: JobOffer,
+        baseline_sections: list[dict[str, Any]],
+        *,
+        page_count: int | None = None,
+        target_pages: int | None = None,
+        page_budget_compressed: bool = False,
+    ) -> CVMatchReport:
+        """Compute deterministic ATS keyword match report when LLM report is unavailable."""
+        job_keywords = _extract_job_keywords(job)
+        dedup_kw: list[str] = []
+        seen: set[str] = set()
+        for kw in job_keywords:
+            low = kw.lower()
+            if low and low not in seen:
+                seen.add(low)
+                dedup_kw.append(kw)
+
+        _, evidence_text_lower = _collect_candidate_skill_evidence({}, baseline_sections)
+        matched: list[str] = []
+        missing: list[str] = []
+        mappings: list[CVMatchEvidence] = []
+
+        for kw in dedup_kw[:12]:
+            kw_low = kw.lower()
+            is_hit = len(kw_low) >= 2 and bool(
+                re.search(
+                    rf"(?<![A-Za-z0-9_]){re.escape(kw_low)}(?![A-Za-z0-9_])",
+                    evidence_text_lower,
+                )
+            )
+            if is_hit:
+                matched.append(kw)
+                mappings.append(
+                    CVMatchEvidence(
+                        requirement=kw,
+                        evidence="Potwierdzone w bazie wiedzy kandydata.",
+                        status="matched",
+                    )
+                )
+            else:
+                missing.append(kw)
+                mappings.append(
+                    CVMatchEvidence(
+                        requirement=kw,
+                        evidence="Brak bezpośredniej wzmianki w profilu bazowym.",
+                        status="missing",
+                    )
+                )
+
+        total = len(matched) + len(missing)
+        score = round((len(matched) / total) * 100) if total > 0 else 70
+        role = job.role_title or "docelowe stanowisko"
+        company = job.company_name or "pracodawcy"
+
+        return CVMatchReport(
+            overall_score=max(0, min(100, score)),
+            positioning_summary=(
+                f"CV dopasowane do roli {role} w {company} na podstawie pokrycia "
+                f"{len(matched)}/{total} kluczowych wymagań."
+                if total > 0
+                else f"CV przygotowane pod rolę {role} w {company}."
+            ),
+            matched_keywords=matched[:12],
+            missing_requirements=missing[:8],
+            requirement_mappings=mappings[:8],
+            recommendations=(
+                [
+                    f"Rozważ uzupełnienie profilu o doświadczenie z: {', '.join(missing[:3])}."
+                    if missing
+                    else (
+                        "Dobre pokrycie słów kluczowych — skup się na konkretnych "
+                        "przykładach na rozmowie."
+                    )
+                ]
+            ),
+            page_count=page_count,
+            target_pages=target_pages if target_pages in (1, 2) else None,
+            page_budget_compressed=page_budget_compressed,
+        )
+
+    @staticmethod
+    def _compile_page_count(layout: CVLayoutSchema) -> int | None:
+        """Safely compile layout via Typst to measure resulting page count."""
+        try:
+            svg_pages = typst_compiler.compile_to_svg(layout)
+            return max(1, len(svg_pages))
+        except Exception as err:
+            logger.debug("Typst page count probe skipped: %s", err)
+            return None
+
+    def _resolve_task_timeout(
+        self,
+        enable_thinking: bool | None,
+        task_cfg: Any,
+        provider: str | None,
+    ) -> float:
+        """Compute effective LLM request timeout based on task thinking configuration."""
+        if enable_thinking is not None:
+            thinking_enabled = bool(enable_thinking)
+        elif provider in ("local", "ollama"):
+            thinking_enabled = bool(task_cfg.local_model.enable_thinking)
+        elif provider in ("api", "gemini", "openai"):
+            thinking_enabled = bool(task_cfg.cloud_model.enable_thinking)
+        elif task_cfg.routing_mode == "local":
+            thinking_enabled = bool(task_cfg.local_model.enable_thinking)
+        elif task_cfg.routing_mode == "cloud":
+            thinking_enabled = bool(task_cfg.cloud_model.enable_thinking)
+        else:
+            thinking_enabled = bool(
+                task_cfg.local_model.enable_thinking or task_cfg.cloud_model.enable_thinking
+            )
+        return 300.0 if thinking_enabled else 180.0
+
     def _resolve_effective_timeout(
         self,
         request: CVGenerateRequest,
@@ -1425,22 +1699,11 @@ class CVGeneratorService:
         provider: str | None,
     ) -> float:
         """Compute effective LLM request timeout based on thinking configuration."""
-        cv_gen_cfg = tasks_cfg.cv_generation
-        if request.enable_thinking is not None:
-            thinking_enabled = bool(request.enable_thinking)
-        elif provider in ("local", "ollama"):
-            thinking_enabled = cv_gen_cfg.local_model.enable_thinking
-        elif provider in ("api", "gemini", "openai"):
-            thinking_enabled = cv_gen_cfg.cloud_model.enable_thinking
-        elif cv_gen_cfg.routing_mode == "local":
-            thinking_enabled = cv_gen_cfg.local_model.enable_thinking
-        elif cv_gen_cfg.routing_mode == "cloud":
-            thinking_enabled = cv_gen_cfg.cloud_model.enable_thinking
-        else:
-            thinking_enabled = (
-                cv_gen_cfg.local_model.enable_thinking or cv_gen_cfg.cloud_model.enable_thinking
-            )
-        return 300.0 if thinking_enabled else 180.0
+        return self._resolve_task_timeout(
+            request.enable_thinking,
+            tasks_cfg.cv_generation,
+            provider,
+        )
 
     async def generate_tailored_cv(
         self,
@@ -1544,6 +1807,15 @@ class CVGeneratorService:
         # 5. Invoke LLM when AI sections are present, with resilient deterministic fallback
         used_fallback = False
         tailored_data: dict[str, Any]
+        raw_llm_match_report: dict[str, Any] | None = None
+        dynamic_schema = _build_dynamic_cv_generation_schema(
+            ai_sections,
+            include_match_report=True,
+        )
+        effective_ctx = await llm_client.get_effective_context_window(
+            task="cv_generation",
+            ai_model_id=request.ai_model_id,
+        )
 
         if ai_sections:
             system_prompt = build_cv_generation_system_prompt(
@@ -1552,6 +1824,8 @@ class CVGeneratorService:
                 ai_section_ids=ai_section_ids,
                 tailoring_mode=request.tailoring_mode,
                 project_budget=project_budget,
+                target_pages=request.target_pages,
+                include_match_report=True,
             )
             user_prompt = build_cv_generation_user_prompt(
                 role=role,
@@ -1566,6 +1840,7 @@ class CVGeneratorService:
                 custom_instructions=request.custom_instructions,
                 tailoring_mode=request.tailoring_mode,
                 project_budget=project_budget,
+                context_window=effective_ctx,
             )
             try:
                 llm_res = await llm_client.generate_json(
@@ -1578,7 +1853,7 @@ class CVGeneratorService:
                     timeout=effective_timeout,
                     api_key=request.api_key,
                     task="cv_generation",
-                    response_schema=CVTailoredLLMOutput.model_json_schema(),
+                    response_schema=dynamic_schema,
                     ai_model_id=request.ai_model_id,
                 )
                 if not isinstance(llm_res, dict) or not isinstance(llm_res.get("sections"), list):
@@ -1590,6 +1865,8 @@ class CVGeneratorService:
                     tailored_data = copy.deepcopy(deterministic_fallback)
                 else:
                     tailored_data = copy.deepcopy(llm_res)
+                    if isinstance(llm_res.get("match_report"), dict):
+                        raw_llm_match_report = copy.deepcopy(llm_res["match_report"])
             except Exception as llm_err:
                 logger.warning(
                     "LLM CV generation failed for job %s, using deterministic fallback: %s",
@@ -1655,7 +1932,106 @@ class CVGeneratorService:
                 fallback_copy["styling"] = baseline_payload["styling"]
             validated_layout = CVLayoutSchema.model_validate(fallback_copy)
 
+        # 6b. Typst Page-Budget Feedback Loop (optional 1-pass compression)
+        page_count = self._compile_page_count(validated_layout)
+        page_budget_compressed = False
+        if (
+            request.target_pages is not None
+            and page_count is not None
+            and page_count > request.target_pages
+            and not used_fallback
+            and ai_sections
+        ):
+            ai_id_set = set(ai_section_ids)
+            current_ai_sections = [
+                sec.model_dump(mode="json")
+                for sec in validated_layout.sections
+                if str(getattr(sec, "id", "") or getattr(sec, "type", "")) in ai_id_set
+            ]
+            if current_ai_sections:
+                comp_sys, comp_user = build_page_compression_prompts(
+                    target_language=request.language,
+                    current_pages=page_count,
+                    target_pages=request.target_pages,
+                    role=role,
+                    company=company,
+                    ai_sections=current_ai_sections,
+                )
+                comp_schema = _build_dynamic_cv_generation_schema(
+                    current_ai_sections,
+                    include_match_report=False,
+                )
+                try:
+                    comp_res = await llm_client.generate_json(
+                        system_prompt=comp_sys,
+                        user_prompt=comp_user,
+                        fallback_data=None,
+                        provider=provider,
+                        model=request.llm_model,
+                        enable_thinking=False,
+                        timeout=min(effective_timeout, 120.0),
+                        api_key=request.api_key,
+                        task="cv_generation",
+                        response_schema=comp_schema,
+                        ai_model_id=request.ai_model_id,
+                    )
+                    if isinstance(comp_res, dict) and isinstance(comp_res.get("sections"), list):
+                        compressed_payload = validated_layout.model_dump(mode="json")
+                        compressed_sections = self._sanitize_and_ground_tailored_sections(
+                            active_sections,
+                            comp_res["sections"],
+                            job,
+                            request.tailoring_mode,
+                            section_mode_map=section_mode_map,
+                            target_language=request.language,
+                            custom_instructions=request.custom_instructions,
+                            max_projects=project_budget,
+                        )
+                        compressed_payload["sections"] = compressed_sections
+                        compressed_layout = CVLayoutSchema.model_validate(compressed_payload)
+                        new_page_count = self._compile_page_count(compressed_layout)
+                        validated_layout = compressed_layout
+                        if new_page_count is not None:
+                            page_count = new_page_count
+                        page_budget_compressed = True
+                except Exception as comp_err:
+                    logger.warning(
+                        "Typst page-budget compression pass failed for job %s: %s",
+                        job.id,
+                        comp_err,
+                    )
+
+        # 6c. Normalize Match Report (LLM-authored or deterministic fallback)
+        match_report_obj: CVMatchReport
+        if raw_llm_match_report and not used_fallback:
+            try:
+                parsed_llm_report = CVMatchReportLLMOutput.model_validate(raw_llm_match_report)
+                match_report_obj = CVMatchReport(
+                    **parsed_llm_report.model_dump(),
+                    page_count=page_count,
+                    target_pages=request.target_pages,
+                    page_budget_compressed=page_budget_compressed,
+                )
+            except ValidationError as report_err:
+                logger.warning("LLM match_report validation failed, using fallback: %s", report_err)
+                match_report_obj = self._build_deterministic_match_report(
+                    job,
+                    active_sections,
+                    page_count=page_count,
+                    target_pages=request.target_pages,
+                    page_budget_compressed=page_budget_compressed,
+                )
+        else:
+            match_report_obj = self._build_deterministic_match_report(
+                job,
+                active_sections,
+                page_count=page_count,
+                target_pages=request.target_pages,
+                page_budget_compressed=page_budget_compressed,
+            )
+
         layout_dump = validated_layout.model_dump(mode="json")
+        match_report_dump = match_report_obj.model_dump(mode="json")
 
         # 7. Race-safe versioning: lock parent JobOffer row before computing max version
         await db.execute(select(JobOffer).where(JobOffer.id == job.id).with_for_update())
@@ -1696,6 +2072,7 @@ class CVGeneratorService:
             is_active=True,
             language=request.language,
             layout_schema=layout_dump,
+            match_report=match_report_dump,
             change_summary=change_summary,
         )
 
@@ -1719,12 +2096,15 @@ class CVGeneratorService:
         instruction: str,
         db: AsyncSession,
         current_block: CandidateSectionBlock | None = None,
+        preview_only: bool = False,
+        item_index: int | None = None,
+        conversation_history: list[CVRefineTurn] | None = None,
         llm_provider: str = "default",
         llm_model: str | None = None,
-        enable_thinking: bool = True,
+        enable_thinking: bool | None = None,
         ai_model_id: UUID | None = None,
-    ) -> tuple[dict[str, Any], CVVersion]:
-        """Use LLM to refine an individual block in a CV version with full context and persist."""
+    ) -> tuple[dict[str, Any], CVVersion | None, str | None, bool]:
+        """Refine a CV section block with full context, grounding, and optional preview."""
         stmt = select(CVVersion).where(CVVersion.id == cv_version_id)
         result = await db.execute(stmt)
         cv_version = result.scalar_one_or_none()
@@ -1744,6 +2124,23 @@ class CVGeneratorService:
         res_cand = await db.execute(stmt_cand)
         candidate = res_cand.scalar_one_or_none()
 
+        from app.schemas.settings import AITasksConfig
+
+        stmt_settings = select(AppSettings).where(AppSettings.id == 1)
+        res_settings = await db.execute(stmt_settings)
+        app_setting = res_settings.scalar_one_or_none()
+        tasks_cfg = (
+            AITasksConfig.model_validate(app_setting.tasks_config)
+            if app_setting and app_setting.tasks_config
+            else AITasksConfig()
+        )
+
+        effective_ctx = await llm_client.get_effective_context_window(
+            task="cv_refinement",
+            ai_model_id=ai_model_id,
+        )
+        max_desc_chars = 2500 if effective_ctx <= 16384 else 8000
+
         job_role = (job.role_title if job else None) or "Target Role"
         job_company = (job.company_name if job else None) or "Target Company"
         job_structured = job.structured_data if job and job.structured_data else {}
@@ -1752,10 +2149,11 @@ class CVGeneratorService:
             if job and isinstance(job.raw_payload, dict)
             else ""
         )
-        job_desc = prepare_description_for_llm(raw_desc, max_chars=1500)
+        job_desc = prepare_description_for_llm(raw_desc, max_chars=max_desc_chars)
 
         cand_name = (candidate.full_name if candidate else None) or "Candidate"
         cand_sections = candidate.sections if candidate and candidate.sections else []
+        target_language = "en" if cv_version.language == "en" else "pl"
 
         if isinstance(cv_version.layout_schema, dict):
             layout = copy.deepcopy(cv_version.layout_schema)
@@ -1794,44 +2192,50 @@ class CVGeneratorService:
         )
         block_model_cls = _BLOCK_MODEL_MAP.get(target_type, CustomSectionBlock)
         block_schema = build_strict_llm_schema(block_model_cls)
+        refine_wrapper_schema: dict[str, Any] = {
+            "type": "object",
+            "properties": {
+                "change_explanation": {"type": "string"},
+                "block": block_schema,
+            },
+            "required": ["change_explanation", "block"],
+        }
 
-        system_prompt = (
-            "You are an ATS Resume Editor and Expert Career Strategist. Refine a single resume "
-            "section block according to the candidate's instructions, tailored specifically "
-            "for the target job offer.\n\n"
-            "CRITICAL FACTUAL INTEGRITY & GROUNDING RULES:\n"
-            "1. STRICT FACTUAL FIDELITY: The Candidate Knowledge Base is your sole source of truth "
-            "(ground truth). NEVER invent fake companies, fake job titles, fake dates, "
-            "fake projects, or technical skills not possessed by the candidate.\n"
-            "2. DO NOT HALLUCINATE: Never attribute work at the target hiring company to the "
-            "candidate's past history unless explicitly in their knowledge base.\n"
-            "3. STRATEGIC ATS TAILORING: Emphasize genuine candidate skills, achievements, and "
-            "keywords that match the job requirements (must-have, nice-to-have, tech stack).\n"
-            "4. SCHEMA INTEGRITY: Return the COMPLETE refined section block with exact 'id', "
-            "'type', non-empty 'title', and ALL internal fields ('items', 'content', etc.) "
-            "matching the target block schema. NEVER return an empty section, empty title, "
-            "or schema metadata.\n"
-            "5. Return ONLY a valid JSON object representing the refined section block."
-        )
+        other_cv_sections = [
+            sec
+            for sec in sections
+            if isinstance(sec, dict)
+            and str(sec.get("id") or sec.get("type") or "") != block_id
+            and str(sec.get("type") or sec.get("id") or "") != "pagebreak"
+        ]
 
-        job_structured_json = json.dumps(job_structured, ensure_ascii=False, indent=2)
-        cand_sections_json = json.dumps(cand_sections, ensure_ascii=False, indent=2)
-        target_block_json = json.dumps(target_block, ensure_ascii=False, indent=2)
+        original_items = target_block.get("items")
+        valid_item_index: int | None = None
+        if (
+            item_index is not None
+            and isinstance(original_items, list)
+            and 0 <= item_index < len(original_items)
+        ):
+            valid_item_index = item_index
 
-        user_prompt = (
-            "=== TARGET JOB OFFER ===\n"
-            f"Role: {job_role}\n"
-            f"Company: {job_company}\n"
-            f"Structured Requirements:\n{job_structured_json}\n"
-            f"Description Excerpt:\n{job_desc}\n\n"
-            "=== CANDIDATE KNOWLEDGE BASE (GROUND TRUTH) ===\n"
-            f"Candidate: {cand_name}\n"
-            f"Sections & Profile:\n{cand_sections_json}\n\n"
-            "=== CURRENT CV SECTION BLOCK TO REFINE ===\n"
-            f"{target_block_json}\n\n"
-            "=== CANDIDATE INSTRUCTION ===\n"
-            f"{instruction}\n\n"
-            "Refine the above section block JSON following all factual grounding rules."
+        history_dicts = [
+            {"instruction": turn.instruction, "change_summary": turn.change_summary}
+            for turn in (conversation_history or [])
+        ]
+
+        system_prompt, user_prompt = build_block_refinement_prompts(
+            target_language=target_language,
+            job_role=job_role,
+            job_company=job_company,
+            job_structured=job_structured,
+            job_desc=job_desc,
+            cand_name=cand_name,
+            cand_sections=cand_sections,
+            other_cv_sections=other_cv_sections,
+            target_block=target_block,
+            instruction=instruction,
+            item_index=valid_item_index,
+            conversation_history=history_dicts,
         )
 
         original_block = copy.deepcopy(target_block)
@@ -1840,20 +2244,33 @@ class CVGeneratorService:
         original_has_data = _has_meaningful_block_data(original_block, target_type)
 
         provider = llm_provider if llm_provider != "default" else None
+        effective_timeout = self._resolve_task_timeout(
+            enable_thinking,
+            tasks_cfg.cv_refinement,
+            provider,
+        )
 
+        change_explanation: str | None = None
         try:
-            refined = await llm_client.generate_json(
+            raw_refined = await llm_client.generate_json(
                 system_prompt=system_prompt,
                 user_prompt=user_prompt,
                 fallback_data=original_block,
                 provider=provider,
                 model=llm_model,
                 enable_thinking=enable_thinking,
-                timeout=60.0,
+                timeout=effective_timeout,
                 task="cv_refinement",
-                response_schema=block_schema,
+                response_schema=refine_wrapper_schema,
                 ai_model_id=ai_model_id,
             )
+            if isinstance(raw_refined, dict) and isinstance(raw_refined.get("block"), dict):
+                refined: Any = raw_refined["block"]
+                raw_expl = raw_refined.get("change_explanation")
+                if isinstance(raw_expl, str) and raw_expl.strip():
+                    change_explanation = raw_expl.strip()
+            else:
+                refined = raw_refined
         except Exception as e:
             logger.warning("LLM block refinement failed, preserving original block: %s", e)
             refined = copy.deepcopy(original_block)
@@ -1885,9 +2302,88 @@ class CVGeneratorService:
             if (not isinstance(refined_title, str) or not refined_title.strip()) and original_title:
                 candidate_block["title"] = original_title
 
+            # Lock sibling items when refining a single entry by item_index
+            if (
+                valid_item_index is not None
+                and isinstance(original_block.get("items"), list)
+                and isinstance(candidate_block.get("items"), list)
+                and valid_item_index < len(candidate_block["items"])
+            ):
+                merged_items = copy.deepcopy(original_block["items"])
+                merged_items[valid_item_index] = candidate_block["items"][valid_item_index]
+                candidate_block["items"] = merged_items
+
+            # Programmatic factual grounding against candidate profile / original block
+            kb_matching_base = next(
+                (
+                    sec
+                    for sec in cand_sections
+                    if isinstance(sec, dict)
+                    and str(sec.get("id") or sec.get("type") or "") == block_id
+                ),
+                None,
+            )
+            evidence_pool = [
+                original_block,
+                *(sec for sec in cand_sections if isinstance(sec, dict)),
+            ]
+            if target_type == "skills":
+                candidate_block = _ground_skills(
+                    original_block,
+                    candidate_block,
+                    target_language,
+                    all_baseline_sections=evidence_pool,
+                )
+            elif target_type == "experience":
+                candidate_block = _ground_experience(
+                    original_block,
+                    candidate_block,
+                    job_company,
+                    target_language,
+                )
+            elif target_type == "projects":
+                merged_proj_base = copy.deepcopy(original_block)
+                if kb_matching_base and isinstance(kb_matching_base.get("items"), list):
+                    existing_names = {
+                        str(p.get("name") or "").strip().lower()
+                        for p in (merged_proj_base.get("items") or [])
+                        if isinstance(p, dict)
+                    }
+                    extra_kb_items = [
+                        copy.deepcopy(p)
+                        for p in kb_matching_base["items"]
+                        if isinstance(p, dict)
+                        and str(p.get("name") or "").strip().lower() not in existing_names
+                    ]
+                    merged_proj_base["items"] = (
+                        list(merged_proj_base.get("items") or []) + extra_kb_items
+                    )
+                candidate_block = _ground_projects(
+                    merged_proj_base,
+                    candidate_block,
+                    target_language,
+                    custom_instructions=instruction,
+                    job=job,
+                    max_projects=max(
+                        len(original_block.get("items") or []),
+                        len(candidate_block.get("items") or []),
+                    )
+                    or None,
+                )
+            elif target_type == "education":
+                candidate_block = _ground_education(
+                    original_block, candidate_block, target_language
+                )
+            elif target_type == "certificates":
+                candidate_block = _ground_certificates(
+                    original_block, candidate_block, target_language
+                )
+            elif target_type == "languages":
+                candidate_block = _ground_languages(
+                    original_block, candidate_block, target_language
+                )
+
             try:
-                # Validate strictly against the target block class so malformed standard
-                # blocks never silently downgrade to CustomSectionBlock via union fallback.
                 validated_block = block_model_cls.model_validate(candidate_block)
                 refined_dict = validated_block.model_dump(mode="json")
                 if original_has_data and not _has_meaningful_block_data(refined_dict, target_type):
@@ -1908,7 +2404,8 @@ class CVGeneratorService:
                 )
                 refined_dict = _validated_original()
 
-        if target_idx >= 0 and did_apply_refinement:
+        applied = False
+        if not preview_only and target_idx >= 0 and did_apply_refinement:
             sections[target_idx] = refined_dict
             layout["sections"] = sections
             cv_version.layout_schema = layout
@@ -1916,8 +2413,135 @@ class CVGeneratorService:
             flag_modified(cv_version, "layout_schema")
             await db.commit()
             await db.refresh(cv_version)
+            applied = True
 
-        return refined_dict, cv_version
+        return refined_dict, (cv_version if applied else None), change_explanation, applied
+
+    async def audit_cv_visual(
+        self,
+        cv_version_id: UUID,
+        request: CVVisualAuditRequest,
+        db: AsyncSession,
+    ) -> CVVisualAuditResponse:
+        """Run a multimodal PDF (or structural fallback) recruiter audit on a CV version."""
+        stmt = select(CVVersion).where(CVVersion.id == cv_version_id)
+        result = await db.execute(stmt)
+        cv_version = result.scalar_one_or_none()
+        if not cv_version:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"CV Version with ID '{cv_version_id}' not found",
+            )
+
+        job: JobOffer | None = None
+        if cv_version.job_offer_id:
+            stmt_job = select(JobOffer).where(JobOffer.id == cv_version.job_offer_id)
+            res_job = await db.execute(stmt_job)
+            job = res_job.scalar_one_or_none()
+
+        effective_layout = (
+            request.layout_schema
+            if request.layout_schema is not None
+            else CVLayoutSchema.model_validate(cv_version.layout_schema)
+        )
+        layout_dict = effective_layout.model_dump(mode="json")
+
+        svg_pages = typst_compiler.compile_to_svg(effective_layout)
+        page_count = max(1, len(svg_pages))
+        pdf_bytes = typst_compiler.compile_to_pdf(effective_layout)
+        pdf_b64 = base64.b64encode(pdf_bytes).decode("ascii")
+
+        job_role = (job.role_title if job else None) or "Target Role"
+        job_company = (job.company_name if job else None) or "Target Company"
+        job_structured = job.structured_data if job and job.structured_data else {}
+        raw_desc = (
+            str(job.raw_payload.get("description_text") or "")
+            if job and isinstance(job.raw_payload, dict)
+            else ""
+        )
+        job_desc = prepare_description_for_llm(raw_desc, max_chars=8000)
+
+        audit_schema = build_strict_llm_schema(CVVisualAuditLLMOutput)
+        provider = request.llm_provider if request.llm_provider != "default" else None
+
+        used_multimodal_pdf = True
+        sys_prompt, user_prompt = build_visual_audit_prompts(
+            job_role=job_role,
+            job_company=job_company,
+            job_structured=job_structured,
+            job_desc=job_desc,
+            layout_schema=layout_dict,
+            page_count=page_count,
+            has_pdf_attachment=True,
+        )
+
+        raw_audit: Any = None
+        try:
+            raw_audit = await llm_client.generate_json(
+                system_prompt=sys_prompt,
+                user_prompt=user_prompt,
+                fallback_data=None,
+                provider=provider,
+                model=request.llm_model,
+                enable_thinking=request.enable_thinking,
+                timeout=180.0,
+                task="cv_refinement",
+                response_schema=audit_schema,
+                ai_model_id=request.ai_model_id,
+                attachments=[{"mime_type": "application/pdf", "data_base64": pdf_b64}],
+            )
+        except Exception as pdf_err:
+            logger.warning(
+                "Multimodal PDF audit failed for CV %s, retrying text/structural audit: %s",
+                cv_version_id,
+                pdf_err,
+            )
+            used_multimodal_pdf = False
+            sys_fallback, user_fallback = build_visual_audit_prompts(
+                job_role=job_role,
+                job_company=job_company,
+                job_structured=job_structured,
+                job_desc=job_desc,
+                layout_schema=layout_dict,
+                page_count=page_count,
+                has_pdf_attachment=False,
+            )
+            try:
+                raw_audit = await llm_client.generate_json(
+                    system_prompt=sys_fallback,
+                    user_prompt=user_fallback,
+                    fallback_data=None,
+                    provider=provider,
+                    model=request.llm_model,
+                    enable_thinking=request.enable_thinking,
+                    timeout=180.0,
+                    task="cv_refinement",
+                    response_schema=audit_schema,
+                    ai_model_id=request.ai_model_id,
+                )
+            except Exception as err:
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail=f"Nie udało się wykonać audytu CV przez model AI: {err}",
+                ) from err
+
+        try:
+            parsed = CVVisualAuditLLMOutput.model_validate(raw_audit)
+        except ValidationError as val_err:
+            logger.warning("Visual audit output failed validation: %s", val_err)
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Model AI zwrócił niepoprawny format odpowiedzi audytu CV.",
+            ) from val_err
+
+        return CVVisualAuditResponse(
+            overall_verdict=parsed.overall_verdict or "Audyt CV został zakończony.",
+            visual_score=parsed.visual_score,
+            page_count=page_count,
+            used_multimodal_pdf=used_multimodal_pdf,
+            strengths=parsed.strengths,
+            issues=parsed.issues,
+        )
 
 
 cv_generator = CVGeneratorService()

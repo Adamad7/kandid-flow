@@ -126,6 +126,7 @@ Versioned historical records of generated and tailored CVs.
 * `is_active`: `BOOLEAN NOT NULL DEFAULT TRUE`
 * `language`: `VARCHAR(10) NOT NULL DEFAULT 'pl'` (`pl`, `en`)
 * `layout_schema`: `JSONB NOT NULL` (dynamic array of CV blocks and contents validated via `CVLayoutSchema`)
+* `match_report`: `JSONB NULL` (structured job-match analysis, ATS keyword coverage, missing requirements, evidence mappings, and Typst page-budget metadata validated via `CVMatchReport`)
 * `change_summary`: `TEXT NULL` (e.g., *"Initial AI generation"*, *"Shortened project description"*)
 * `created_at`: `TIMESTAMPTZ DEFAULT NOW()`
 

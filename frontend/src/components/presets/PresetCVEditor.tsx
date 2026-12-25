@@ -181,7 +181,9 @@ export const PresetCVEditor: React.FC<PresetCVEditorProps> = ({
       headerControlsSlot={headerControlsSlot}
       jobOfferId={null}
       pdfFileName={pdfFileName}
-      saveLabel={activePreset ? "Zapisz szablon" : "Utwórz szablon"}
+      autoSave={Boolean(activePreset)}
+      autoSaveKey={`${title}|${language}`}
+      saveLabel="Utwórz szablon"
       onSave={handleSave}
       prefillCandidate={prefillCandidate}
     />
