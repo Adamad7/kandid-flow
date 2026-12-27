@@ -6,8 +6,12 @@ to stdout:
 - Denies direct host execution of Python/Node/dev binaries (including subshell
   wrappers like `sh -c` / `bash -c` and `python -m ...`).
 - Denies staging `.env` secret files via `git add`.
-- Requires `force_ask` (ignores Always Allow cache) for `git push`.
-- Requires `ask` for `BypassSandbox: true`.
+- Requires `force_ask` (ignores Always Allow cache) for `git push`, unless the
+  user's `lastUserInput` explicitly contains a push trigger phrase (`wrzuć na gita`
+  or `push to git`) and it is not a force-push.
+- Requires `ask` for `BypassSandbox: true`, except for non-force git network
+  commands (`git fetch`, `git pull`, `git push`) when explicitly triggered by
+  the user.
 """
 
 from __future__ import annotations
@@ -142,6 +146,50 @@ def is_secret_env_target(arg: str) -> bool:
     return False
 
 
+GIT_PUSH_TRIGGER_RE = re.compile(
+    r"\b(wrzu[ćc]\s+na\s+gita|push\s+to\s+git)\b", re.IGNORECASE
+)
+GIT_NETWORK_SUBCOMMANDS = frozenset({"fetch", "pull", "push"})
+GIT_FORCE_PUSH_FLAGS = frozenset(
+    {"-f", "--force", "--force-with-lease", "--force-if-includes"}
+)
+
+
+def is_explicit_git_push_request(last_user_input: str) -> bool:
+    """Return True if the user explicitly requested pushing changes to git."""
+    return bool(GIT_PUSH_TRIGGER_RE.search(last_user_input))
+
+
+def inspect_git_flags(command_line: str) -> tuple[bool, bool]:
+    """Return (is_safe_git_network_only, has_force_push) for a command line."""
+    try:
+        segments = split_command_segments(command_line)
+    except ValueError:
+        return False, False
+    if not segments:
+        return False, False
+
+    all_safe_network = True
+    has_force_push = False
+    for segment in segments:
+        exe, rest = extract_executable(segment)
+        if exe != "git":
+            all_safe_network = False
+            continue
+        subcmd, subargs = extract_git_subcommand(rest)
+        if subcmd not in GIT_NETWORK_SUBCOMMANDS:
+            all_safe_network = False
+        if subcmd == "push":
+            if any(
+                arg in GIT_FORCE_PUSH_FLAGS or arg.startswith("+")
+                for arg in subargs
+            ):
+                has_force_push = True
+                all_safe_network = False
+
+    return all_safe_network, has_force_push
+
+
 def inspect_command(command_line: str, depth: int = 0) -> tuple[str | None, str | None, bool]:
     """Return (forbidden_host_bin, secret_leak_reason, has_git_push)."""
     if depth > 4:
@@ -203,6 +251,9 @@ def main() -> int:
     args = payload.get("toolCall", {}).get("args", {})
     command_line = args.get("CommandLine", "")
     bypass_sandbox = bool(args.get("BypassSandbox", False))
+    last_user_input = str(payload.get("lastUserInput") or "")
+    explicit_push = is_explicit_git_push_request(last_user_input)
+    is_safe_git_network, has_force_push = inspect_git_flags(command_line)
 
     forbidden, secret_leak, has_git_push = inspect_command(command_line)
     if forbidden:
@@ -225,18 +276,16 @@ def main() -> int:
         print(json.dumps({"decision": "deny", "reason": secret_leak}))
         return 0
 
-    if has_git_push:
-        print(
-            json.dumps(
-                {
-                    "decision": "force_ask",
-                    "reason": "git push always requires explicit user confirmation.",
-                }
-            )
+    if has_git_push and (has_force_push or not explicit_push):
+        reason = (
+            "Force-push always requires explicit user confirmation."
+            if has_force_push
+            else "git push always requires explicit user confirmation."
         )
+        print(json.dumps({"decision": "force_ask", "reason": reason}))
         return 0
 
-    if bypass_sandbox:
+    if bypass_sandbox and not (explicit_push and is_safe_git_network):
         print(
             json.dumps(
                 {
