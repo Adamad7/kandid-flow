@@ -496,6 +496,8 @@ export interface RecruitmentEventRead extends RecruitmentEventBase {
 
 export type FontWeight = "regular" | "medium" | "semibold" | "bold";
 
+export type CVLinkDisplayMode = "url" | "label";
+
 export interface CVElementStyle {
   font_family?: string | null;
   font_size_pt?: number | null;
@@ -505,6 +507,7 @@ export interface CVElementStyle {
 export interface CVStyling {
   accent_color: string;
   document_font_family: string;
+  link_display_mode?: CVLinkDisplayMode;
   full_name: CVElementStyle;
   job_title: CVElementStyle;
   contact_info: CVElementStyle;

@@ -33,42 +33,47 @@ class CVStyling(BaseModel):
         default="#2563eb",
         description="Hex accent color applied to section headings, dividers, and job title",
     )
-    document_font_family: str = Field(
-        default="Liberation Sans", description="Global document font family"
+    document_font_family: str = Field(default="Inter", description="Global document font family")
+    link_display_mode: Literal["url", "label"] = Field(
+        default="url",
+        description=(
+            "How links (LinkedIn, GitHub, Portfolio, project URLs) are rendered: "
+            "'url' (clean full address) or 'label' (short clickable label e.g. 'GitHub')"
+        ),
     )
     full_name: CVElementStyle = Field(
         default_factory=lambda: CVElementStyle(
-            font_family="Liberation Sans", font_size_pt=18.0, font_weight="bold"
+            font_family="Inter", font_size_pt=21.0, font_weight="bold"
         ),
         description="Full name typography style",
     )
     job_title: CVElementStyle = Field(
         default_factory=lambda: CVElementStyle(
-            font_family="Liberation Sans", font_size_pt=11.0, font_weight="semibold"
+            font_family="Inter", font_size_pt=11.0, font_weight="semibold"
         ),
         description="Job title typography style",
     )
     contact_info: CVElementStyle = Field(
         default_factory=lambda: CVElementStyle(
-            font_family="Liberation Sans", font_size_pt=8.5, font_weight="regular"
+            font_family="Inter", font_size_pt=8.5, font_weight="regular"
         ),
         description="Contact information typography style",
     )
     section_headings: CVElementStyle = Field(
         default_factory=lambda: CVElementStyle(
-            font_family="Liberation Sans", font_size_pt=11.0, font_weight="bold"
+            font_family="Inter", font_size_pt=10.5, font_weight="bold"
         ),
         description="Section headings typography style",
     )
     section_text: CVElementStyle = Field(
         default_factory=lambda: CVElementStyle(
-            font_family="Liberation Sans", font_size_pt=9.5, font_weight="regular"
+            font_family="Inter", font_size_pt=9.5, font_weight="regular"
         ),
         description="Section text typography style",
     )
     clause: CVElementStyle = Field(
         default_factory=lambda: CVElementStyle(
-            font_family="Liberation Sans", font_size_pt=7.0, font_weight="regular"
+            font_family="Inter", font_size_pt=7.0, font_weight="regular"
         ),
         description="GDPR clause typography style",
     )
@@ -76,13 +81,20 @@ class CVStyling(BaseModel):
         default=0.65, description="Heading line height / leading in em"
     )
     section_text_line_height_em: float = Field(
-        default=0.65, description="Section text line height / leading in em"
+        default=0.6, description="Section text line height / leading in em"
     )
-    margin_x_cm: float = Field(default=1.8, description="Horizontal margin in cm")
-    margin_y_cm: float = Field(default=1.8, description="Vertical margin in cm")
-    section_spacing_em: float = Field(default=0.6, description="Spacing between sections in em")
+    margin_x_cm: float = Field(default=1.6, description="Horizontal margin in cm")
+    margin_y_cm: float = Field(default=1.5, description="Vertical margin in cm")
+    section_spacing_em: float = Field(default=0.75, description="Spacing between sections in em")
 
     model_config = ConfigDict(extra="ignore")
+
+    @field_validator("link_display_mode", mode="before")
+    @classmethod
+    def validate_link_display_mode(cls, v: object) -> Literal["url", "label"]:
+        if v == "label":
+            return "label"
+        return "url"
 
     @field_validator("accent_color", mode="before")
     @classmethod
@@ -108,22 +120,22 @@ class CVStyling(BaseModel):
         if v is None:
             defaults = {
                 "full_name": CVElementStyle(
-                    font_family="Liberation Sans", font_size_pt=18.0, font_weight="bold"
+                    font_family="Inter", font_size_pt=21.0, font_weight="bold"
                 ),
                 "job_title": CVElementStyle(
-                    font_family="Liberation Sans", font_size_pt=11.0, font_weight="semibold"
+                    font_family="Inter", font_size_pt=11.0, font_weight="semibold"
                 ),
                 "contact_info": CVElementStyle(
-                    font_family="Liberation Sans", font_size_pt=8.5, font_weight="regular"
+                    font_family="Inter", font_size_pt=8.5, font_weight="regular"
                 ),
                 "section_headings": CVElementStyle(
-                    font_family="Liberation Sans", font_size_pt=11.0, font_weight="bold"
+                    font_family="Inter", font_size_pt=10.5, font_weight="bold"
                 ),
                 "section_text": CVElementStyle(
-                    font_family="Liberation Sans", font_size_pt=9.5, font_weight="regular"
+                    font_family="Inter", font_size_pt=9.5, font_weight="regular"
                 ),
                 "clause": CVElementStyle(
-                    font_family="Liberation Sans", font_size_pt=7.0, font_weight="regular"
+                    font_family="Inter", font_size_pt=7.0, font_weight="regular"
                 ),
             }
             return defaults.get(info.field_name, CVElementStyle())

@@ -10,8 +10,14 @@ import {
   Plus,
   Minus,
   ChevronDown,
+  Link2,
 } from "lucide-react";
-import type { CVStyling, CVElementStyle, FontWeight } from "../../types";
+import type {
+  CVStyling,
+  CVElementStyle,
+  CVLinkDisplayMode,
+  FontWeight,
+} from "../../types";
 import { Button } from "../ui/Button";
 import { cn } from "../../lib/utils";
 
@@ -53,11 +59,11 @@ const getValidPickerHex = (hex?: string): string => {
 };
 
 export const AVAILABLE_FONTS = [
-  { value: "Liberation Sans", label: "Liberation Sans (Bezszeryfowa)" },
+  { value: "Inter", label: "Inter (Domyślna, nowoczesna bezszeryfowa)" },
+  { value: "Lato", label: "Lato (Elegancka bezszeryfowa)" },
   { value: "Roboto", label: "Roboto (Nowoczesna bezszeryfowa)" },
   { value: "Open Sans", label: "Open Sans (Czytelna bezszeryfowa)" },
-  { value: "Inter", label: "Inter (Neutralna bezszeryfowa)" },
-  { value: "Lato", label: "Lato (Elegancka bezszeryfowa)" },
+  { value: "Liberation Sans", label: "Liberation Sans (Bezszeryfowa)" },
   { value: "Arial", label: "Arial (Standardowa bezszeryfowa)" },
   { value: "DejaVu Sans", label: "DejaVu Sans (Techniczna bezszeryfowa)" },
   { value: "Times New Roman", label: "Times New Roman (Klasyczna szeryfowa)" },
@@ -75,42 +81,43 @@ export const FONT_WEIGHTS: { value: FontWeight; label: string }[] = [
 
 export const DEFAULT_CV_STYLING: CVStyling = {
   accent_color: "#2563eb",
-  document_font_family: "Liberation Sans",
+  document_font_family: "Inter",
+  link_display_mode: "url",
   full_name: {
-    font_family: "Liberation Sans",
-    font_size_pt: 18.0,
+    font_family: "Inter",
+    font_size_pt: 21.0,
     font_weight: "bold",
   },
   job_title: {
-    font_family: "Liberation Sans",
+    font_family: "Inter",
     font_size_pt: 11.0,
     font_weight: "semibold",
   },
   contact_info: {
-    font_family: "Liberation Sans",
+    font_family: "Inter",
     font_size_pt: 8.5,
     font_weight: "regular",
   },
   section_headings: {
-    font_family: "Liberation Sans",
-    font_size_pt: 11.0,
+    font_family: "Inter",
+    font_size_pt: 10.5,
     font_weight: "bold",
   },
   section_text: {
-    font_family: "Liberation Sans",
+    font_family: "Inter",
     font_size_pt: 9.5,
     font_weight: "regular",
   },
   clause: {
-    font_family: "Liberation Sans",
+    font_family: "Inter",
     font_size_pt: 7.0,
     font_weight: "regular",
   },
   heading_line_height_em: 0.65,
-  section_text_line_height_em: 0.65,
-  margin_x_cm: 1.8,
-  margin_y_cm: 1.8,
-  section_spacing_em: 0.6,
+  section_text_line_height_em: 0.6,
+  margin_x_cm: 1.6,
+  margin_y_cm: 1.5,
+  section_spacing_em: 0.75,
 };
 
 type TypographyElementKey = keyof Pick<
@@ -323,6 +330,8 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
     ...DEFAULT_CV_STYLING,
     ...styling,
     accent_color: styling?.accent_color || DEFAULT_CV_STYLING.accent_color,
+    link_display_mode:
+      styling?.link_display_mode || DEFAULT_CV_STYLING.link_display_mode,
     full_name: { ...DEFAULT_CV_STYLING.full_name, ...(styling?.full_name || {}) },
     job_title: { ...DEFAULT_CV_STYLING.job_title, ...(styling?.job_title || {}) },
     contact_info: {
@@ -344,6 +353,13 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
     onChange({
       ...currentStyling,
       accent_color: newColor,
+    });
+  };
+
+  const handleLinkDisplayModeChange = (mode: CVLinkDisplayMode) => {
+    onChange({
+      ...currentStyling,
+      link_display_mode: mode,
     });
   };
 
@@ -547,7 +563,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
 
           <select
             id="global-font-select"
-            value={currentStyling.document_font_family || "Liberation Sans"}
+            value={currentStyling.document_font_family || "Inter"}
             onChange={(e) => handleDocumentFontChange(e.target.value)}
             className={cn(SELECT_CLASSES, "h-9.5 text-sm")}
           >
@@ -561,6 +577,72 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
               </option>
             ))}
           </select>
+        </div>
+
+        {/* Link display mode (full URL vs short clickable label) */}
+        <div className="border-t border-slate-100 dark:border-neutral-800/80 pt-5 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Link2 className="h-4 w-4 text-brand-600 dark:text-brand-400" />
+              <span className="font-semibold text-sm text-slate-900 dark:text-white">
+                Wyświetlanie linków w CV
+              </span>
+            </div>
+            <span className="text-[11px] font-medium text-slate-500 dark:text-neutral-400">
+              Klikalne w eksporcie PDF
+            </span>
+          </div>
+
+          <div
+            role="radiogroup"
+            aria-label="Tryb wyświetlania linków w CV"
+            className="grid grid-cols-2 gap-2"
+          >
+            {(
+              [
+                {
+                  value: "url",
+                  title: "Pełny adres",
+                  example: "github.com/jan",
+                },
+                {
+                  value: "label",
+                  title: "Krótka etykieta",
+                  example: "GitHub, LinkedIn",
+                },
+              ] as const
+            ).map((option) => {
+              const isActive =
+                (currentStyling.link_display_mode || "url") === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={isActive}
+                  onClick={() => handleLinkDisplayModeChange(option.value)}
+                  className={cn(
+                    "flex flex-col items-start gap-0.5 rounded-xl px-3.5 py-2.5 text-left transition-all cursor-pointer border outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40",
+                    isActive
+                      ? "bg-brand-50/80 dark:bg-brand-950/40 border-brand-500/60 dark:border-brand-500/50 text-brand-700 dark:text-brand-300"
+                      : "bg-slate-50/60 dark:bg-neutral-950 border-slate-200 dark:border-transparent text-slate-700 dark:text-neutral-300 hover:bg-stone-100/80 dark:hover:bg-neutral-800/70"
+                  )}
+                >
+                  <span className="text-xs font-semibold">{option.title}</span>
+                  <span
+                    className={cn(
+                      "text-[11px] font-mono",
+                      isActive
+                        ? "text-brand-600/80 dark:text-brand-400/90"
+                        : "text-slate-400 dark:text-neutral-500"
+                    )}
+                  >
+                    {option.example}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -577,7 +659,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
           <div className="py-3.5 first:pt-1">
             <StyleRangeControl
               label="Marginesy boczne (lewy / prawy)"
-              hint="Domyślnie 1.8 cm"
+              hint="Domyślnie 1.6 cm"
               value={currentStyling.margin_x_cm}
               min={0.5}
               max={3.5}
@@ -597,7 +679,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
           <div className="py-3.5">
             <StyleRangeControl
               label="Marginesy pionowe (górny / dolny)"
-              hint="Domyślnie 1.8 cm"
+              hint="Domyślnie 1.5 cm"
               value={currentStyling.margin_y_cm}
               min={0.5}
               max={3.5}
@@ -617,7 +699,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
           <div className="py-3.5">
             <StyleRangeControl
               label="Odstęp między sekcjami"
-              hint="Pionowy dystans między blokami (domyślnie 0.60 em)"
+              hint="Pionowy dystans między blokami (domyślnie 0.75 em)"
               value={currentStyling.section_spacing_em}
               min={0.1}
               max={2.0}
@@ -639,7 +721,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
           <div className="py-3.5 last:pb-0">
             <StyleRangeControl
               label="Wysokość linii tekstu sekcji"
-              hint="Domyślnie 0.65 em"
+              hint="Domyślnie 0.60 em"
               value={currentStyling.section_text_line_height_em}
               min={0.4}
               max={1.5}
@@ -676,7 +758,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
             const fontVal =
               elStyle.font_family ||
               currentStyling.document_font_family ||
-              "Liberation Sans";
+              "Inter";
             const weightVal = (elStyle.font_weight || "regular") as FontWeight;
             const sizeVal = elStyle.font_size_pt ?? elem.minPt;
             const isOpen = expandedTypographyKey === elem.key;

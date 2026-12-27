@@ -272,8 +272,10 @@ def test_cv_layout_schema_styling_serialization():
     # Schema with default styling
     layout_default = CVLayoutSchema(full_name="Adam Nowak")
     assert isinstance(layout_default.styling, CVStyling)
-    assert layout_default.styling.document_font_family == "Liberation Sans"
-    assert layout_default.styling.margin_x_cm == 1.8
+    assert layout_default.styling.document_font_family == "Inter"
+    assert layout_default.styling.link_display_mode == "url"
+    assert layout_default.styling.margin_x_cm == 1.6
+    assert layout_default.styling.margin_y_cm == 1.5
 
     # Schema with explicit styling
     custom_styling = CVStyling(
@@ -840,5 +842,107 @@ def test_compile_sections_scale_with_line_height(line_height: float):
     assert len(svg_pages) >= 1
     assert "<svg" in svg_pages[0]
 
+    pdf = typst_compiler.compile_to_pdf(cv_data)
+    assert pdf.startswith(b"%PDF")
+
+
+@pytest.mark.parametrize("link_mode", ["url", "label"])
+def test_compile_link_display_modes_and_pdf_hyperlinks(link_mode: str):
+    """Verify both 'url' and 'label' link display modes compile cleanly and embed PDF links."""
+    from app.schemas.cv import CVStyling
+
+    styling = CVStyling(link_display_mode=link_mode)
+    assert styling.link_display_mode == link_mode
+
+    cv_data = {
+        "full_name": "Jan Kowalski",
+        "job_title": "Senior Backend Engineer",
+        "language": "pl",
+        "styling": styling.model_dump(),
+        "contact_info": {
+            "email": "jan@example.com",
+            "phone": "+48 512 345 678",
+            "location": "Warszawa, Polska",
+            "linkedin": "https://linkedin.com/in/jankowalski",
+            "github": "https://github.com/jankowalski",
+            "portfolio": "https://jankowalski.dev",
+        },
+        "sections": [
+            {
+                "id": "projects",
+                "type": "projects",
+                "title": "Projekty",
+                "items": [
+                    {
+                        "name": "KandidFlow",
+                        "role": "Lead",
+                        "url": "https://github.com/jankowalski/kandid-flow",
+                        "description": "System generowania CV.",
+                        "technologies": ["Python", "Typst"],
+                    }
+                ],
+            }
+        ],
+    }
+
+    svgs = typst_compiler.compile_to_svg(cv_data)
+    assert len(svgs) >= 1
+    combined_svg = "".join(svgs)
+    assert "kf-target:header:linkedin" in combined_svg
+    assert "kf-target:header:github" in combined_svg
+    assert "kf-target:header:portfolio" in combined_svg
+
+    pdf = typst_compiler.compile_to_pdf(cv_data)
+    assert pdf.startswith(b"%PDF")
+    assert b"kf-target" not in pdf
+    # Verify real clickable hyperlinks are embedded in PDF annotations
+    assert b"mailto:jan@example.com" in pdf
+    assert b"https://github.com/jankowalski" in pdf
+    assert b"https://linkedin.com/in/jankowalski" in pdf
+    assert b"https://jankowalski.dev" in pdf
+    assert b"https://github.com/jankowalski/kandid-flow" in pdf
+
+
+def test_cv_styling_link_display_mode_validation():
+    """Verify link_display_mode defaults to 'url' and sanitizes invalid values."""
+    from app.schemas.cv import CVStyling
+
+    assert CVStyling().link_display_mode == "url"
+    assert CVStyling(link_display_mode="label").link_display_mode == "label"
+    assert CVStyling.model_validate({"link_display_mode": "invalid"}).link_display_mode == "url"
+    assert CVStyling.model_validate({"link_display_mode": None}).link_display_mode == "url"
+
+
+def test_compile_multipage_cv_with_page_footer():
+    """Verify 2-page CV compiles cleanly with discreet page numbering."""
+    cv_data = {
+        "full_name": "Jan Kowalski",
+        "language": "en",
+        "sections": [
+            {
+                "id": "summary",
+                "type": "summary",
+                "content": "Page 1 content.",
+            },
+            {
+                "id": "pb",
+                "type": "pagebreak",
+            },
+            {
+                "id": "projects",
+                "type": "projects",
+                "items": [
+                    {
+                        "name": "Demo",
+                        "description": "Page 2 project.",
+                        "technologies": ["Python"],
+                    }
+                ],
+            },
+        ],
+    }
+
+    svgs = typst_compiler.compile_to_svg(cv_data)
+    assert len(svgs) == 2
     pdf = typst_compiler.compile_to_pdf(cv_data)
     assert pdf.startswith(b"%PDF")
