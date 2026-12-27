@@ -1,6 +1,7 @@
 """Pytest fixtures and configuration."""
 
 import contextlib
+import copy
 import importlib
 import os
 from collections.abc import AsyncGenerator
@@ -17,8 +18,10 @@ import app.database as app_db
 from app.config import settings
 from app.database import get_db_session
 from app.main import app
+from app.models.candidate import CandidateProfile
 from app.models.cv import CVVersion
 from app.models.job import JobOffer
+from app.services.candidate_parser import candidate_parser
 
 test_engine = create_async_engine(
     settings.DATABASE_URL,
@@ -137,6 +140,57 @@ def controlled_ai_mock(
             yield mocked
 
 
+async def snapshot_candidate_profiles(session: AsyncSession) -> list[dict[str, Any]]:
+    """Capture an exact deep-copied snapshot of all rows in candidate_profile."""
+    result = await session.execute(select(CandidateProfile).order_by(CandidateProfile.id))
+    rows = result.scalars().all()
+    return [
+        {
+            "id": row.id,
+            "full_name": row.full_name,
+            "contact_info": copy.deepcopy(row.contact_info),
+            "sections": copy.deepcopy(row.sections),
+            "default_sections": copy.deepcopy(row.default_sections),
+            "updated_at": row.updated_at,
+        }
+        for row in rows
+    ]
+
+
+async def restore_candidate_profiles(
+    session: AsyncSession,
+    snapshot: list[dict[str, Any]],
+) -> None:
+    """Restore candidate_profile table atomically to the exact state captured in snapshot."""
+    await session.execute(delete(CandidateProfile))
+    for row in snapshot:
+        session.add(
+            CandidateProfile(
+                id=row["id"],
+                full_name=row["full_name"],
+                contact_info=copy.deepcopy(row["contact_info"]),
+                sections=copy.deepcopy(row["sections"]),
+                default_sections=copy.deepcopy(row["default_sections"]),
+                updated_at=row["updated_at"],
+            )
+        )
+    await session.commit()
+
+
+@pytest.fixture(scope="session", autouse=True)
+async def preserve_candidate_profile_session() -> AsyncGenerator[None, None]:
+    """Snapshot real knowledge base before tests, seed Jan Kowalski mock data, and restore after."""
+    async with test_session_factory() as session:
+        original_snapshot = await snapshot_candidate_profiles(session)
+        await candidate_parser.reset_to_default(session)
+
+    try:
+        yield
+    finally:
+        async with test_session_factory() as session:
+            await restore_candidate_profiles(session, original_snapshot)
+
+
 @pytest.fixture(scope="session", autouse=True)
 async def session_cleanup_lingering_test_jobs() -> AsyncGenerator[None, None]:
     """Purge lingering test job offers and linked CV versions before and after the session."""
@@ -175,10 +229,11 @@ async def session_cleanup_lingering_test_jobs() -> AsyncGenerator[None, None]:
 
 @pytest.fixture(autouse=True)
 async def cleanup_database_records() -> AsyncGenerator[None, None]:
-    """Track and purge any JobOffer and CVVersion records created during each test execution."""
+    """Track and purge test JobOffer/CVVersion records and restore per-test candidate baseline."""
     async with test_session_factory() as session:
         pre_test_cv_ids = set((await session.execute(select(CVVersion.id))).scalars().all())
         pre_test_job_ids = set((await session.execute(select(JobOffer.id))).scalars().all())
+        pre_test_candidate_snapshot = await snapshot_candidate_profiles(session)
 
     try:
         yield
@@ -197,6 +252,11 @@ async def cleanup_database_records() -> AsyncGenerator[None, None]:
                 await session.execute(delete(JobOffer).where(JobOffer.id.in_(new_job_ids)))
 
             await session.commit()
+
+            # 3. Restore candidate_profile baseline if modified during the test
+            post_test_candidate_snapshot = await snapshot_candidate_profiles(session)
+            if post_test_candidate_snapshot != pre_test_candidate_snapshot:
+                await restore_candidate_profiles(session, pre_test_candidate_snapshot)
 
 
 @pytest.fixture
