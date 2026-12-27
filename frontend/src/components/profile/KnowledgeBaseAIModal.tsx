@@ -22,15 +22,18 @@ import { Textarea } from "../ui/Textarea";
 import { Modal } from "../ui/Modal";
 
 
-const MAX_FILE_SIZE_BYTES = 1_048_576; // 1 MB
+const MAX_FILE_SIZE_BYTES = 1_048_576; // 1 MB (.txt / .md)
+const MAX_PDF_SIZE_BYTES = 10_485_760; // 10 MB (.pdf)
 const MIN_TEXT_LENGTH = 5;
 const MAX_TEXT_LENGTH = 200_000;
-const MIN_CONTEXT_WINDOW = 2048;
-const MAX_CONTEXT_WINDOW = 262_144;
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) {
     return `${bytes} B`;
+  }
+  if (bytes >= 1_048_576) {
+    const mb = bytes / 1_048_576;
+    return `${mb.toFixed(1).replace(".", ",")} MB`;
   }
   const kb = bytes / 1024;
   return `${kb.toFixed(1).replace(".", ",")} KB`;
@@ -80,7 +83,6 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
   const [useDefaultApiKey] = useState(true);
   const [customApiKey] = useState("");
   const [customModel] = useState("");
-  const [enableThinking, setEnableThinking] = useState(true);
   const [contextWindow, setContextWindow] = useState<number>(32768);
   const [mode, setMode] = useState<"merge" | "replace">("merge");
 
@@ -89,8 +91,6 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const hasModifiedThinkingRef = useRef(false);
-  const hasModifiedContextRef = useRef(false);
   const llmEngineRef = useRef(llmEngine);
   llmEngineRef.current = llmEngine;
 
@@ -98,8 +98,6 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
     if (!isOpen) return;
 
     let cancelled = false;
-    hasModifiedThinkingRef.current = false;
-    hasModifiedContextRef.current = false;
 
     api.settings
       .get()
@@ -109,12 +107,7 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
         const taskConfig = data.tasks_config?.knowledge_base_parsing;
         const activeConfig = getActiveModelConfig(data, taskConfig, llmEngineRef.current);
         if (activeConfig) {
-          if (!hasModifiedThinkingRef.current) {
-            setEnableThinking(activeConfig.enable_thinking);
-          }
-          if (!hasModifiedContextRef.current) {
-            setContextWindow(activeConfig.context_window);
-          }
+          setContextWindow(activeConfig.context_window);
         }
       })
       .catch(() => {
@@ -146,15 +139,34 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
 
 
   const processSelectedFile = async (file: File) => {
-    if (!/\.(txt|md)$/i.test(file.name)) {
+    const isPdf = /\.pdf$/i.test(file.name);
+    const isText = /\.(txt|md)$/i.test(file.name);
+
+    if (!isText && !isPdf) {
       setErrorMessage(
-        "Obsługiwane są wyłącznie pliki tekstowe (.txt) oraz Markdown (.md)."
+        "Obsługiwane są wyłącznie pliki tekstowe (.txt), Markdown (.md) oraz dokumenty PDF (.pdf)."
       );
       return;
     }
 
+    if (isPdf) {
+      if (file.size > MAX_PDF_SIZE_BYTES) {
+        setErrorMessage("Maksymalny dopuszczalny rozmiar pliku PDF to 10 MB.");
+        return;
+      }
+      if (file.size < 10) {
+        setErrorMessage("Wybrany plik PDF jest pusty lub uszkodzony.");
+        return;
+      }
+      setErrorMessage(null);
+      setSelectedFile(file);
+      setLoadedFileText(null);
+      setText("");
+      return;
+    }
+
     if (file.size > MAX_FILE_SIZE_BYTES) {
-      setErrorMessage("Maksymalny dopuszczalny rozmiar pliku to 1 MB.");
+      setErrorMessage("Maksymalny dopuszczalny rozmiar pliku tekstowego to 1 MB.");
       return;
     }
 
@@ -234,27 +246,21 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
     }
   };
 
+  const isPdfSelected = Boolean(selectedFile && /\.pdf$/i.test(selectedFile.name));
+
   const handleSubmit = async () => {
     const trimmedText = (selectedFile ? loadedFileText ?? "" : text).trim();
-    if (!trimmedText || trimmedText.length < MIN_TEXT_LENGTH) {
-      setErrorMessage("Wprowadź tekst o długości minimum 5 znaków.");
-      return;
-    }
 
-    if (trimmedText.length > MAX_TEXT_LENGTH) {
-      setErrorMessage("Tekst przekracza maksymalny limit 200 000 znaków.");
-      return;
-    }
+    if (!isPdfSelected) {
+      if (!trimmedText || trimmedText.length < MIN_TEXT_LENGTH) {
+        setErrorMessage("Wprowadź tekst o długości minimum 5 znaków.");
+        return;
+      }
 
-    if (
-      !Number.isInteger(contextWindow) ||
-      contextWindow < MIN_CONTEXT_WINDOW ||
-      contextWindow > MAX_CONTEXT_WINDOW
-    ) {
-      setErrorMessage(
-        "Rozmiar okna kontekstowego musi mieścić się w zakresie od 2 048 do 262 144 tokenów."
-      );
-      return;
+      if (trimmedText.length > MAX_TEXT_LENGTH) {
+        setErrorMessage("Tekst przekracza maksymalny limit 200 000 znaków.");
+        return;
+      }
     }
 
     try {
@@ -286,8 +292,8 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
           llmEngine === "api" && !useDefaultApiKey && customApiKey.trim()
             ? customApiKey.trim()
             : null,
-        enable_thinking: enableThinking,
-        context_window: contextWindow,
+        enable_thinking: null,
+        context_window: null,
         mode,
         ai_model_id: selectedAiModelId,
       };
@@ -315,9 +321,9 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
 
   const charCount = selectedFile ? (loadedFileText?.length ?? 0) : text.length;
   const estimatedTokens = Math.ceil(charCount / 4);
-  const isOverCharLimit = charCount > MAX_TEXT_LENGTH;
+  const isOverCharLimit = !isPdfSelected && charCount > MAX_TEXT_LENGTH;
   const isNearContextLimit =
-    contextWindow > 0 && estimatedTokens > contextWindow * 0.75;
+    !isPdfSelected && contextWindow > 0 && estimatedTokens > contextWindow * 0.75;
 
   const fileLineCount = loadedFileText ? loadedFileText.split(/\r\n|\r|\n/).length : 0;
 
@@ -373,7 +379,7 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
             <input
               ref={fileInputRef}
               type="file"
-              accept=".txt,.md,text/plain,text/markdown"
+              accept=".txt,.md,.pdf,text/plain,text/markdown,application/pdf"
               onChange={handleFileInputChange}
               className="hidden"
             />
@@ -406,11 +412,12 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
                   </div>
                   <div className="space-y-0.5">
                     <p className="text-xs font-semibold text-slate-800 dark:text-neutral-200">
-                      Przeciągnij i upuść plik <span className="font-mono">.txt</span> lub{" "}
-                      <span className="font-mono">.md</span> tutaj
+                      Przeciągnij i upuść plik <span className="font-mono">.txt</span>,{" "}
+                      <span className="font-mono">.md</span> lub{" "}
+                      <span className="font-mono">.pdf</span> tutaj
                     </p>
                     <p className="text-[11px] text-slate-500 dark:text-neutral-400">
-                      Maksymalny rozmiar pliku: 1 MB · Kodowanie UTF-8
+                      Tekst (.txt, .md) do 1 MB (UTF-8) · PDF do 10 MB (analiza multimodalna)
                     </p>
                   </div>
                 </div>
@@ -424,7 +431,7 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
                   }}
                   className="shrink-0 text-xs"
                 >
-                  Wybierz plik .txt / .md
+                  Wybierz plik .txt / .md / .pdf
                 </Button>
               </div>
             </div>
@@ -441,8 +448,9 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
                       Wgrano plik: {selectedFile.name}
                     </p>
                     <p className="text-[11px] text-slate-500 dark:text-neutral-400">
-                      {formatBytes(selectedFile.size)} · {fileLineCount.toLocaleString("pl-PL")}{" "}
-                      linii · {(loadedFileText?.length ?? 0).toLocaleString("pl-PL")} znaków
+                      {isPdfSelected
+                        ? `${formatBytes(selectedFile.size)} · Dokument PDF (bezpośrednia analiza multimodalna)`
+                        : `${formatBytes(selectedFile.size)} · ${fileLineCount.toLocaleString("pl-PL")} linii · ${(loadedFileText?.length ?? 0).toLocaleString("pl-PL")} znaków`}
                     </p>
                   </div>
                 </div>
@@ -470,29 +478,33 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
             {/* Character & Approximate Token Counter + Warnings */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
               <span className="text-slate-500 dark:text-neutral-400">
-                Im więcej szczegółów podasz (daty, technologie, odpowiedzialności), tym dokładniej model wypełni poszczególne sekcje.
+                {isPdfSelected
+                  ? "Dokument PDF zostanie przeanalizowany bezpośrednio (z zachowaniem układu, tabel i linków)."
+                  : "Im więcej szczegółów podasz (daty, technologie, odpowiedzialności), tym dokładniej model wypełni poszczególne sekcje."}
               </span>
-              <div className="flex items-center gap-3 shrink-0 font-mono">
-                <span
-                  className={
-                    isOverCharLimit
-                      ? "text-rose-600 dark:text-rose-400 font-semibold"
-                      : "text-slate-500 dark:text-neutral-400"
-                  }
-                >
-                  {charCount.toLocaleString("pl-PL")} / 200 000 znaków
-                </span>
-                <span className="text-slate-300 dark:text-neutral-700">·</span>
-                <span
-                  className={
-                    isNearContextLimit
-                      ? "text-amber-600 dark:text-amber-400 font-semibold"
-                      : "text-slate-500 dark:text-neutral-400"
-                  }
-                >
-                  ~{estimatedTokens.toLocaleString("pl-PL")} tok.
-                </span>
-              </div>
+              {!isPdfSelected && (
+                <div className="flex items-center gap-3 shrink-0 font-mono">
+                  <span
+                    className={
+                      isOverCharLimit
+                        ? "text-rose-600 dark:text-rose-400 font-semibold"
+                        : "text-slate-500 dark:text-neutral-400"
+                    }
+                  >
+                    {charCount.toLocaleString("pl-PL")} / 200 000 znaków
+                  </span>
+                  <span className="text-slate-300 dark:text-neutral-700">·</span>
+                  <span
+                    className={
+                      isNearContextLimit
+                        ? "text-amber-600 dark:text-amber-400 font-semibold"
+                        : "text-slate-500 dark:text-neutral-400"
+                    }
+                  >
+                    ~{estimatedTokens.toLocaleString("pl-PL")} tok.
+                  </span>
+                </div>
+              )}
             </div>
 
             {(isOverCharLimit || isNearContextLimit) && (

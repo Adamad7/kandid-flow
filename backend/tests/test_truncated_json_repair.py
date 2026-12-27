@@ -28,11 +28,17 @@ def test_candidate_ai_fill_request_context_window_defaults():
             context_window=1024,
         )
 
-    # Maximum limit is 262144
+    # Maximum limit is 2_000_000 (matching AIModelBase for 1M/2M cloud models)
+    large_req = CandidateAIFillRequest(
+        text="Valid candidate text exceeding 5 characters",
+        context_window=1_000_000,
+    )
+    assert large_req.context_window == 1_000_000
+
     with pytest.raises(ValidationError):
         CandidateAIFillRequest(
             text="Valid candidate text exceeding 5 characters",
-            context_window=300000,
+            context_window=2_000_001,
         )
 
 

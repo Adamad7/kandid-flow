@@ -458,6 +458,91 @@ class InterestsSectionLLMOutput(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
 
+class CandidateContactLLMOutput(BaseModel):
+    """Flat union-free contact details schema for structured LLM extraction."""
+
+    email: str = Field(default="", description="Contact email address or empty string")
+    phone: str = Field(default="", description="Contact telephone number or empty string")
+    location: str = Field(default="", description="City / Country of residence or empty string")
+    github: str = Field(default="", description="GitHub profile URL or handle or empty string")
+    linkedin: str = Field(default="", description="LinkedIn profile URL or handle or empty string")
+    portfolio: str = Field(
+        default="", description="Personal website or portfolio URL or empty string"
+    )
+
+    model_config = ConfigDict(extra="ignore")
+
+
+class CandidateFlatLLMOutput(BaseModel):
+    """Flat, union-free structured LLM output for single-pass candidate extraction."""
+
+    full_name: str = Field(default="", description="Candidate full name or empty string")
+    contact_info: CandidateContactLLMOutput = Field(
+        default_factory=CandidateContactLLMOutput,
+        description="Extracted contact details",
+    )
+    summary: str = Field(
+        default="", description="Professional summary or bio narrative (or empty string)"
+    )
+    skills: list[SkillCategoryItem] = Field(
+        default_factory=list, description="Categorized candidate skills"
+    )
+    experience: list[ExperienceItem] = Field(
+        default_factory=list, description="Work experience and internship entries"
+    )
+    projects: list[ProjectItem] = Field(
+        default_factory=list, description="Technical and portfolio project entries"
+    )
+    education: list[EducationItem] = Field(
+        default_factory=list, description="Formal education and degree entries"
+    )
+    certificates: list[CertificateItem] = Field(
+        default_factory=list, description="Professional certification and exam entries"
+    )
+    languages: list[LanguageItem] = Field(
+        default_factory=list, description="Spoken and written language proficiencies"
+    )
+    trainings: list[TrainingItem] = Field(
+        default_factory=list, description="Completed trainings, courses, and workshops"
+    )
+    achievements: list[AchievementItem] = Field(
+        default_factory=list, description="Awards, hackathons, scholarships, and honors"
+    )
+    interests: InterestsSectionLLMOutput = Field(
+        default_factory=InterestsSectionLLMOutput,
+        description="Personal interests tags and optional narrative",
+    )
+    clause: str = Field(default="", description="RODO / GDPR consent clause text (or empty string)")
+
+    model_config = ConfigDict(extra="ignore")
+
+
+class CandidateLightSectionsLLMOutput(BaseModel):
+    """Batched union-free LLM output for lightweight candidate sections."""
+
+    education: list[EducationItem] = Field(
+        default_factory=list, description="Formal education and degree entries"
+    )
+    certificates: list[CertificateItem] = Field(
+        default_factory=list, description="Professional certification and exam entries"
+    )
+    languages: list[LanguageItem] = Field(
+        default_factory=list, description="Spoken and written language proficiencies"
+    )
+    trainings: list[TrainingItem] = Field(
+        default_factory=list, description="Completed trainings, courses, and workshops"
+    )
+    achievements: list[AchievementItem] = Field(
+        default_factory=list, description="Awards, hackathons, scholarships, and honors"
+    )
+    interests: InterestsSectionLLMOutput = Field(
+        default_factory=InterestsSectionLLMOutput,
+        description="Personal interests tags and optional narrative",
+    )
+
+    model_config = ConfigDict(extra="ignore")
+
+
 class CandidateFullLLMOutput(BaseModel):
     """Structured LLM output for full-document candidate knowledge base extraction."""
 
@@ -645,7 +730,7 @@ class CandidateAIFillRequest(BaseModel):
     context_window: int | None = Field(
         default=None,
         ge=2048,
-        le=262144,
+        le=2_000_000,
         description="Rozmiar okna kontekstowego (num_ctx dla Ollama / limit kontekstu)",
     )
     mode: Literal["merge", "replace"] = Field(

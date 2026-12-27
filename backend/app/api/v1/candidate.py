@@ -27,7 +27,8 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/candidate", tags=["Candidate"])
 
 _MAX_AI_FILL_FILE_BYTES = 1_048_576
-_ALLOWED_AI_FILL_EXTENSIONS = {".txt", ".md"}
+_MAX_AI_FILL_PDF_BYTES = 10_485_760
+_ALLOWED_AI_FILL_EXTENSIONS = {".txt", ".md", ".pdf"}
 
 
 @router.get(
@@ -180,10 +181,12 @@ async def ai_fill_candidate_profile(
 @router.post(
     "/ai-fill-file",
     response_model=CandidateProfileRead,
-    summary="Fill candidate profile knowledge base from uploaded .txt/.md file",
+    summary="Fill candidate profile knowledge base from uploaded .txt/.md/.pdf file",
 )
 async def ai_fill_candidate_profile_from_file(
-    file: UploadFile = File(..., description="Plik tekstowy (.txt lub .md) do przetworzenia"),
+    file: UploadFile = File(
+        ..., description="Plik tekstowy (.txt, .md) lub dokument PDF (.pdf) do przetworzenia"
+    ),
     mode: Literal["merge", "replace"] = Form("merge"),
     llm_provider: Literal["default", "local", "api", "ollama", "gemini", "openai"] = Form(
         "default"
@@ -195,16 +198,70 @@ async def ai_fill_candidate_profile_from_file(
     ai_model_id: UUID | None = Form(None),
     db: AsyncSession = Depends(get_db_session),
 ) -> CandidateProfileRead:
-    """Extract candidate profile details from an uploaded .txt or .md file."""
+    """Extract candidate profile details from an uploaded .txt, .md, or .pdf file."""
     filename = (file.filename or "").strip()
     ext = Path(filename).suffix.lower()
     if ext not in _ALLOWED_AI_FILL_EXTENSIONS:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=(
-                "Nieobsługiwany format pliku. Prześlij plik tekstowy z rozszerzeniem .txt lub .md."
+                "Nieobsługiwany format pliku. Prześlij plik tekstowy (.txt, .md) lub dokument .pdf."
             ),
         )
+
+    clean_model = llm_model.strip() or None if llm_model is not None else None
+    clean_api_key = api_key.strip() or None if api_key is not None else None
+
+    if ext == ".pdf":
+        raw_bytes = await file.read(_MAX_AI_FILL_PDF_BYTES + 1)
+        if len(raw_bytes) > _MAX_AI_FILL_PDF_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail="Plik PDF przekracza maksymalny dozwolony rozmiar 10 MB.",
+            )
+        if len(raw_bytes) < 10 or not raw_bytes.startswith(b"%PDF-"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Przesłany plik nie jest poprawnym dokumentem PDF.",
+            )
+        if context_window is not None and not (2048 <= context_window <= 2_000_000):
+            raise HTTPException(
+                status_code=422,
+                detail="Rozmiar okna kontekstowego musi mieścić się w zakresie 2048–2000000.",
+            )
+        try:
+            candidate = await candidate_parser.parse_pdf_and_apply(
+                pdf_bytes=raw_bytes,
+                mode=mode,
+                llm_provider=llm_provider,
+                llm_model=clean_model,
+                api_key=clean_api_key,
+                enable_thinking=enable_thinking,
+                context_window=context_window,
+                ai_model_id=ai_model_id,
+                db=db,
+            )
+            return CandidateProfileRead.model_validate(candidate)
+        except HTTPException:
+            raise
+        except (ValidationError, ValueError) as exc:
+            logger.warning("AI PDF fill validation error: %s", exc)
+            raise HTTPException(
+                status_code=422,
+                detail=f"Nieprawidłowe dane wejściowe dla przetwarzania PDF: {exc}",
+            ) from exc
+        except RuntimeError as exc:
+            logger.error("AI PDF fill LLM execution failure: %s", exc, exc_info=True)
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=str(exc),
+            ) from exc
+        except Exception as exc:
+            logger.error("AI PDF fill unexpected failure: %s", exc, exc_info=True)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Błąd podczas przetwarzania dokumentu PDF przez AI: {exc}",
+            ) from exc
 
     raw_bytes = await file.read(_MAX_AI_FILL_FILE_BYTES + 1)
     if len(raw_bytes) > _MAX_AI_FILL_FILE_BYTES:
@@ -238,9 +295,6 @@ async def ai_fill_candidate_profile_from_file(
             status_code=422,
             detail="Zawartość pliku przekracza maksymalny limit 200 000 znaków.",
         )
-
-    clean_model = llm_model.strip() or None if llm_model is not None else None
-    clean_api_key = api_key.strip() or None if api_key is not None else None
 
     try:
         request = CandidateAIFillRequest(

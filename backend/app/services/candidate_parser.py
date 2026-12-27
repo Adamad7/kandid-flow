@@ -1,6 +1,7 @@
 """Candidate Knowledge Base parser and default seeder service."""
 
 import asyncio
+import base64
 import copy
 import html
 import logging
@@ -21,7 +22,8 @@ from app.schemas.candidate import (
     AchievementsSectionLLMOutput,
     CandidateAIFillRequest,
     CandidateContactInfo,
-    CandidateFullLLMOutput,
+    CandidateFlatLLMOutput,
+    CandidateLightSectionsLLMOutput,
     CertificateItem,
     CertificatesSectionBlock,
     CertificatesSectionLLMOutput,
@@ -274,203 +276,44 @@ DEFAULT_CANDIDATE_DATA: dict[str, Any] = {
     ],
 }
 
-CANDIDATE_PARSER_SYSTEM_PROMPT = """You are an expert HR data parsing assistant.
-Analyze candidate text (resume, CV, notes, LinkedIn export, bio, or narrative
-descriptions in Polish or English) and extract structured candidate information into valid JSON.
+CANDIDATE_PARSER_SYSTEM_PROMPT = (
+    "You are an expert HR/CV structured data extraction assistant.\n"
+    "Extract candidate information from the input (resume, CV, LinkedIn export, bio, "
+    "or notes in Polish or English) into valid JSON matching the provided schema.\n\n"
+    "RULES:\n"
+    "1. STRICT GROUNDING: Extract ONLY facts explicitly present in the input. "
+    "NEVER invent, guess, or extrapolate items. Use '' or [] ONLY when truly absent.\n"
+    "2. COMPLETENESS: Extract EVERY entry in every section (every job, project, school, "
+    "certificate, course, award, language, skill). Never truncate lists.\n"
+    "3. DATES (ISO): Convert DD.MM.YYYY -> YYYY-MM-DD, MM.YYYY -> YYYY-MM, YYYY -> YYYY, "
+    "ongoing/'obecnie'/'do dziś' -> 'present'. Never output timestamps ('T00:00:00Z'). "
+    "Always fill both start_date and end_date when a range is given.\n"
+    "4. SECTION SEPARATION:\n"
+    "   - education: ONLY universities, schools, colleges, and academic degrees. "
+    "Never place in projects.\n"
+    "   - certificates: ONLY certifications, diplomas, credentials, and state exams "
+    "(CCNA, AWS, OKE, GCP). Never place in projects.\n"
+    "   - experience: ONLY jobs, employment, and internships (Praktykant, Stażysta). "
+    "Split responsibilities into 1-4 concise highlights. Never place in projects.\n"
+    "   - projects: ONLY technical projects, apps, repos, homelab, and engineering systems. "
+    "Write substantive technical descriptions (purpose, architecture, features, metrics), "
+    "extract ALL mentioned technologies, URLs, and roles.\n"
+    "   - skills: Group logically by category; preserve exact library/tool/framework names.\n"
+    "   - trainings: When courses are grouped under an organizer heading, assign that "
+    "organizer and exact date to every course.\n"
+    "   - interests: Explicit topic tags in items (max 30, never invent hobbies) and "
+    "optional details in content.\n"
+    "   - Unmapped headings (e.g. Publikacje, Wolontariat, Działalność dodatkowa): map "
+    "faithfully to the closest section (achievements, experience, projects, or summary) "
+    "instead of dropping them.\n"
+    "5. Return ONLY valid JSON adhering strictly to the schema."
+)
 
-The JSON MUST adhere to this exact structure:
-{
-  "full_name": "Full Name or null",
-  "contact_info": {
-    "email": "email or null",
-    "phone": "telephone or null",
-    "location": "city/country or null",
-    "github": "github url or handle or null",
-    "linkedin": "linkedin url or handle or null",
-    "portfolio": "portfolio or personal website url or null"
-  },
-  "sections": [
-    {
-      "id": "summary",
-      "type": "summary",
-      "title": "O mnie",
-      "content": "Professional summary or bio narrative"
-    },
-    {
-      "id": "skills",
-      "type": "skills",
-      "title": "Umiejętności",
-      "items": [
-        {
-          "category": "Category name (e.g. Platform & Cloud, Programowanie, Bazy danych)",
-          "skills": ["Skill 1", "Skill 2"]
-        }
-      ]
-    },
-    {
-      "id": "experience",
-      "type": "experience",
-      "title": "Doświadczenie zawodowe",
-      "items": [
-        {
-          "position": "Job role / title",
-          "company": "Employer name",
-          "location": "City or Remote",
-          "start_date": "YYYY or YYYY-MM",
-          "end_date": "YYYY, YYYY-MM, or 'present'",
-          "highlights": ["Key achievement or responsibility"]
-        }
-      ]
-    },
-    {
-      "id": "projects",
-      "type": "projects",
-      "title": "Projekty",
-      "items": [
-        {
-          "name": "Project name",
-          "role": "Role in project",
-          "url": "Project URL or GitHub repository",
-          "start_date": "YYYY or empty",
-          "end_date": "YYYY or present or empty",
-          "description": "Short description of project",
-          "technologies": ["Tech 1", "Tech 2"]
-        }
-      ]
-    },
-    {
-      "id": "education",
-      "type": "education",
-      "title": "Edukacja",
-      "items": [
-        {
-          "institution": "University / school name",
-          "degree": "Degree (e.g. Inżynier, Magister, BSc)",
-          "field_of_study": "Major / Field of study",
-          "start_date": "YYYY or empty",
-          "end_date": "YYYY or empty"
-        }
-      ]
-    },
-    {
-      "id": "certificates",
-      "type": "certificates",
-      "title": "Certyfikaty",
-      "items": [
-        {
-          "name": "Certificate or course title",
-          "issuer": "Issuing organization",
-          "issue_date": "YYYY or YYYY-MM"
-        }
-      ]
-    },
-    {
-      "id": "languages",
-      "type": "languages",
-      "title": "Znajomość języków",
-      "items": [
-        {
-          "name": "Language name (e.g. Angielski, Niemiecki)",
-          "level": "Proficiency level (e.g. C1, B2, Średniozaawansowany, Biegły, Ojczysty (Native))"
-        }
-      ]
-    },
-    {
-      "id": "trainings",
-      "type": "trainings",
-      "title": "Szkolenia",
-      "items": [
-        {
-          "name": "Training or course name",
-          "organizer": "Organizer or platform",
-          "date": "YYYY or YYYY-MM",
-          "description": "Optional short summary"
-        }
-      ]
-    },
-    {
-      "id": "achievements",
-      "type": "achievements",
-      "title": "Osiągnięcia",
-      "items": [
-        {
-          "title": "Achievement or award title",
-          "issuer": "Awarding body or organizer",
-          "date": "YYYY",
-          "description": "Details of the achievement"
-        }
-      ]
-    },
-    {
-      "id": "interests",
-      "type": "interests",
-      "title": "Zainteresowania",
-      "items": ["Interest 1", "Interest 2"],
-      "content": "Optional narrative description"
-    },
-    {
-      "id": "clause",
-      "type": "clause",
-      "title": "Klauzula RODO",
-      "content": "RODO / GDPR consent clause text"
-    }
-  ]
-}
-
-STRICT SECTION MANDATE:
-- The JSON response MUST ALWAYS contain ALL 11 standard sections in the "sections" array:
-  "summary", "skills", "experience", "projects", "education", "certificates",
-  "languages", "trainings", "achievements", "interests", "clause".
-- Even if data for a section is missing from the input, you MUST STILL return that section
-  with an empty array `items: []` or empty string `content: ""`. NEVER omit any of the 11 sections.
-
-STRICT SECTION EXCLUSION & NEGATIVE CONSTRAINTS:
-- CRITICAL: Universities, schools, colleges, degrees, and academic studies
-  MUST NEVER be placed into "projects". They belong EXCLUSIVELY to "education".
-- CRITICAL: Professional certifications, diplomas, credentials, and state qualifications
-  (e.g. CCNA, AWS, Cisco, OKE Kraków, GCP) MUST NEVER be placed into "projects".
-  They belong EXCLUSIVELY to "certificates".
-- CRITICAL: Internships, apprenticeships, and jobs (e.g. Praktykant, Stażysta, employment)
-  MUST NEVER be placed into "projects". They belong EXCLUSIVELY to "experience".
-- "projects" MUST ONLY contain technical projects, software repositories, applications,
-  homelab environments, open-source libraries, infrastructure, and engineering projects.
-
-NARRATIVE & FREE-FORM EXTRACTION INSTRUCTIONS:
-- Extract all professional background faithfully, even when written as informal narrative or notes:
-  - Studies, universities, and academic degrees (e.g. "Student studiów magisterskich
-    na Politechnice Lubelskiej"): MUST be extracted into the "education" section
-    (institution: "Politechnika Lubelska", degree: "Studia magisterskie / Magister",
-    start_date: "present" or approximate year).
-  - Software deployments, published apps, personal or commercial projects (e.g. "wdrożenie
-    działającej aplikacji do Google Play oraz jej utrzymywanie"): MUST be extracted into the
-    "projects" section or "experience" section (name/position: "Twórca aplikacji mobilnej",
-    description/highlights: "Wdrożenie działającej aplikacji do Google Play oraz jej utrzymywanie",
-    technologies: ["Aplikacje mobilne", "Google Play", "AI"]).
-  - Skills, programming languages, libraries, tools, and methodologies: MUST be extracted and
-    grouped logically by category in the "skills" section.
-  - Foreign and native languages (e.g. "Angielski C1", "Polski ojczysty"): MUST be extracted
-    into the "languages" section with name and level.
-  - Completed trainings, workshops, bootcamps, and specialized courses: MUST be extracted into the
-    "trainings" section.
-  - Awards, competitions, hackathons, open-source milestones, or honors: MUST be extracted into the
-    "achievements" section.
-  - Hobbies, personal interests, sports, and passions: MUST be extracted into the "interests"
-    section (as tags in items and/or narrative in content).
-  - Professional bio, career goals, and narrative summaries: MUST be extracted into the
-    "summary" section ("O mnie").
-STRICT GROUNDING & COMPLETENESS:
-- Extract ONLY facts explicitly present in the input text. NEVER invent, brainstorm, or
-  extrapolate items not written in the text.
-- ALWAYS populate EVERY field in the JSON schema (use empty string '' or empty array []
-  ONLY when truly absent from the text).
-- Preserve full date precision in ISO format: convert DD.MM.YYYY (e.g. '3.09.2017',
-  '28.05.2021') to 'YYYY-MM-DD' ('2017-09-03', '2021-05-28'), MM.YYYY to 'YYYY-MM', YYYY
-  to 'YYYY', and ongoing/'obecnie' to 'present'. NEVER output timestamps like 'T00:00:00Z'.
-  ALWAYS fill BOTH start_date and end_date when a range is given.
-- Preserve technical keywords, library names, frameworks, and tools faithfully.
-- Return ONLY valid JSON, with NO surrounding explanations, conversational text,
-  or markdown code fences.
-"""
+CANDIDATE_PDF_SYSTEM_PROMPT = (
+    CANDIDATE_PARSER_SYSTEM_PROMPT
+    + "\n6. MULTIMODAL PDF: Read ALL pages, multi-column layouts, sidebars, headers, tables, "
+    "and hyperlinks faithfully without omitting any section or contact detail."
+)
 
 STANDARD_SECTION_ORDER: list[str] = [
     "summary",
@@ -1611,218 +1454,78 @@ SECTION_MAX_TOKENS: dict[str, int] = {
 }
 
 SECTION_PROMPTS: dict[str, str] = {
-    "education": f"""You are an expert HR data parsing assistant.
-Extract ALL educational entries (universities, colleges, technical schools, degrees)
-from the text into valid JSON.
-There may be multiple schools or degrees - you MUST extract EVERY single one into the 'items' list.
-Do NOT stop after just 1 entry.
-
-{_STRICT_GROUNDING_RULE}
-{_DATE_PRECISION_RULE}
-
-JSON Structure:
-{{
-  "items": [
-    {{
-      "institution": "University or school name",
-      "degree": "Degree or title (e.g. Inżynier, Magister, Licencjat, Technik, BSc, MSc)",
-      "field_of_study": "Major or field of study (or empty string)",
-      "start_date": "Start date (YYYY-MM-DD, YYYY-MM, YYYY, or empty string)",
-      "end_date": "End date (YYYY-MM-DD, YYYY-MM, YYYY, 'present', or empty string)"
-    }}
-  ]
-}}
-Return ONLY valid JSON.
-""",
-    "experience": f"""You are an expert HR data parsing assistant.
-Extract professional work experience, employment history, and internships from the text
-into valid JSON.
-ALWAYS extract 'Opis' / responsibilities / duties into the 'highlights' array
-(split multi-clause descriptions into 1-4 concise bullet points).
-ALWAYS extract 'end_date' when a date range is given (use '' if no end date is stated).
-
-{_STRICT_GROUNDING_RULE}
-{_DATE_PRECISION_RULE}
-
-JSON Structure:
-{{
-  "items": [
-    {{
-      "position": "Job role / title (e.g. Software Engineer, Praktykant, DevOps Specialist)",
-      "company": "Company / employer name",
-      "location": "City or remote (or empty string)",
-      "start_date": "Start date (YYYY-MM-DD, YYYY-MM, YYYY, or empty string)",
-      "end_date": "End date (YYYY-MM-DD, YYYY-MM, YYYY, 'present', or empty string)",
-      "highlights": ["Key responsibility or achievement"]
-    }}
-  ]
-}}
-Return ONLY valid JSON.
-""",
-    "projects": f"""You are an expert HR data parsing assistant.
-Extract ALL technical projects (applications, open-source repositories, infrastructure,
-homelab, websites, systems) from the text into valid JSON.
-Each project heading (e.g. '### Project Name' or '## Project Name') MUST be extracted
-as an item in the 'items' list.
-You MUST extract EVERY SINGLE project found in the text. Do NOT stop after just 1 project.
-For 'description', write a detailed, substantive technical description: for extensive
-multi-subsection specifications write 3-6 rich sentences covering purpose, architecture,
-key features, and concrete metrics; for 1-paragraph projects preserve all concrete technical
-facts faithfully (NEVER leave description empty or reduce it to a generic stub).
-Extract ALL technologies, programming languages, frameworks, databases, libraries, tools,
-and protocols mentioned in prose or tables into 'technologies' (NEVER leave empty if tools
-or technologies are mentioned).
-Extract any GitHub, repository, or demo URL into 'url', and infer 'role' faithfully
-(e.g. 'Twórca', 'Autor', 'Współtwórca').
-
-{_STRICT_GROUNDING_RULE}
-{_DATE_PRECISION_RULE}
-
-JSON Structure:
-{{
-  "items": [
-    {{
-      "name": "Project name",
-      "role": "Role in project (e.g. Twórca, Autor, Współtwórca, Maintainer)",
-      "url": "Project or repository URL (or empty string)",
-      "start_date": "YYYY-MM-DD, YYYY-MM, YYYY, or empty string",
-      "end_date": "YYYY-MM-DD, YYYY-MM, YYYY, 'present', or empty string",
-      "description": "Comprehensive technical summary of purpose, architecture, and key features",
-      "technologies": ["Tech 1", "Tech 2"]
-    }}
-  ]
-}}
-
-NEGATIVE CONSTRAINTS:
-- DO NOT extract schools, academic studies, or degrees as projects. They belong to education.
-- DO NOT extract certifications (CCNA, AWS, Cisco, etc.) as projects. They belong to certificates.
-- DO NOT extract commercial employment or company internships (e.g. Praktykant) as projects.
-  They belong to experience.
-
-Return ONLY valid JSON.
-""",
-    "skills": f"""You are an expert HR data parsing assistant.
-Extract technical and professional skills grouped by category from the text into valid JSON.
-
-{_STRICT_GROUNDING_RULE}
-
-JSON Structure:
-{{
-  "items": [
-    {{
-      "category": "Category name (e.g. Platform & Cloud, Backend, Programowanie, Narzędzia)",
-      "skills": ["Skill 1", "Skill 2"]
-    }}
-  ]
-}}
-Return ONLY valid JSON.
-""",
-    "certificates": f"""You are an expert HR data parsing assistant.
-Extract ALL professional certificates, qualifications, and exams from the text into valid JSON.
-Extract EVERY single certificate into the 'items' list. Do NOT stop after the first certificate.
-
-{_STRICT_GROUNDING_RULE}
-{_DATE_PRECISION_RULE}
-
-JSON Structure:
-{{
-  "items": [
-    {{
-      "name": "Certificate name",
-      "issuer": "Issuing organization or authority",
-      "issue_date": "Issue date (YYYY-MM-DD, YYYY-MM, YYYY) or empty string"
-    }}
-  ]
-}}
-Return ONLY valid JSON.
-""",
-    "languages": f"""You are an expert HR data parsing assistant.
-Extract spoken/written language proficiencies from the text into valid JSON.
-
-{_STRICT_GROUNDING_RULE}
-
-JSON Structure:
-{{
-  "items": [
-    {{
-      "name": "Language name (e.g. Polski, Angielski, Niemiecki)",
-      "level": "Proficiency level (e.g. Ojczysty (Native), C1, B2, Średniozaawansowany)"
-    }}
-  ]
-}}
-Return ONLY valid JSON.
-""",
-    "trainings": f"""You are an expert HR data parsing assistant.
-Extract ALL professional trainings, courses, and workshops from the text into valid JSON.
-Extract EVERY single course or training into the 'items' list. Do NOT repeat text or loop.
-When multiple courses are grouped under a single organizer heading (e.g. '### Organizer'
-followed by a bullet list of courses with dates), assign that organizer to EVERY course under it
-and extract every course's exact 'date'.
-
-{_STRICT_GROUNDING_RULE}
-{_DATE_PRECISION_RULE}
-
-JSON Structure:
-{{
-  "items": [
-    {{
-      "name": "Training or course name",
-      "organizer": "Organizer, institution, or platform",
-      "date": "Completion date (YYYY-MM-DD, YYYY-MM, YYYY) or empty string",
-      "description": "Short description or empty string"
-    }}
-  ]
-}}
-Return ONLY valid JSON.
-""",
-    "achievements": f"""You are an expert HR data parsing assistant.
-Extract EVERY SINGLE award, laureate title, scholarship (stypendysta), competition result,
-hackathon prize, or honor in the text into valid JSON.
-Do NOT stop after the first entry.
-
-{_STRICT_GROUNDING_RULE}
-{_DATE_PRECISION_RULE}
-
-JSON Structure:
-{{
-  "items": [
-    {{
-      "title": "Achievement or award title",
-      "issuer": "Awarding body or organizer",
-      "date": "Achievement date (YYYY-MM-DD, YYYY-MM, YYYY) or empty string",
-      "description": "Details of the achievement"
-    }}
-  ]
-}}
-Return ONLY valid JSON.
-""",
-    "interests": f"""You are an expert HR data parsing assistant.
-Extract ONLY the interests explicitly written in the text (at most the number of
-bullets/topics in the input) into valid JSON.
-Put concise topic names in 'items' and combine any bullet explanations/details into 'content'.
-NEVER invent additional hobbies or related topics.
-
-{_STRICT_GROUNDING_RULE}
-
-JSON Structure:
-{{
-  "items": ["Interest 1", "Interest 2"],
-  "content": "Short narrative or description (or empty string)"
-}}
-Return ONLY valid JSON.
-""",
-    "summary": f"""You are an expert HR data parsing assistant.
-Extract candidate bio, professional summary, or about me narrative into valid JSON.
-
-{_STRICT_GROUNDING_RULE}
-
-JSON Structure:
-{{
-  "content": "Clean narrative summary"
-}}
-Return ONLY valid JSON.
-""",
+    "education": (
+        "Extract ALL educational entries (universities, schools, degrees) into valid JSON "
+        "matching the schema. Extract EVERY single entry.\n"
+        f"{_STRICT_GROUNDING_RULE}\n{_DATE_PRECISION_RULE}\nReturn ONLY valid JSON."
+    ),
+    "experience": (
+        "Extract ALL work experience, employment history, and internships into valid JSON "
+        "matching the schema. Split descriptions/duties into 1-4 concise highlights and fill "
+        "end_date when a range is given.\n"
+        f"{_STRICT_GROUNDING_RULE}\n{_DATE_PRECISION_RULE}\nReturn ONLY valid JSON."
+    ),
+    "projects": (
+        "Extract ALL technical projects (apps, repos, infrastructure, homelab, websites, systems) "
+        "into valid JSON matching the schema. Extract EVERY project heading as an item. "
+        "Write substantive technical descriptions (purpose, architecture, features, metrics), "
+        "extract ALL mentioned technologies, URLs, and roles. "
+        "NEVER place schools, certificates, or company internships into projects.\n"
+        f"{_STRICT_GROUNDING_RULE}\n{_DATE_PRECISION_RULE}\nReturn ONLY valid JSON."
+    ),
+    "skills": (
+        "Extract ALL technical and professional skills grouped logically by category into valid "
+        "JSON matching the schema.\n"
+        f"{_STRICT_GROUNDING_RULE}\nReturn ONLY valid JSON."
+    ),
+    "certificates": (
+        "Extract ALL professional certificates, qualifications, and exams into valid JSON "
+        "matching the schema. Extract EVERY single certificate.\n"
+        f"{_STRICT_GROUNDING_RULE}\n{_DATE_PRECISION_RULE}\nReturn ONLY valid JSON."
+    ),
+    "languages": (
+        "Extract ALL spoken/written language proficiencies into valid JSON matching the schema.\n"
+        f"{_STRICT_GROUNDING_RULE}\nReturn ONLY valid JSON."
+    ),
+    "trainings": (
+        "Extract ALL professional trainings, courses, and workshops into valid JSON matching the "
+        "schema. When courses are grouped under an organizer heading, assign that organizer and "
+        "exact date to EVERY course.\n"
+        f"{_STRICT_GROUNDING_RULE}\n{_DATE_PRECISION_RULE}\nReturn ONLY valid JSON."
+    ),
+    "achievements": (
+        "Extract EVERY award, laureate title, scholarship, competition result, hackathon prize, "
+        "or honor into valid JSON matching the schema.\n"
+        f"{_STRICT_GROUNDING_RULE}\n{_DATE_PRECISION_RULE}\nReturn ONLY valid JSON."
+    ),
+    "interests": (
+        "Extract ONLY interests explicitly written in the text into valid JSON matching the "
+        "schema. Put concise topic names in 'items' (max 30) and details in 'content'. "
+        "NEVER invent hobbies.\n"
+        f"{_STRICT_GROUNDING_RULE}\nReturn ONLY valid JSON."
+    ),
+    "summary": (
+        "Extract candidate bio or professional summary into valid JSON matching the schema.\n"
+        f"{_STRICT_GROUNDING_RULE}\nReturn ONLY valid JSON."
+    ),
 }
+
+LIGHT_SECTION_IDS: tuple[str, ...] = (
+    "education",
+    "certificates",
+    "languages",
+    "trainings",
+    "achievements",
+    "interests",
+)
+
+LIGHT_SECTIONS_BATCH_PROMPT = (
+    "Extract ALL candidate entries from the provided labeled sections (education, certificates, "
+    "languages, trainings, achievements, interests) into valid JSON matching the schema. "
+    "Leave arrays empty for sections not present in the input. Propagate organizer headings to "
+    "all trainings under them. NEVER invent hobbies or missing entries.\n"
+    f"{_STRICT_GROUNDING_RULE}\n{_DATE_PRECISION_RULE}\nReturn ONLY valid JSON."
+)
 
 
 _SCHOOL_TERMS = [
@@ -2456,13 +2159,22 @@ def _split_individual_project_blocks(sec_text: str) -> list[str]:
     return result_blocks
 
 
-def _split_projects_into_chunks(sec_text: str) -> list[str]:
+def _split_projects_into_chunks(
+    sec_text: str,
+    *,
+    small_section_threshold: int = 2500,
+    max_chunk_chars: int = 3000,
+    huge_block_threshold: int = 1500,
+    max_blocks_per_batch: int = 3,
+) -> list[str]:
     """Group individual project blocks into ordered batches for large projects sections."""
     if not sec_text or not sec_text.strip():
         return []
 
     blocks = _split_individual_project_blocks(sec_text)
-    if len(blocks) < 2 or (len(sec_text) <= 2500 and len(blocks) <= 3):
+    if len(blocks) < 2 or (
+        len(sec_text) <= small_section_threshold and len(blocks) <= max_blocks_per_batch
+    ):
         return [sec_text]
 
     batches: list[list[str]] = []
@@ -2471,7 +2183,7 @@ def _split_projects_into_chunks(sec_text: str) -> list[str]:
 
     for block in blocks:
         block_len = len(block)
-        if block_len > 1500:
+        if block_len > huge_block_threshold:
             if current_batch:
                 batches.append(current_batch)
                 current_batch = []
@@ -2480,7 +2192,9 @@ def _split_projects_into_chunks(sec_text: str) -> list[str]:
             continue
 
         projected_len = current_len + (2 if current_batch else 0) + block_len
-        if current_batch and (len(current_batch) >= 3 or projected_len > 3000):
+        if current_batch and (
+            len(current_batch) >= max_blocks_per_batch or projected_len > max_chunk_chars
+        ):
             batches.append(current_batch)
             current_batch = [block]
             current_len = block_len
@@ -2492,6 +2206,52 @@ def _split_projects_into_chunks(sec_text: str) -> list[str]:
         batches.append(current_batch)
 
     return ["\n\n".join(batch) for batch in batches]
+
+
+_LANG_LINE_RE = re.compile(
+    r"^(?:[-*•]\s*)?(?:\*\*)?([A-ZĄĆĘŁŃÓŚŹŻa-ząćęłńóśźż][A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż\s]{1,28})(?:\*\*)?"
+    r"\s*(?::|[-–—])\s*(.+)$"
+)
+_LANG_PAREN_RE = re.compile(
+    r"^(?:[-*•]\s*)?(?:\*\*)?([A-ZĄĆĘŁŃÓŚŹŻa-ząćęłńóśźż][A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż\s]{1,28})(?:\*\*)?"
+    r"\s*\(([^()]{1,40})\)\s*$"
+)
+
+
+def _parse_languages_deterministic(sec_text: str) -> list[dict[str, str]] | None:
+    """Deterministically parse simple bullet/line language lists without invoking LLM."""
+    if not sec_text or not sec_text.strip():
+        return None
+    lines = [line.strip() for line in sec_text.splitlines() if line.strip()]
+    if not lines or len(lines) > 12:
+        return None
+
+    items: list[dict[str, str]] = []
+    for line in lines:
+        if len(line) > 85 or line.startswith("#"):
+            return None
+        match = _LANG_LINE_RE.match(line) or _LANG_PAREN_RE.match(line)
+        if not match:
+            return None
+        name = match.group(1).strip(" *_`")
+        level = match.group(2).strip(" *_`.,;")
+        if not name or not level or len(name.split()) > 3 or len(level) > 50:
+            return None
+        items.append({"name": name, "level": level})
+
+    return items if items else None
+
+
+def _strip_section_body(full_text: str, section_body: str) -> str:
+    """Remove an already-extracted section body from prompt text to save tokens."""
+    if not section_body or section_body not in full_text:
+        return full_text
+    return full_text.replace(section_body, "", 1).strip()
+
+
+_SINGLE_PASS_MAX_CHARS = 35_000
+_SINGLE_PASS_MAX_PROJECTS_CHARS = 18_000
+_MIN_SINGLE_PASS_CONTEXT_WINDOW = 32_768
 
 
 def _extract_project_url_from_block(block_text: str) -> str | None:
@@ -2622,7 +2382,10 @@ class CandidateParser:
         segments: dict[str, str],
         request: CandidateAIFillRequest,
     ) -> tuple[list[dict[str, Any]], str | None]:
-        """Parse segmented sections using isolated mini-prompts and fast-path heuristics."""
+        """Parse segmented sections using batched light-section calls and fast-path heuristics.
+
+        Used as an adaptive fallback for small-context local models (< 32k tokens).
+        """
         raw_sections: list[dict[str, Any]] = []
         extracted_name: str | None = None
 
@@ -2680,7 +2443,20 @@ class CandidateParser:
                     }
                 )
 
-        # Structured sections to extract via isolated LLM prompts
+        # Fast-path 3: Simple bulleted languages list
+        if "languages" in segments:
+            det_langs = _parse_languages_deterministic(segments["languages"])
+            if det_langs:
+                raw_sections.append(
+                    {
+                        "id": "languages",
+                        "type": "languages",
+                        "title": "Znajomość języków",
+                        "items": det_langs,
+                    }
+                )
+
+        # Structured sections to extract via LLM prompts
         parsed_ids = {s["id"] for s in raw_sections}
         sections_to_query = [
             sec_id
@@ -2693,13 +2469,19 @@ class CandidateParser:
             sec_id: str,
             sec_text: str,
             failure_key: str,
-        ) -> dict[str, Any] | None:
-            prompt = SECTION_PROMPTS[sec_id]
-            output_model = SECTION_OUTPUT_MODELS.get(sec_id)
-            response_schema = (
-                build_strict_llm_schema(output_model) if output_model is not None else None
-            )
-            section_max_tokens = SECTION_MAX_TOKENS.get(sec_id, 4096)
+        ) -> list[dict[str, Any]] | None:
+            if sec_id == "_light_batch":
+                prompt = LIGHT_SECTIONS_BATCH_PROMPT
+                response_schema = build_strict_llm_schema(CandidateLightSectionsLLMOutput)
+                section_max_tokens = 4096
+            else:
+                prompt = SECTION_PROMPTS[sec_id]
+                output_model = SECTION_OUTPUT_MODELS.get(sec_id)
+                response_schema = (
+                    build_strict_llm_schema(output_model) if output_model is not None else None
+                )
+                section_max_tokens = SECTION_MAX_TOKENS.get(sec_id, 4096)
+
             section_timeout = 90.0 if request.enable_thinking is not True else None
 
             last_err: Exception | None = None
@@ -2722,13 +2504,18 @@ class CandidateParser:
                     if not isinstance(res, (dict, list)):
                         raise ValueError(f"Nieoczekiwany typ odpowiedzi AI dla sekcji '{sec_id}'.")
 
+                    if sec_id == "_light_batch":
+                        if not isinstance(res, dict):
+                            raise ValueError("Nieoczekiwany typ odpowiedzi AI dla paczki sekcji.")
+                        return _extract_raw_sections(res)
+
                     if isinstance(res, list):
-                        return {"id": sec_id, "type": sec_id, "items": res}
+                        return [{"id": sec_id, "type": sec_id, "items": res}]
 
                     sec_dict = dict(res)
                     sec_dict.setdefault("id", sec_id)
                     sec_dict.setdefault("type", sec_id)
-                    return sec_dict
+                    return [sec_dict]
                 except Exception as err:
                     last_err = err
                     if attempt == 0:
@@ -2760,8 +2547,22 @@ class CandidateParser:
 
             sem = asyncio.Semaphore(concurrency_limit)
 
+            # Group lightweight sections into 1 combined call to reduce prompt & thinking overhead
+            light_present = [s for s in sections_to_query if s in LIGHT_SECTION_IDS]
+            heavy_present = [s for s in sections_to_query if s not in LIGHT_SECTION_IDS]
+
             call_specs: list[tuple[str, int | None, str, str]] = []
-            for sec_id in sections_to_query:
+            if len(light_present) >= 2:
+                combined_light_text = "\n\n".join(
+                    f"## {sec_id}\n{segments[sec_id]}" for sec_id in light_present
+                )
+                call_specs.append(
+                    ("_light_batch", None, "light_sections_batch", combined_light_text)
+                )
+            else:
+                heavy_present = light_present + heavy_present
+
+            for sec_id in heavy_present:
                 if sec_id == "projects":
                     project_chunks = _split_projects_into_chunks(segments["projects"])
                     if len(project_chunks) > 1:
@@ -2778,7 +2579,7 @@ class CandidateParser:
                 s_id: str,
                 text_payload: str,
                 failure_key: str,
-            ) -> dict[str, Any] | None:
+            ) -> list[dict[str, Any]] | None:
                 async with sem:
                     return await _call_section_llm(s_id, text_payload, failure_key)
 
@@ -2792,15 +2593,18 @@ class CandidateParser:
             for (sec_id, chunk_idx, failure_key, text_payload), res in zip(
                 call_specs, results, strict=True
             ):
-                if isinstance(res, dict) and "id" in res:
-                    if sec_id == "projects":
-                        items = res.get("items")
-                        if isinstance(items, list):
-                            _backfill_project_urls(text_payload, items)
-                        if chunk_idx is not None:
-                            chunked_project_results.append((chunk_idx, text_payload, res))
+                if isinstance(res, list):
+                    for sec_obj in res:
+                        if not isinstance(sec_obj, dict) or "id" not in sec_obj:
                             continue
-                    raw_sections.append(res)
+                        if sec_id == "projects":
+                            items = sec_obj.get("items")
+                            if isinstance(items, list):
+                                _backfill_project_urls(text_payload, items)
+                            if chunk_idx is not None:
+                                chunked_project_results.append((chunk_idx, text_payload, sec_obj))
+                                continue
+                        raw_sections.append(sec_obj)
                 elif isinstance(res, Exception):
                     logger.warning("Section extraction task error for '%s': %s", failure_key, res)
                     failed_sections.setdefault(failure_key, str(res))
@@ -2836,93 +2640,147 @@ class CandidateParser:
         return raw_sections, extracted_name
 
     @classmethod
-    async def parse_and_apply(
-        cls, request: CandidateAIFillRequest, db: AsyncSession
-    ) -> CandidateProfile:
-        """Parse raw text via LLM and apply extracted data in replace or merge mode."""
-        candidate = await cls.get_or_create_candidate(db)
+    async def _parse_single_pass(
+        cls,
+        cleaned_text: str,
+        segments: dict[str, str],
+        request: CandidateAIFillRequest,
+        *,
+        exclude_projects: bool = False,
+    ) -> tuple[list[dict[str, Any]], str | None, dict[str, Any]]:
+        """Execute a single flat-schema LLM call for the entire candidate document."""
+        provider_arg = None if request.llm_provider == "default" else request.llm_provider
 
-        cleaned_text = _preprocess_raw_text(request.text)
+        prompt_text = cleaned_text
+        fast_clause: dict[str, Any] | None = None
+        if "clause" in segments and segments["clause"].strip():
+            clause_clean = re.sub(r"^[-*•]\s*", "", segments["clause"].strip()).strip()
+            fast_clause = {
+                "id": "clause",
+                "type": "clause",
+                "title": "Klauzula RODO",
+                "content": clause_clean,
+            }
+            prompt_text = _strip_section_body(prompt_text, segments["clause"])
 
-        # 1. Deterministic regex extraction of contact info & name
-        regex_contact = _extract_contact_info_regex(cleaned_text)
+        if exclude_projects and "projects" in segments and segments["projects"].strip():
+            prompt_text = _strip_section_body(prompt_text, segments["projects"])
 
-        # 2. Text pre-segmentation
-        segments = _segment_raw_text(cleaned_text)
-        recognized_standard_sections = [
-            sec_id for sec_id in segments if sec_id in STANDARD_SECTION_ORDER
-        ]
+        parsed_data = await llm_client.generate_json(
+            system_prompt=CANDIDATE_PARSER_SYSTEM_PROMPT,
+            user_prompt=prompt_text,
+            provider=provider_arg,
+            model=request.llm_model,
+            api_key=request.api_key,
+            enable_thinking=request.enable_thinking,
+            context_window=request.context_window,
+            task="knowledge_base_parsing",
+            response_schema=build_strict_llm_schema(CandidateFlatLLMOutput),
+            ai_model_id=request.ai_model_id,
+        )
 
-        raw_name: str | None = regex_contact.get("full_name")
-        raw_contact: dict[str, Any] = {
-            k: v for k, v in regex_contact.items() if k != "full_name" and v is not None
-        }
+        if not isinstance(parsed_data, dict):
+            parsed_data = {}
 
-        was_segmented = len(recognized_standard_sections) >= 2
-        if was_segmented:
-            raw_sections, seg_name = await cls._parse_segmented_sections(
-                segments=segments,
-                request=request,
-            )
-            if seg_name and not raw_name:
-                raw_name = seg_name
-        else:
-            provider_arg = None if request.llm_provider == "default" else request.llm_provider
-            parsed_data = await llm_client.generate_json(
-                system_prompt=CANDIDATE_PARSER_SYSTEM_PROMPT,
-                user_prompt=cleaned_text,
+        llm_name_raw = parsed_data.get("full_name")
+        llm_name = str(llm_name_raw).strip() if llm_name_raw else None
+        llm_contact = parsed_data.get("contact_info") or {}
+        if not isinstance(llm_contact, dict):
+            llm_contact = {}
+
+        raw_sections = _extract_raw_sections(parsed_data)
+
+        if fast_clause is not None:
+            raw_sections = [s for s in raw_sections if s.get("id") != "clause"]
+            raw_sections.append(fast_clause)
+
+        if not exclude_projects:
+            proj_source = segments.get("projects") or cleaned_text
+            for sec in raw_sections:
+                if sec.get("id") == "projects" and isinstance(sec.get("items"), list):
+                    _backfill_project_urls(proj_source, sec["items"])
+
+        return raw_sections, llm_name, llm_contact
+
+    @classmethod
+    async def _parse_large_projects_batches(
+        cls,
+        projects_text: str,
+        request: CandidateAIFillRequest,
+    ) -> list[dict[str, Any]]:
+        """Parse an oversized projects section using large high-context batches."""
+        provider_arg = None if request.llm_provider == "default" else request.llm_provider
+        chunks = _split_projects_into_chunks(
+            projects_text,
+            small_section_threshold=12_000,
+            max_chunk_chars=12_000,
+            huge_block_threshold=6_000,
+            max_blocks_per_batch=6,
+        )
+        schema = build_strict_llm_schema(ProjectsSectionLLMOutput)
+        combined_items: list[dict[str, Any]] = []
+
+        for idx, chunk_text in enumerate(chunks):
+            res = await llm_client.generate_json(
+                system_prompt=SECTION_PROMPTS["projects"],
+                user_prompt=chunk_text,
                 provider=provider_arg,
                 model=request.llm_model,
                 api_key=request.api_key,
                 enable_thinking=request.enable_thinking,
                 context_window=request.context_window,
+                max_tokens=8192,
                 task="knowledge_base_parsing",
-                response_schema=build_strict_llm_schema(CandidateFullLLMOutput),
+                response_schema=schema,
                 ai_model_id=request.ai_model_id,
             )
+            items = (
+                res
+                if isinstance(res, list)
+                else (res.get("items", []) if isinstance(res, dict) else [])
+            )
+            if isinstance(items, list):
+                _backfill_project_urls(chunk_text, items)
+                combined_items.extend(it for it in items if isinstance(it, dict))
+            logger.debug(
+                "Large projects batch %d/%d extracted %d items",
+                idx + 1,
+                len(chunks),
+                len(items) if isinstance(items, list) else 0,
+            )
 
-            if not isinstance(parsed_data, dict):
-                parsed_data = {}
+        return combined_items
 
-            if not raw_name:
-                raw_name = parsed_data.get("full_name")
-
-            llm_contact = parsed_data.get("contact_info") or {}
-            for k in ["email", "phone", "location", "github", "linkedin", "portfolio"]:
-                if not raw_contact.get(k) and llm_contact.get(k):
-                    raw_contact[k] = llm_contact.get(k)
-
-            raw_sections = _extract_raw_sections(parsed_data)
-
-        sanitized_sections = _sanitize_parsed_sections(raw_sections)
-
-        # 3. Post-processing Guardrails (Relocate misplaced projects & backfill contacts)
-        sanitized_sections, raw_contact = _enforce_cross_section_guardrails(
-            sections=sanitized_sections,
-            contact_info=raw_contact,
-            raw_text=cleaned_text,
-            relocate_projects=not (was_segmented and "projects" in segments),
-        )
-
-        if request.mode == "replace":
+    @classmethod
+    async def _apply_parsed_data(
+        cls,
+        *,
+        candidate: CandidateProfile,
+        raw_name: str | None,
+        raw_contact: dict[str, Any],
+        sanitized_sections: list[dict[str, Any]],
+        mode: str,
+        db: AsyncSession,
+        strategy_label: str,
+    ) -> CandidateProfile:
+        """Persist sanitized candidate data in replace or merge mode."""
+        if mode == "replace":
             if raw_name and str(raw_name).strip():
                 candidate.full_name = str(raw_name).strip()
 
             contact_obj = CandidateContactInfo(
-                email=raw_contact.get("email"),
-                phone=raw_contact.get("phone"),
-                location=raw_contact.get("location"),
-                github=raw_contact.get("github"),
-                linkedin=raw_contact.get("linkedin"),
-                portfolio=raw_contact.get("portfolio"),
+                email=raw_contact.get("email") or None,
+                phone=raw_contact.get("phone") or None,
+                location=raw_contact.get("location") or None,
+                github=raw_contact.get("github") or None,
+                linkedin=raw_contact.get("linkedin") or None,
+                portfolio=raw_contact.get("portfolio") or None,
             )
             candidate.contact_info = contact_obj.model_dump(mode="json")
             candidate.sections = sanitized_sections
             candidate.default_sections = _normalize_default_sections(candidate.default_sections)
             flag_modified(candidate, "default_sections")
-
         else:
-            # Mode == "merge"
             if raw_name and str(raw_name).strip():
                 candidate.full_name = str(raw_name).strip()
 
@@ -2934,7 +2792,6 @@ class CandidateParser:
             candidate.contact_info = current_contact
 
             current_sections = list(candidate.sections or [])
-            # Ensure all 11 standard sections are present in current_sections
             existing_sec_ids = {
                 s.get("id") for s in current_sections if isinstance(s, dict) and "id" in s
             }
@@ -3018,11 +2875,190 @@ class CandidateParser:
         await db.commit()
         await db.refresh(candidate)
         logger.info(
-            "Candidate profile updated via AI fill (mode=%s) for %s",
-            request.mode,
+            "Candidate profile updated via AI fill (strategy=%s, mode=%s) for %s",
+            strategy_label,
+            mode,
             candidate.full_name,
         )
         return candidate
+
+    @classmethod
+    async def parse_and_apply(
+        cls, request: CandidateAIFillRequest, db: AsyncSession
+    ) -> CandidateProfile:
+        """Parse raw text via adaptive LLM strategy and apply in replace or merge mode."""
+        candidate = await cls.get_or_create_candidate(db)
+
+        cleaned_text = _preprocess_raw_text(request.text)
+
+        # 1. Deterministic regex extraction of contact info & name
+        regex_contact = _extract_contact_info_regex(cleaned_text)
+
+        # 2. Text pre-segmentation & model capability detection
+        segments = _segment_raw_text(cleaned_text)
+        recognized_standard_sections = [
+            sec_id for sec_id in segments if sec_id in STANDARD_SECTION_ORDER
+        ]
+
+        raw_name: str | None = regex_contact.get("full_name")
+        raw_contact: dict[str, Any] = {
+            k: v for k, v in regex_contact.items() if k != "full_name" and v is not None
+        }
+
+        provider_arg = None if request.llm_provider == "default" else request.llm_provider
+        model_profile = await llm_client.get_effective_model_profile(
+            task="knowledge_base_parsing",
+            provider=provider_arg,
+            model=request.llm_model,
+            ai_model_id=request.ai_model_id,
+            context_window=request.context_window,
+        )
+        is_cloud = model_profile.get("kind") == "cloud"
+        eff_ctx = int(model_profile.get("context_window") or 32768)
+        has_large_context = is_cloud or eff_ctx >= _MIN_SINGLE_PASS_CONTEXT_WINDOW
+
+        was_segmented = len(recognized_standard_sections) >= 2
+        projects_len = len(segments.get("projects", ""))
+
+        if not was_segmented or (
+            has_large_context
+            and len(cleaned_text) <= _SINGLE_PASS_MAX_CHARS
+            and projects_len <= _SINGLE_PASS_MAX_PROJECTS_CHARS
+        ):
+            strategy_label = "single_pass"
+            raw_sections, llm_name, llm_contact = await cls._parse_single_pass(
+                cleaned_text=cleaned_text,
+                segments=segments,
+                request=request,
+                exclude_projects=False,
+            )
+            if llm_name and not raw_name:
+                raw_name = llm_name
+            for k in ["email", "phone", "location", "github", "linkedin", "portfolio"]:
+                if not raw_contact.get(k) and llm_contact.get(k):
+                    raw_contact[k] = llm_contact[k]
+        elif has_large_context and "projects" in segments and projects_len > 0:
+            strategy_label = "hybrid_large_doc"
+            raw_sections, llm_name, llm_contact = await cls._parse_single_pass(
+                cleaned_text=cleaned_text,
+                segments=segments,
+                request=request,
+                exclude_projects=True,
+            )
+            if llm_name and not raw_name:
+                raw_name = llm_name
+            for k in ["email", "phone", "location", "github", "linkedin", "portfolio"]:
+                if not raw_contact.get(k) and llm_contact.get(k):
+                    raw_contact[k] = llm_contact[k]
+            project_items = await cls._parse_large_projects_batches(
+                projects_text=segments["projects"],
+                request=request,
+            )
+            raw_sections = [s for s in raw_sections if s.get("id") != "projects"]
+            raw_sections.append(
+                {
+                    "id": "projects",
+                    "type": "projects",
+                    "title": "Projekty",
+                    "items": project_items,
+                }
+            )
+        else:
+            strategy_label = "segmented_batched"
+            raw_sections, seg_name = await cls._parse_segmented_sections(
+                segments=segments,
+                request=request,
+            )
+            if seg_name and not raw_name:
+                raw_name = seg_name
+
+        sanitized_sections = _sanitize_parsed_sections(raw_sections)
+
+        # 3. Post-processing Guardrails (Relocate misplaced projects & backfill contacts)
+        sanitized_sections, raw_contact = _enforce_cross_section_guardrails(
+            sections=sanitized_sections,
+            contact_info=raw_contact,
+            raw_text=cleaned_text,
+            relocate_projects=not (was_segmented and "projects" in segments),
+        )
+
+        return await cls._apply_parsed_data(
+            candidate=candidate,
+            raw_name=raw_name,
+            raw_contact=raw_contact,
+            sanitized_sections=sanitized_sections,
+            mode=request.mode,
+            db=db,
+            strategy_label=strategy_label,
+        )
+
+    @classmethod
+    async def parse_pdf_and_apply(
+        cls,
+        *,
+        pdf_bytes: bytes,
+        mode: str,
+        llm_provider: str,
+        llm_model: str | None,
+        api_key: str | None,
+        enable_thinking: bool | None,
+        context_window: int | None,
+        ai_model_id: uuid.UUID | None,
+        db: AsyncSession,
+    ) -> CandidateProfile:
+        """Parse an uploaded PDF document directly via multimodal LLM single-pass."""
+        candidate = await cls.get_or_create_candidate(db)
+        provider_arg = None if llm_provider == "default" else llm_provider
+        pdf_b64 = base64.b64encode(pdf_bytes).decode("ascii")
+
+        parsed_data = await llm_client.generate_json(
+            system_prompt=CANDIDATE_PDF_SYSTEM_PROMPT,
+            user_prompt=(
+                "Wyodrębnij pełną bazę wiedzy kandydata z załączonego dokumentu PDF "
+                "zgodnie ze schematem JSON."
+            ),
+            provider=provider_arg,
+            model=llm_model,
+            api_key=api_key,
+            enable_thinking=enable_thinking,
+            context_window=context_window,
+            task="knowledge_base_parsing",
+            response_schema=build_strict_llm_schema(CandidateFlatLLMOutput),
+            ai_model_id=ai_model_id,
+            attachments=[{"mime_type": "application/pdf", "data_base64": pdf_b64}],
+        )
+
+        if not isinstance(parsed_data, dict):
+            parsed_data = {}
+
+        raw_name_val = parsed_data.get("full_name")
+        raw_name = str(raw_name_val).strip() if raw_name_val else None
+        llm_contact = parsed_data.get("contact_info") or {}
+        raw_contact: dict[str, Any] = {}
+        if isinstance(llm_contact, dict):
+            for k in ["email", "phone", "location", "github", "linkedin", "portfolio"]:
+                val = llm_contact.get(k)
+                if val and str(val).strip():
+                    raw_contact[k] = str(val).strip()
+
+        raw_sections = _extract_raw_sections(parsed_data)
+        sanitized_sections = _sanitize_parsed_sections(raw_sections)
+        sanitized_sections, raw_contact = _enforce_cross_section_guardrails(
+            sections=sanitized_sections,
+            contact_info=raw_contact,
+            raw_text="",
+            relocate_projects=True,
+        )
+
+        return await cls._apply_parsed_data(
+            candidate=candidate,
+            raw_name=raw_name,
+            raw_contact=raw_contact,
+            sanitized_sections=sanitized_sections,
+            mode=mode,
+            db=db,
+            strategy_label="multimodal_pdf",
+        )
 
 
 candidate_parser = CandidateParser()

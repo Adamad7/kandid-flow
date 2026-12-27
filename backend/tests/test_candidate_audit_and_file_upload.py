@@ -10,7 +10,7 @@ from sqlalchemy import delete
 from app.models.candidate import CandidateProfile
 from app.schemas.candidate import (
     DEFAULT_SECTION_CONFIGS,
-    CandidateFullLLMOutput,
+    CandidateFlatLLMOutput,
     ExperienceSectionLLMOutput,
     build_strict_llm_schema,
 )
@@ -245,7 +245,7 @@ async def test_ai_fill_replace_preserves_default_sections_and_passes_response_sc
         body = res.json()
         assert body["default_sections"] == custom_defaults
         assert len(captured_schemas) == 1
-        assert captured_schemas[0] == build_strict_llm_schema(CandidateFullLLMOutput)
+        assert captured_schemas[0] == build_strict_llm_schema(CandidateFlatLLMOutput)
     finally:
         await async_client.post("/api/v1/candidate/reset-default")
 
@@ -277,10 +277,15 @@ async def test_segmented_llm_failure_in_replace_mode_preserves_db_and_returns_50
         ) as mock_all_fail:
             res_all = await async_client.post(
                 "/api/v1/candidate/ai-fill",
-                json={"text": segmented_cv, "mode": "replace"},
+                json={
+                    "text": segmented_cv,
+                    "mode": "replace",
+                    "llm_provider": "local",
+                    "context_window": 16384,
+                },
             )
             assert res_all.status_code == 502
-            # 3 sections * 2 attempts each = 6 calls
+            # 3 heavy sections * 2 attempts each = 6 calls
             assert mock_all_fail.call_count == 6
 
         after_all = (await async_client.get("/api/v1/candidate")).json()
@@ -300,7 +305,12 @@ async def test_segmented_llm_failure_in_replace_mode_preserves_db_and_returns_50
         ):
             res_partial = await async_client.post(
                 "/api/v1/candidate/ai-fill",
-                json={"text": segmented_cv, "mode": "replace"},
+                json={
+                    "text": segmented_cv,
+                    "mode": "replace",
+                    "llm_provider": "local",
+                    "context_window": 16384,
+                },
             )
             assert res_partial.status_code == 502
 
@@ -338,7 +348,12 @@ async def test_segmented_llm_failure_in_replace_mode_preserves_db_and_returns_50
         ):
             res_ok = await async_client.post(
                 "/api/v1/candidate/ai-fill",
-                json={"text": segmented_cv, "mode": "replace"},
+                json={
+                    "text": segmented_cv,
+                    "mode": "replace",
+                    "llm_provider": "local",
+                    "context_window": 16384,
+                },
             )
             assert res_ok.status_code == 200
             assert exp_attempts == 2
@@ -497,12 +512,66 @@ async def test_ai_fill_file_endpoint_validation_and_success(
             )
             assert res_md.status_code == 200
 
-        # 3. Rejected .pdf extension -> 400
-        res_pdf = await async_client.post(
+        # 3. Valid .pdf file -> 200 via multimodal attachment & CandidateFlatLLMOutput schema
+        pdf_mock_out = {
+            "full_name": "Katarzyna Lis",
+            "contact_info": {
+                "email": "katarzyna.lis@example.com",
+                "phone": "+48 555 444 333",
+                "location": "Wrocław",
+                "github": "",
+                "linkedin": "",
+                "portfolio": "",
+            },
+            "summary": "Data Engineer z CV w formacie PDF.",
+            "skills": [{"category": "Data", "skills": ["Spark", "Airflow"]}],
+            "experience": [],
+            "projects": [],
+            "education": [],
+            "certificates": [],
+            "languages": [{"name": "Angielski", "level": "C1"}],
+            "trainings": [],
+            "achievements": [],
+            "interests": {"items": [], "content": ""},
+            "clause": "",
+        }
+        with patch(
+            "app.services.candidate_parser.llm_client.generate_json",
+            new_callable=AsyncMock,
+            return_value=pdf_mock_out,
+        ) as mock_pdf_gen:
+            res_pdf = await async_client.post(
+                "/api/v1/candidate/ai-fill-file",
+                files={"file": ("cv.pdf", b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\n", "application/pdf")},
+                data={"mode": "replace"},
+            )
+            assert res_pdf.status_code == 200
+            assert res_pdf.json()["full_name"] == "Katarzyna Lis"
+            assert mock_pdf_gen.call_count == 1
+            call_kwargs = mock_pdf_gen.call_args.kwargs
+            assert call_kwargs["response_schema"] == build_strict_llm_schema(CandidateFlatLLMOutput)
+            assert len(call_kwargs["attachments"]) == 1
+            assert call_kwargs["attachments"][0]["mime_type"] == "application/pdf"
+
+        # 3b. Invalid / corrupted .pdf (missing %PDF- signature) -> 400
+        res_bad_pdf = await async_client.post(
             "/api/v1/candidate/ai-fill-file",
-            files={"file": ("cv.pdf", b"%PDF-1.4 sample content", "application/pdf")},
+            files={"file": ("fake.pdf", b"not a real pdf file", "application/pdf")},
         )
-        assert res_pdf.status_code == 400
+        assert res_bad_pdf.status_code == 400
+
+        # 3c. Unsupported .docx extension -> 400
+        res_docx = await async_client.post(
+            "/api/v1/candidate/ai-fill-file",
+            files={
+                "file": (
+                    "cv.docx",
+                    b"PK\x03\x04sample",
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                )
+            },
+        )
+        assert res_docx.status_code == 400
 
         # 4. Binary null-byte .txt -> 400
         res_null = await async_client.post(

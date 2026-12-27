@@ -146,6 +146,59 @@ def _extract_json_data(text: str) -> Any:
         raise
 
 
+def _log_litellm_usage(litellm_model: str, response: Any) -> None:
+    """Log structured token usage telemetry from a LiteLLM completion response."""
+    usage = getattr(response, "usage", None)
+    if usage is None:
+        return
+    prompt_tokens = getattr(usage, "prompt_tokens", None)
+    completion_tokens = getattr(usage, "completion_tokens", None)
+    total_tokens = getattr(usage, "total_tokens", None)
+    if not any(isinstance(v, int) for v in (prompt_tokens, completion_tokens, total_tokens)):
+        return
+
+    extra_parts: list[str] = []
+    comp_details = getattr(usage, "completion_tokens_details", None)
+    reasoning_tokens = getattr(comp_details, "reasoning_tokens", None) if comp_details else None
+    if isinstance(reasoning_tokens, int) and reasoning_tokens > 0:
+        extra_parts.append(f"reasoning={reasoning_tokens}")
+
+    prompt_details = getattr(usage, "prompt_tokens_details", None)
+    cached_tokens = getattr(prompt_details, "cached_tokens", None) if prompt_details else None
+    if isinstance(cached_tokens, int) and cached_tokens > 0:
+        extra_parts.append(f"cached={cached_tokens}")
+
+    extra_suffix = f" ({', '.join(extra_parts)})" if extra_parts else ""
+    logger.info(
+        "LLM usage [%s]: prompt=%s completion=%s total=%s%s",
+        litellm_model,
+        prompt_tokens if isinstance(prompt_tokens, int) else "?",
+        completion_tokens if isinstance(completion_tokens, int) else "?",
+        total_tokens if isinstance(total_tokens, int) else "?",
+        extra_suffix,
+    )
+
+
+def _log_ollama_usage(model_name: str, data: dict[str, Any]) -> None:
+    """Log structured token usage telemetry from an Ollama /api/generate response."""
+    prompt_eval = data.get("prompt_eval_count")
+    eval_count = data.get("eval_count")
+    if not isinstance(prompt_eval, int) and not isinstance(eval_count, int):
+        return
+    total = (
+        prompt_eval + eval_count
+        if isinstance(prompt_eval, int) and isinstance(eval_count, int)
+        else "?"
+    )
+    logger.info(
+        "LLM usage [ollama/%s]: prompt=%s completion=%s total=%s",
+        model_name,
+        prompt_eval if isinstance(prompt_eval, int) else "?",
+        eval_count if isinstance(eval_count, int) else "?",
+        total,
+    )
+
+
 class LLMClient:
     """Orchestrates structured LLM invocations with automatic fallback."""
 
@@ -204,6 +257,7 @@ class LLMClient:
         for attempt in range(2):
             try:
                 response = await litellm.acompletion(**completion_kwargs)
+                _log_litellm_usage(litellm_model, response)
                 content = response.choices[0].message.content
                 return _extract_json_data(content)
             except Exception as err:
@@ -521,22 +575,89 @@ class LLMClient:
         ai_model_id: UUID | str | None = None,
     ) -> int:
         """Return effective context window for the active model/task (used for prompt budgets)."""
+        profile = await self.get_effective_model_profile(task=task, ai_model_id=ai_model_id)
+        return int(profile["context_window"])
+
+    async def get_effective_model_profile(
+        self,
+        *,
+        task: str | None = None,
+        provider: str | None = None,
+        model: str | None = None,
+        ai_model_id: UUID | str | None = None,
+        context_window: int | None = None,
+    ) -> dict[str, Any]:
+        """Resolve effective execution profile (kind, provider, model_id, context_window)."""
         runtime_cfg = await self._resolve_runtime_config(task=task)
+
         if ai_model_id is not None:
             spec = await self._resolve_model_by_id(
                 ai_model_id, runtime_cfg.get("ollama_base_url", "")
             )
-            if spec and spec.get("context_window"):
-                return int(spec["context_window"])
+            if spec:
+                return {
+                    "kind": str(spec.get("kind") or "cloud"),
+                    "provider": str(spec.get("provider") or ""),
+                    "model_id": str(spec.get("model_id") or ""),
+                    "context_window": int(context_window or spec.get("context_window") or 32768),
+                }
+
+        if provider in ("local", "ollama"):
+            return {
+                "kind": "local",
+                "provider": "ollama",
+                "model_id": str(model or runtime_cfg.get("ollama_model") or ""),
+                "context_window": int(
+                    context_window or runtime_cfg.get("local_context_window") or 32768
+                ),
+            }
+
+        if provider in ("gemini", "openai", "api"):
+            eff_prov = (
+                provider
+                if provider in ("gemini", "openai")
+                else str(runtime_cfg.get("api_provider") or "gemini")
+            )
+            return {
+                "kind": "cloud",
+                "provider": eff_prov,
+                "model_id": str(model or runtime_cfg.get("api_model") or ""),
+                "context_window": int(
+                    context_window or runtime_cfg.get("cloud_context_window") or 32768
+                ),
+            }
+
         model_chain = runtime_cfg.get("model_chain")
         if isinstance(model_chain, list) and model_chain:
-            first_ctx = model_chain[0].get("context_window")
-            if first_ctx:
-                return int(first_ctx)
+            primary = model_chain[0]
+            return {
+                "kind": str(primary.get("kind") or "cloud"),
+                "provider": str(primary.get("provider") or ""),
+                "model_id": str(model or primary.get("model_id") or ""),
+                "context_window": int(context_window or primary.get("context_window") or 32768),
+            }
+
         routing_mode = runtime_cfg.get("routing_mode")
-        if routing_mode == "cloud":
-            return int(runtime_cfg.get("cloud_context_window") or 32768)
-        return int(runtime_cfg.get("local_context_window") or 32768)
+        auto_mode = runtime_cfg.get("auto_parse_mode")
+        is_cloud = routing_mode == "cloud" or auto_mode == "auto_api_only"
+        if is_cloud:
+            return {
+                "kind": "cloud",
+                "provider": str(runtime_cfg.get("api_provider") or "gemini"),
+                "model_id": str(model or runtime_cfg.get("api_model") or ""),
+                "context_window": int(
+                    context_window or runtime_cfg.get("cloud_context_window") or 32768
+                ),
+            }
+
+        return {
+            "kind": "local",
+            "provider": "ollama",
+            "model_id": str(model or runtime_cfg.get("ollama_model") or ""),
+            "context_window": int(
+                context_window or runtime_cfg.get("local_context_window") or 32768
+            ),
+        }
 
     async def _execute_spec(
         self,
@@ -615,6 +736,7 @@ class LLMClient:
                     f"Serwer Ollama zwrócił kod HTTP {resp.status_code}: {resp.text}"
                 )
             data = resp.json()
+            _log_ollama_usage(model_name, data)
             raw_response = data.get("response", "").strip()
             if not raw_response:
                 raw_response = data.get("thinking", "").strip()
@@ -919,6 +1041,7 @@ class LLMClient:
                         )
                     if resp.status_code == 200:
                         data = resp.json()
+                        _log_ollama_usage(ollama_target_model, data)
                         raw_response = data.get("response", "").strip()
                         # Fallback to thinking tokens if reasoning model generated JSON in think
                         if not raw_response:

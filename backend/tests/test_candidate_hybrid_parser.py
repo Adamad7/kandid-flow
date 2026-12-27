@@ -10,7 +10,9 @@ import pytest
 from app.schemas.candidate import (
     AchievementsSectionLLMOutput,
     CandidateAIFillRequest,
+    CandidateFlatLLMOutput,
     CandidateFullLLMOutput,
+    CandidateLightSectionsLLMOutput,
     CertificatesSectionLLMOutput,
     EducationSectionLLMOutput,
     ExperienceSectionLLMOutput,
@@ -26,6 +28,7 @@ from app.services.candidate_parser import (
     _enforce_cross_section_guardrails,
     _extract_contact_info_regex,
     _normalize_date_str,
+    _parse_languages_deterministic,
     _preprocess_raw_text,
     _sanitize_parsed_sections,
     _segment_raw_text,
@@ -345,169 +348,163 @@ def test_enforce_cross_section_guardrails_relocates_misclassified_projects() -> 
 async def test_end_to_end_parse_and_apply_user_scenario(
     async_client: httpx.AsyncClient,
 ) -> None:
-    """Test end-to-end hybrid parsing with the user's structured knowledge base document."""
-
-    # Mock isolated section calls from llm_client
-    async def mock_generate_json(system_prompt: str, user_prompt: str, **kwargs: Any) -> Any:
-        sys_lower = system_prompt.lower()
-        if "educational" in sys_lower:
-            return {
-                "items": [
-                    {
-                        "institution": "Zespół Szkół Elektronicznych w Lublinie",
-                        "degree": "Technik Informatyk",
-                        "field_of_study": "Informatyka",
-                        "start_date": "2016",
-                        "end_date": "2020",
-                    },
-                    {
-                        "institution": "Politechnika Lubelska",
-                        "degree": "Inżynier",
-                        "field_of_study": "Informatyka",
-                        "start_date": "2020",
-                        "end_date": "2024",
-                    },
-                    {
-                        "institution": "Politechnika Lubelska",
-                        "degree": "Magister Inżynier",
-                        "field_of_study": "Informatyka",
-                        "start_date": "2024",
-                        "end_date": "present",
-                    },
-                ]
+    """Test end-to-end adaptive single-pass parsing with the user's structured knowledge base."""
+    flat_llm_output = {
+        "full_name": "Jan Kowalski",
+        "contact_info": {
+            "email": "jan.kowalski@example.com",
+            "phone": "+48 500 123 456",
+            "location": "Lublin, Polska",
+            "github": "github.com/jankowalski",
+            "linkedin": "linkedin.com/in/jankowalski",
+            "portfolio": "",
+        },
+        "summary": (
+            "Doświadczony inżynier oprogramowania i DevOps. "
+            "Pasjonat konteneryzacji i automatyzacji."
+        ),
+        "education": [
+            {
+                "institution": "Zespół Szkół Elektronicznych w Lublinie",
+                "degree": "Technik Informatyk",
+                "field_of_study": "Informatyka",
+                "start_date": "2016",
+                "end_date": "2020",
+            },
+            {
+                "institution": "Politechnika Lubelska",
+                "degree": "Inżynier",
+                "field_of_study": "Informatyka",
+                "start_date": "2020",
+                "end_date": "2024",
+            },
+            {
+                "institution": "Politechnika Lubelska",
+                "degree": "Magister Inżynier",
+                "field_of_study": "Informatyka",
+                "start_date": "2024",
+                "end_date": "present",
+            },
+        ],
+        "experience": [
+            {
+                "position": "Praktykant",
+                "company": "Mk Systems",
+                "location": "Lublin",
+                "start_date": "2021-07",
+                "end_date": "2021-09",
+                "highlights": [
+                    "Konfiguracja sieci firmowych",
+                    "Konfiguracja serwerów Linux",
+                ],
             }
-        elif "work experience" in sys_lower:
-            return {
-                "items": [
-                    {
-                        "position": "Praktykant",
-                        "company": "Mk Systems",
-                        "location": "Lublin",
-                        "start_date": "2021-07",
-                        "end_date": "2021-09",
-                        "highlights": [
-                            "Konfiguracja sieci firmowych",
-                            "Konfiguracja serwerów Linux",
-                        ],
-                    }
-                ]
-            }
-        elif "technical project" in sys_lower:
-            return {
-                "items": [
-                    {
-                        "name": "Homelab K3s",
-                        "role": "Twórca",
-                        "url": "",
-                        "start_date": "2023",
-                        "end_date": "present",
-                        "description": "Domowe środowisko laboratoryjne oparte o k3s i Proxmox.",
-                        "technologies": ["k3s", "Proxmox", "Linux"],
-                    },
-                    {
-                        "name": "LAN & Firewall Configuration",
-                        "role": "Twórca",
-                        "url": "",
-                        "start_date": "2023",
-                        "end_date": "2023",
-                        "description": "Wdrożenie OPNsense i segmentacja sieci VLAN.",
-                        "technologies": ["OPNsense", "VLAN", "Networking"],
-                    },
-                    {
-                        "name": "Plan zajęć",
-                        "role": "Twórca",
-                        "url": "",
-                        "start_date": "2023",
-                        "end_date": "present",
-                        "description": (
-                            "Aplikacja mobilna do planowania zajęć dla studentów Politechniki."
-                        ),
-                        "technologies": ["Flutter", "Dart", "Firebase"],
-                    },
-                    {
-                        "name": "GameVibes",
-                        "role": "Twórca",
-                        "url": "",
-                        "start_date": "2024",
-                        "end_date": "present",
-                        "description": "Platforma społecznościowa dla graczy.",
-                        "technologies": ["FastAPI", "PostgreSQL", "React"],
-                    },
-                    {
-                        "name": "K8s Cluster Monitoring",
-                        "role": "Twórca",
-                        "url": "",
-                        "start_date": "2024",
-                        "end_date": "2024",
-                        "description": "Prometheus, Grafana i Alertmanager w Bare-metal.",
-                        "technologies": ["Kubernetes", "Prometheus", "Grafana"],
-                    },
-                    {
-                        "name": "AncyMon",
-                        "role": "Twórca",
-                        "url": "",
-                        "start_date": "2024",
-                        "end_date": "present",
-                        "description": "System monitorowania maszyn wirtualnych.",
-                        "technologies": ["Go", "Docker"],
-                    },
-                    {
-                        "name": "KandidFlow",
-                        "role": "Współtwórca",
-                        "url": "github.com/Adamad7/kandid-flow",
-                        "start_date": "2024",
-                        "end_date": "present",
-                        "description": "Platforma automatyzacji rekrutacji IT.",
-                        "technologies": ["Python", "FastAPI", "React", "Typst"],
-                    },
-                ]
-            }
-        elif "certificate" in sys_lower:
-            return {
-                "items": [
-                    {
-                        "name": "CCNA: Introduction to Networks",
-                        "issuer": "Cisco Networking Academy",
-                        "issue_date": "2022",
-                    },
-                    {
-                        "name": "E.12, E.13, E.14",
-                        "issuer": "OKE Kraków",
-                        "issue_date": "2020",
-                    },
-                    {
-                        "name": "Google Cloud Certified Associate Cloud Engineer",
-                        "issuer": "Google Cloud",
-                        "issue_date": "2023",
-                    },
-                ]
-            }
-        elif "skill" in sys_lower:
-            return {
-                "items": [
-                    {
-                        "category": "Platform & Cloud",
-                        "skills": ["Docker", "Kubernetes", "Linux", "AWS", "Proxmox"],
-                    },
-                    {
-                        "category": "Backend & DevOps",
-                        "skills": ["Python", "FastAPI", "CI/CD", "Git", "PostgreSQL"],
-                    },
-                ]
-            }
-        elif "language" in sys_lower:
-            return {
-                "items": [
-                    {"name": "Polski", "level": "Ojczysty (Native)"},
-                    {"name": "Angielski", "level": "B2/C1"},
-                ]
-            }
-        return {"items": []}
+        ],
+        "projects": [
+            {
+                "name": "Homelab K3s",
+                "role": "Twórca",
+                "url": "",
+                "start_date": "2023",
+                "end_date": "present",
+                "description": "Domowe środowisko laboratoryjne oparte o k3s i Proxmox.",
+                "technologies": ["k3s", "Proxmox", "Linux"],
+            },
+            {
+                "name": "LAN & Firewall Configuration",
+                "role": "Twórca",
+                "url": "",
+                "start_date": "2023",
+                "end_date": "2023",
+                "description": "Wdrożenie OPNsense i segmentacja sieci VLAN.",
+                "technologies": ["OPNsense", "VLAN", "Networking"],
+            },
+            {
+                "name": "Plan zajęć",
+                "role": "Twórca",
+                "url": "",
+                "start_date": "2023",
+                "end_date": "present",
+                "description": (
+                    "Aplikacja mobilna do planowania zajęć dla studentów Politechniki."
+                ),
+                "technologies": ["Flutter", "Dart", "Firebase"],
+            },
+            {
+                "name": "GameVibes",
+                "role": "Twórca",
+                "url": "",
+                "start_date": "2024",
+                "end_date": "present",
+                "description": "Platforma społecznościowa dla graczy.",
+                "technologies": ["FastAPI", "PostgreSQL", "React"],
+            },
+            {
+                "name": "K8s Cluster Monitoring",
+                "role": "Twórca",
+                "url": "",
+                "start_date": "2024",
+                "end_date": "2024",
+                "description": "Prometheus, Grafana i Alertmanager w Bare-metal.",
+                "technologies": ["Kubernetes", "Prometheus", "Grafana"],
+            },
+            {
+                "name": "AncyMon",
+                "role": "Twórca",
+                "url": "",
+                "start_date": "2024",
+                "end_date": "present",
+                "description": "System monitorowania maszyn wirtualnych.",
+                "technologies": ["Go", "Docker"],
+            },
+            {
+                "name": "KandidFlow",
+                "role": "Współtwórca",
+                "url": "github.com/Adamad7/kandid-flow",
+                "start_date": "2024",
+                "end_date": "present",
+                "description": "Platforma automatyzacji rekrutacji IT.",
+                "technologies": ["Python", "FastAPI", "React", "Typst"],
+            },
+        ],
+        "certificates": [
+            {
+                "name": "CCNA: Introduction to Networks",
+                "issuer": "Cisco Networking Academy",
+                "issue_date": "2022",
+            },
+            {
+                "name": "E.12, E.13, E.14",
+                "issuer": "OKE Kraków",
+                "issue_date": "2020",
+            },
+            {
+                "name": "Google Cloud Certified Associate Cloud Engineer",
+                "issuer": "Google Cloud",
+                "issue_date": "2023",
+            },
+        ],
+        "skills": [
+            {
+                "category": "Platform & Cloud",
+                "skills": ["Docker", "Kubernetes", "Linux", "AWS", "Proxmox"],
+            },
+            {
+                "category": "Backend & DevOps",
+                "skills": ["Python", "FastAPI", "CI/CD", "Git", "PostgreSQL"],
+            },
+        ],
+        "languages": [
+            {"name": "Polski", "level": "Ojczysty (Native)"},
+            {"name": "Angielski", "level": "B2/C1"},
+        ],
+        "trainings": [],
+        "achievements": [],
+        "interests": {"items": [], "content": ""},
+        "clause": "",
+    }
 
     target_mock = "app.services.candidate_parser.llm_client.generate_json"
-    with patch(target_mock, new_callable=AsyncMock) as mock_gen:
-        mock_gen.side_effect = mock_generate_json
-
+    with patch(target_mock, new_callable=AsyncMock, return_value=flat_llm_output) as mock_gen:
         response = await async_client.post(
             "/api/v1/candidate/ai-fill",
             json={
@@ -516,6 +513,14 @@ async def test_end_to_end_parse_and_apply_user_scenario(
             },
         )
         assert response.status_code == 200
+        # Single-pass executes exactly 1 LLM call instead of 8+ segmented calls
+        assert mock_gen.call_count == 1
+        assert mock_gen.call_args.kwargs["response_schema"] == build_strict_llm_schema(
+            CandidateFlatLLMOutput
+        )
+        # RODO clause body was stripped from the LLM prompt (extracted deterministically)
+        assert "Wyrażam zgodę na przetwarzanie" not in mock_gen.call_args.kwargs["user_prompt"]
+
         candidate = response.json()
 
         # 1. Full name & contact info
@@ -641,6 +646,20 @@ def _assert_strict_schema_tree(node: Any) -> None:
             _assert_strict_schema_tree(val)
 
 
+def _assert_no_anyof(node: Any) -> None:
+    """Recursively verify schema contains zero anyOf/oneOf unions."""
+    if isinstance(node, list):
+        for item in node:
+            _assert_no_anyof(item)
+        return
+    if not isinstance(node, dict):
+        return
+    assert "anyOf" not in node, f"Unexpected anyOf in union-free schema: {node}"
+    assert "oneOf" not in node, f"Unexpected oneOf in union-free schema: {node}"
+    for val in node.values():
+        _assert_no_anyof(val)
+
+
 def test_build_strict_llm_schema_for_all_models() -> None:
     """Verify build_strict_llm_schema strips forbidden keys and marks all props required."""
     target_models = [
@@ -651,6 +670,8 @@ def test_build_strict_llm_schema_for_all_models() -> None:
         TrainingsSectionLLMOutput,
         AchievementsSectionLLMOutput,
         InterestsSectionLLMOutput,
+        CandidateFlatLLMOutput,
+        CandidateLightSectionsLLMOutput,
         CandidateFullLLMOutput,
         *SECTION_OUTPUT_MODELS.values(),
     ]
@@ -659,6 +680,10 @@ def test_build_strict_llm_schema_for_all_models() -> None:
         assert isinstance(schema, dict)
         assert schema.get("type") == "object"
         _assert_strict_schema_tree(schema)
+
+    # Flat single-pass and batched light schemas must contain zero anyOf unions
+    _assert_no_anyof(build_strict_llm_schema(CandidateFlatLLMOutput))
+    _assert_no_anyof(build_strict_llm_schema(CandidateLightSectionsLLMOutput))
 
 
 def test_preprocess_raw_text_entities_affine_hr_and_escapes() -> None:
@@ -892,7 +917,12 @@ async def test_segmented_projects_chunking_url_backfill_and_scoped_guardrails(
         ):
             res = await async_client.post(
                 "/api/v1/candidate/ai-fill",
-                json={"text": full_doc, "mode": "replace"},
+                json={
+                    "text": full_doc,
+                    "mode": "replace",
+                    "llm_provider": "local",
+                    "context_window": 16384,
+                },
             )
             assert res.status_code == 200
             data = res.json()
@@ -930,5 +960,160 @@ async def test_segmented_projects_chunking_url_backfill_and_scoped_guardrails(
         assert (
             sec_map["clause"]["content"] == "Wyrażam zgodę na przetwarzanie moich danych osobowych."
         )
+    finally:
+        await async_client.post("/api/v1/candidate/reset-default")
+
+
+def test_parse_languages_deterministic() -> None:
+    """Verify deterministic language parser handles bulleted lists and rejects prose."""
+    clean_text = "- Polski: Ojczysty (Native)\n- **Angielski** - B2/C1\nNiemiecki (B1)\n"
+    parsed = _parse_languages_deterministic(clean_text)
+    assert parsed == [
+        {"name": "Polski", "level": "Ojczysty (Native)"},
+        {"name": "Angielski", "level": "B2/C1"},
+        {"name": "Niemiecki", "level": "B1"},
+    ]
+
+    prose = "Posługuję się językiem angielskim w mowie i piśmie na co dzień w pracy zespołowej."
+    assert _parse_languages_deterministic(prose) is None
+
+
+@pytest.mark.asyncio
+async def test_segmented_batched_light_sections_reduces_llm_calls(
+    async_client: httpx.AsyncClient,
+) -> None:
+    """Verify small-context local mode batches light sections into 1 call and skips languages."""
+    doc = (
+        "# Jan Kowalski\n"
+        "Email: jan@example.com\n\n"
+        "## Edukacja\n"
+        "- Politechnika Warszawska, Inżynier (2018-2022)\n\n"
+        "## Certyfikaty\n"
+        "- CKA (CNCF, 2024)\n\n"
+        "## Osiągnięcia\n"
+        "- 1. miejsce Hackathon AI (2024)\n\n"
+        "## Języki\n"
+        "- Polski: Ojczysty\n"
+        "- Angielski: C1\n\n"
+        "## Klauzula RODO\n"
+        "Wyrażam zgodę na przetwarzanie danych osobowych.\n"
+    )
+
+    batched_response = {
+        "education": [
+            {
+                "institution": "Politechnika Warszawska",
+                "degree": "Inżynier",
+                "field_of_study": "Informatyka",
+                "start_date": "2018",
+                "end_date": "2022",
+            }
+        ],
+        "certificates": [
+            {"name": "CKA", "issuer": "CNCF", "issue_date": "2024"},
+        ],
+        "languages": [],
+        "trainings": [],
+        "achievements": [
+            {
+                "title": "1. miejsce Hackathon AI",
+                "issuer": "AI Poland",
+                "date": "2024",
+                "description": "",
+            }
+        ],
+        "interests": {"items": [], "content": ""},
+    }
+
+    try:
+        with patch(
+            "app.services.candidate_parser.llm_client.generate_json",
+            new_callable=AsyncMock,
+            return_value=batched_response,
+        ) as mock_gen:
+            res = await async_client.post(
+                "/api/v1/candidate/ai-fill",
+                json={
+                    "text": doc,
+                    "mode": "replace",
+                    "llm_provider": "local",
+                    "context_window": 16384,
+                },
+            )
+            assert res.status_code == 200
+            # Education + Certificates + Achievements batched into 1 call;
+            # Languages + Clause parsed deterministically with 0 calls!
+            assert mock_gen.call_count == 1
+            assert mock_gen.call_args.kwargs["response_schema"] == build_strict_llm_schema(
+                CandidateLightSectionsLLMOutput
+            )
+
+            sec_map = {s["id"]: s for s in res.json()["sections"]}
+            assert len(sec_map["education"]["items"]) == 1
+            assert len(sec_map["certificates"]["items"]) == 1
+            assert len(sec_map["achievements"]["items"]) == 1
+            assert [it["name"] for it in sec_map["languages"]["items"]] == ["Polski", "Angielski"]
+            assert "Wyrażam zgodę" in sec_map["clause"]["content"]
+    finally:
+        await async_client.post("/api/v1/candidate/reset-default")
+
+
+@pytest.mark.asyncio
+async def test_single_pass_preserves_unmapped_sections_and_1m_context_window(
+    async_client: httpx.AsyncClient,
+) -> None:
+    """Verify Single-Pass keeps unmapped headings in prompt and accepts 1M context_window."""
+    doc = (
+        "# Anna Nowak\n"
+        "Email: anna@example.com\n\n"
+        "## Edukacja\n"
+        "- AGH, Magister Informatyki (2020-2025)\n\n"
+        "## Publikacje\n"
+        "- Artykuł naukowy o rozproszonych bazach danych (IEEE 2024)\n\n"
+        "## Wolontariat\n"
+        "- Mentor w kole naukowym AI\n"
+    )
+
+    try:
+        with patch(
+            "app.services.candidate_parser.llm_client.generate_json",
+            new_callable=AsyncMock,
+            return_value={
+                "full_name": "Anna Nowak",
+                "contact_info": {"email": "anna@example.com"},
+                "education": [
+                    {
+                        "institution": "AGH",
+                        "degree": "Magister",
+                        "field_of_study": "Informatyka",
+                        "start_date": "2020",
+                        "end_date": "2025",
+                    }
+                ],
+                "achievements": [
+                    {
+                        "title": "Artykuł naukowy o rozproszonych bazach danych",
+                        "issuer": "IEEE",
+                        "date": "2024",
+                        "description": "",
+                    }
+                ],
+            },
+        ) as mock_gen:
+            res = await async_client.post(
+                "/api/v1/candidate/ai-fill",
+                json={
+                    "text": doc,
+                    "mode": "replace",
+                    "context_window": 1_000_000,
+                },
+            )
+            assert res.status_code == 200
+            assert mock_gen.call_count == 1
+            sent_prompt = mock_gen.call_args.kwargs["user_prompt"]
+            assert "Artykuł naukowy" in sent_prompt
+            assert "Mentor w kole naukowym" in sent_prompt
+            sec_map = {s["id"]: s for s in res.json()["sections"]}
+            assert len(sec_map["achievements"]["items"]) == 1
     finally:
         await async_client.post("/api/v1/candidate/reset-default")
