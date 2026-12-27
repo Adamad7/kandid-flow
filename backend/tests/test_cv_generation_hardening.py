@@ -531,7 +531,6 @@ async def test_malformed_llm_output_sanitized_without_500(
                     "type": "interests",
                     "title": "Zainteresowania",
                     "items": ["Szachy"],
-                    "content": "",
                 },
                 {
                     "id": "projects",
@@ -583,7 +582,8 @@ async def test_malformed_llm_output_sanitized_without_500(
         secs_a = {s["id"]: s for s in res_a.json()["layout_schema"]["sections"]}
         assert secs_a["summary"]["content"] == "Base summary"
         assert secs_a["skills"]["items"] == [{"category": "Core", "skills": ["Python"]}]
-        assert secs_a["interests"]["content"] == ""
+        assert secs_a["interests"]["items"] == ["Bieganie"]
+        assert "content" not in secs_a["interests"]
         assert secs_a["projects"]["items"][0]["name"] == "RealProj"
 
         # Case B: non-dict top-level output

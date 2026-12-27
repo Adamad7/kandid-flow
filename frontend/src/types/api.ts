@@ -250,7 +250,6 @@ export interface InterestsSectionBlock {
   type: "interests";
   title: string;
   items: string[];
-  content?: string;
 }
 
 export interface ClauseSectionBlock {

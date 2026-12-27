@@ -137,10 +137,9 @@ export function getSectionSummaryLabel(
     }
     case "interests": {
       const count = section.items?.length ?? 0;
-      if (count > 0) {
-        return `${count} ${polishPlural(count, "pozycja", "pozycje", "pozycji")}`;
-      }
-      return section.content?.trim() ? "Opis" : "Pusta";
+      return count > 0
+        ? `${count} ${polishPlural(count, "pozycja", "pozycje", "pozycji")}`
+        : "Pusta";
     }
     case "summary":
     case "clause": {

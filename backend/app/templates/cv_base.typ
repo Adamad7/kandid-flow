@@ -23,14 +23,36 @@
 #let ink_secondary = rgb("#475569")
 #let ink_muted = rgb("#64748b")
 #let ink_subtle = rgb("#94a3b8")
+#let icon_hex = "#64748b"
+
+// Inline vector icon helpers (self-contained SVGs, crisp at any zoom)
+#let stroke-icon(svg_body, color_hex: icon_hex, size: 0.92em) = {
+  let svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='" + color_hex + "' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>" + svg_body + "</svg>"
+  box(baseline: 16%, image(bytes(svg), format: "svg", height: size))
+}
+
+#let fill-icon(svg_body, color_hex: icon_hex, size: 0.92em) = {
+  let svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='" + color_hex + "'>" + svg_body + "</svg>"
+  box(baseline: 16%, image(bytes(svg), format: "svg", height: size))
+}
+
+#let icon_mail = stroke-icon("<rect width='20' height='16' x='2' y='4' rx='2'/><path d='m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7'/>")
+#let icon_phone = stroke-icon("<path d='M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z'/>")
+#let icon_location = stroke-icon("<path d='M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z'/><circle cx='12' cy='10' r='3'/>")
+#let icon_linkedin = fill-icon("<path d='M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z'/>")
+#let icon_github = fill-icon("<path d='M12 2A10 10 0 0 0 2 12c0 4.42 2.87 8.17 6.84 9.5.5.08.66-.23.66-.5v-1.69c-2.77.6-3.36-1.34-3.36-1.34-.46-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.87 1.52 2.34 1.07 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.92 0-1.11.38-2 1.03-2.71-.1-.25-.45-1.29.1-2.64 0 0 .84-.27 2.75 1.02.79-.22 1.65-.33 2.5-.33.85 0 1.71.11 2.5.33 1.91-1.29 2.75-1.02 2.75-1.02.55 1.35.2 2.39.1 2.64.65.71 1.03 1.6 1.03 2.71 0 3.82-2.34 4.66-4.57 4.91.36.31.69.92.69 1.85V21c0 .27.16.59.67.5C19.14 20.16 22 16.42 22 12A10 10 0 0 0 12 2z'/>")
+#let icon_globe = stroke-icon("<circle cx='12' cy='12' r='10'/><path d='M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20'/><path d='M2 12h20'/>")
+#let icon_ext(color_hex) = stroke-icon("<path d='M15 3h6v6'/><path d='M10 14 21 3'/><path d='M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'/>", color_hex: color_hex, size: 0.85em)
+#let icon_github_colored(color_hex) = fill-icon("<path d='M12 2A10 10 0 0 0 2 12c0 4.42 2.87 8.17 6.84 9.5.5.08.66-.23.66-.5v-1.69c-2.77.6-3.36-1.34-3.36-1.34-.46-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.87 1.52 2.34 1.07 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.92 0-1.11.38-2 1.03-2.71-.1-.25-.45-1.29.1-2.64 0 0 .84-.27 2.75 1.02.79-.22 1.65-.33 2.5-.33.85 0 1.71.11 2.5.33 1.91-1.29 2.75-1.02 2.75-1.02.55 1.35.2 2.39.1 2.64.65.71 1.03 1.6 1.03 2.71 0 3.82-2.34 4.66-4.57 4.91.36.31.69.92.69 1.85V21c0 .27.16.59.67.5C19.14 20.16 22 16.42 22 12A10 10 0 0 0 12 2z'/>", color_hex: color_hex, size: 0.88em)
 
 // Accent Color Configuration
 #let accent_color_hex = styling.at("accent_color", default: "#2563eb")
-#let accent_color = if accent_color_hex != none and accent_color_hex != "" {
-  rgb(accent_color_hex)
+#let accent_color_str = if accent_color_hex != none and accent_color_hex != "" {
+  str(accent_color_hex)
 } else {
-  rgb("#2563eb")
+  "#2563eb"
 }
+#let accent_color = rgb(accent_color_str)
 
 // Link Display Mode: "url" (clean full URL) or "label" (short label like "GitHub", "LinkedIn")
 #let link_display_mode_raw = styling.at("link_display_mode", default: "url")
@@ -266,21 +288,21 @@
 ]
 
 // Helper to render compact right-aligned header row without date collisions
-#let entry-row(left_content, right_text) = {
-  if right_text != "" {
+#let entry-row(left_content, right_content) = {
+  if right_content != none and right_content != "" {
     grid(
       columns: (1fr, auto),
       column-gutter: 1.4em,
       align: (left + top, right + top),
       left_content,
-      box(text(size: 0.88em, weight: "medium", fill: ink_muted, number-width: "tabular")[#right_text]),
+      box(text(size: 0.88em, weight: "medium", fill: ink_muted, number-width: "proportional", tracking: -0.01em)[#right_content]),
     )
   } else {
     left_content
   }
 }
 
-// Format date range (e.g. 2023-01 – obecnie)
+// Format date range (e.g. 2023-01  –  obecnie) with compact digits and generous spacing around dash
 #let format-dates(start_date, end_date) = {
   if start_date != none and start_date != "" {
     let end_str = if end_date == "present" or end_date == "obecnie" or end_date == none or end_date == "" {
@@ -288,11 +310,11 @@
     } else {
       str(end_date)
     }
-    str(start_date) + " – " + end_str
+    [#str(start_date)#h(0.42em)–#h(0.42em)#end_str]
   } else if end_date != none and end_date != "" {
-    str(end_date)
+    [#str(end_date)]
   } else {
-    ""
+    none
   }
 }
 
@@ -312,37 +334,37 @@
   }
 }
 
-// Build contact items list (clickable in PDF, interactive targets in preview)
+// Build contact items list (with inline icons, underlined web links, clickable in PDF)
 #let primary_contact_items = ()
 #let link_contact_items = ()
 #if type(contact) == dictionary {
   let email_val = contact.at("email", default: none)
   if email_val != none and email_val != "" {
-    primary_contact_items.push(box(smart-link("mailto:" + str(email_val).trim(), "header:email", email_val)))
+    primary_contact_items.push(box(smart-link("mailto:" + str(email_val).trim(), "header:email", [#icon_mail#h(0.32em)#email_val])))
   }
   let phone_val = contact.at("phone", default: none)
   if phone_val != none and phone_val != "" {
     let tel_href = "tel:" + str(phone_val).trim().replace(" ", "")
-    primary_contact_items.push(box(smart-link(tel_href, "header:phone", phone_val)))
+    primary_contact_items.push(box(smart-link(tel_href, "header:phone", [#icon_phone#h(0.32em)#phone_val])))
   }
   let loc_val = contact.at("location", default: none)
   if loc_val != none and loc_val != "" {
-    primary_contact_items.push(box(target-link("header:location", loc_val)))
+    primary_contact_items.push(box(target-link("header:location", [#icon_location#h(0.32em)#loc_val])))
   }
   let linkedin_val = contact.at("linkedin", default: none)
   if linkedin_val != none and linkedin_val != "" {
     let label_str = if link_display_mode == "label" { "LinkedIn" } else { clean-url-label(linkedin_val) }
-    link_contact_items.push(box(smart-link(ensure-href(linkedin_val), "header:linkedin", label_str)))
+    link_contact_items.push(box(smart-link(ensure-href(linkedin_val), "header:linkedin", [#icon_linkedin#h(0.32em)#underline(offset: 1.8pt, stroke: 0.45pt + ink_secondary)[#label_str]])))
   }
   let github_val = contact.at("github", default: none)
   if github_val != none and github_val != "" {
     let label_str = if link_display_mode == "label" { "GitHub" } else { clean-url-label(github_val) }
-    link_contact_items.push(box(smart-link(ensure-href(github_val), "header:github", label_str)))
+    link_contact_items.push(box(smart-link(ensure-href(github_val), "header:github", [#icon_github#h(0.32em)#underline(offset: 1.8pt, stroke: 0.45pt + ink_secondary)[#label_str]])))
   }
   let portfolio_val = contact.at("portfolio", default: none)
   if portfolio_val != none and portfolio_val != "" {
     let label_str = if link_display_mode == "label" { i18n.portfolio } else { clean-url-label(portfolio_val) }
-    link_contact_items.push(box(smart-link(ensure-href(portfolio_val), "header:portfolio", label_str)))
+    link_contact_items.push(box(smart-link(ensure-href(portfolio_val), "header:portfolio", [#icon_globe#h(0.32em)#underline(offset: 1.8pt, stroke: 0.45pt + ink_secondary)[#label_str]])))
   }
 }
 #let all_contact_items = primary_contact_items + link_contact_items
@@ -366,7 +388,7 @@
       )[#target-link("header:full_name", full_name)]
     ]
     #if job_title != none and job_title != "" [
-      #v(0.4em, weak: true)
+      #v(0.52em, weak: true)
       #block(above: 0pt, below: 0pt)[
         #text(
           font: job_title_font,
@@ -377,8 +399,8 @@
       ]
     ]
     #if all_contact_items.len() > 0 [
-      #v(0.55em, weak: true)
-      #set par(leading: 0.55em)
+      #v(0.65em, weak: true)
+      #set par(leading: 0.58em)
       #text(
         font: contact_font,
         size: contact_size,
@@ -387,7 +409,7 @@
       )[
         #if split_contact_rows [
           #primary_contact_items.join(dot-sep)\
-          #v(0.22em, weak: true)
+          #v(0.28em, weak: true)
           #link_contact_items.join(dot-sep)
         ] else [
           #all_contact_items.join(dot-sep)
@@ -396,7 +418,7 @@
     ]
   ]
 
-  #v(0.55em)
+  #v(0.6em)
 ]
 
 // ---------------- DYNAMIC SECTIONS ----------------
@@ -419,9 +441,10 @@
     #let items = sec.at("items", default: ())
     #section-heading(sec_title, sec_id: sec_id)
     #if type(items) == array [
+      #set par(leading: sec_text_leading * 0.85)
       #for (item_idx, item) in items.enumerate() [
         #if item_idx > 0 [
-          #v(list_item_gap * 0.72, weak: true)
+          #v(list_item_gap * 0.78, weak: true)
         ]
         #target-link("section-item:" + sec_id + ":" + str(item_idx))[
           #block(width: 100%, above: 0pt, below: 0pt)[
@@ -471,19 +494,19 @@
               #block(width: 100%, above: 0pt, below: 0pt, sticky: true)[
                 #entry-row(text(weight: "bold", fill: ink_primary)[#pos], date_str)
                 #if comp != "" or loc != "" [
-                  #v(0.32em, weak: true)
+                  #v(0.36em, weak: true)
                   #text(size: 0.94em)[
                     #if comp != "" [#text(weight: "medium", fill: ink_secondary)[#comp]]#if comp != "" and loc != "" [#dot-sep]#if loc != "" [#text(style: "italic", fill: ink_muted)[#loc]]
                   ]
                 ]
               ]
               #if type(highlights) == array and highlights.len() > 0 [
-                #v(entry_inner_gap, weak: true)
+                #v(entry_inner_gap + 0.12em, weak: true)
                 #for h_item in highlights [
                   - #h_item
                 ]
               ] else if type(highlights) == str and highlights != "" [
-                #v(entry_inner_gap, weak: true)
+                #v(entry_inner_gap + 0.12em, weak: true)
                 - #highlights
               ]
             ]
@@ -516,15 +539,35 @@
 
           #target-link("section-item:" + sec_id + ":" + str(proj_idx))[
             #block(width: 100%, above: 0pt, below: 0pt, breakable: false)[
-              #let proj_header = [
-                #text(weight: "bold", fill: ink_primary)[#name]#if role != "" [#dot-sep#text(weight: "medium", fill: ink_secondary)[#role]]#if url != "" [#dot-sep#pdf-link(ensure-href(url), text(size: 0.9em, fill: accent_color)[#format-project-url-label(url)])]
-              ]
-              #let proj_parts = (entry-row(proj_header, date_str),)
-              #if desc != "" { proj_parts.push(desc) }
-              #if tech_str != "" {
-                proj_parts.push(text(size: 0.9em, fill: ink_secondary)[#text(weight: "semibold", fill: ink_primary)[#i18n.tech_stack:] #tech_str])
+              #let proj_url_badge = if url != "" {
+                let lowered = lower(str(url))
+                let proj_icon = if lowered.contains("github.com") {
+                  icon_github_colored(accent_color_str)
+                } else {
+                  icon_ext(accent_color_str)
+                }
+                box(pdf-link(ensure-href(url), [#proj_icon#h(0.26em)#text(size: 0.9em, fill: accent_color)[#underline(offset: 1.8pt, stroke: 0.45pt + accent_color)[#format-project-url-label(url)]]]))
+              } else {
+                none
               }
-              #stack(dir: ttb, spacing: entry_inner_gap, ..proj_parts)
+              #if link_display_mode == "url" and proj_url_badge != none [
+                #entry-row(text(weight: "bold", fill: ink_primary)[#name], date_str)
+                #v(0.28em, weak: true)
+                #if role != "" [#text(size: 0.94em, weight: "medium", fill: ink_secondary)[#role]#dot-sep]#proj_url_badge
+              ] else [
+                #let proj_header = [
+                  #text(weight: "bold", fill: ink_primary)[#name]#if role != "" [#dot-sep#text(weight: "medium", fill: ink_secondary)[#role]]#if proj_url_badge != none [#dot-sep#proj_url_badge]
+                ]
+                #entry-row(proj_header, date_str)
+              ]
+              #if desc != "" [
+                #v(entry_inner_gap, weak: true)
+                #desc
+              ]
+              #if tech_str != "" [
+                #v(entry_inner_gap + 0.16em, weak: true)
+                #text(size: 0.9em, fill: ink_secondary)[#text(weight: "semibold", fill: ink_primary)[#i18n.tech_stack:] #tech_str]
+              ]
             ]
           ]
         ] else [
@@ -559,7 +602,7 @@
               #let edu_info = if deg != "" and has_details {
                 stack(
                   dir: ttb,
-                  spacing: 0.34em,
+                  spacing: 0.38em,
                   text(weight: "bold", fill: ink_primary)[#deg],
                   details_content,
                 )
@@ -596,7 +639,7 @@
               #let cert_info = if issuer != "" {
                 stack(
                   dir: ttb,
-                  spacing: 0.32em,
+                  spacing: 0.38em,
                   text(weight: "bold", fill: ink_primary)[#name],
                   text(size: 0.92em, fill: ink_secondary)[#issuer],
                 )
@@ -648,17 +691,20 @@
 
           #target-link("section-item:" + sec_id + ":" + str(trn_idx))[
             #block(width: 100%, above: 0pt, below: 0pt, breakable: false)[
-              #let trn_header = [#text(weight: "bold", fill: ink_primary)[#t_name]#if t_org != "" [#dot-sep#text(fill: ink_secondary)[#t_org]]]
-              #let trn_row = entry-row(trn_header, t_date)
-              #if t_desc != "" [
-                #stack(
+              #let trn_info = if t_org != "" {
+                stack(
                   dir: ttb,
-                  spacing: entry_inner_gap,
-                  trn_row,
-                  text(size: 0.92em, fill: ink_secondary)[#t_desc],
+                  spacing: 0.36em,
+                  text(weight: "bold", fill: ink_primary)[#t_name],
+                  text(size: 0.92em, fill: ink_secondary)[#t_org],
                 )
-              ] else [
-                #trn_row
+              } else {
+                text(weight: "bold", fill: ink_primary)[#t_name]
+              }
+              #entry-row(trn_info, t_date)
+              #if t_desc != "" [
+                #v(entry_inner_gap, weak: true)
+                #text(size: 0.92em, fill: ink_secondary)[#t_desc]
               ]
             ]
           ]
@@ -687,17 +733,20 @@
 
           #target-link("section-item:" + sec_id + ":" + str(ach_idx))[
             #block(width: 100%, above: 0pt, below: 0pt, breakable: false)[
-              #let ach_header = [#text(weight: "bold", fill: ink_primary)[#a_title]#if a_issuer != "" [#dot-sep#text(fill: ink_secondary)[#a_issuer]]]
-              #let ach_row = entry-row(ach_header, a_date)
-              #if a_desc != "" [
-                #stack(
+              #let ach_info = if a_issuer != "" {
+                stack(
                   dir: ttb,
-                  spacing: entry_inner_gap,
-                  ach_row,
-                  text(size: 0.92em, fill: ink_secondary)[#a_desc],
+                  spacing: 0.36em,
+                  text(weight: "bold", fill: ink_primary)[#a_title],
+                  text(size: 0.92em, fill: ink_secondary)[#a_issuer],
                 )
-              ] else [
-                #ach_row
+              } else {
+                text(weight: "bold", fill: ink_primary)[#a_title]
+              }
+              #entry-row(ach_info, a_date)
+              #if a_desc != "" [
+                #v(entry_inner_gap, weak: true)
+                #text(size: 0.92em, fill: ink_secondary)[#a_desc]
               ]
             ]
           ]
@@ -712,17 +761,11 @@
     ]
   ] else if sec_type == "interests" [
     #let items = sec.at("items", default: ())
-    #let content = sec.at("content", default: sec.at("description", default: ""))
     #section-heading(sec_title, sec_id: sec_id)
-    #if (content != "" and content != none) or (type(items) == array and items.len() > 0) [
+    #if type(items) == array and items.len() > 0 [
       #target-link("section-field:" + sec_id + ":content")[
         #block(width: 100%, above: 0pt, below: 0pt)[
-          #let int_parts = ()
-          #if content != "" and content != none { int_parts.push(content) }
-          #if type(items) == array and items.len() > 0 {
-            int_parts.push(items.map(str).join(dot-sep))
-          }
-          #stack(dir: ttb, spacing: entry_inner_gap, ..int_parts)
+          #items.map(str).join(dot-sep)
         ]
       ]
     ]

@@ -177,7 +177,15 @@ function isSectionEmptyInBaseline(
     });
   }
 
-  if (type === "interests" || type === "custom") {
+  if (type === "interests") {
+    const hasItems =
+      "items" in block &&
+      Array.isArray(block.items) &&
+      block.items.some((i) => typeof i === "string" && i.trim().length > 0);
+    return !hasItems;
+  }
+
+  if (type === "custom") {
     const hasItems =
       "items" in block &&
       Array.isArray(block.items) &&

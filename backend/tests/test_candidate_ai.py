@@ -682,7 +682,6 @@ async def test_candidate_ai_fill_and_merge_new_sections(async_client: httpx.Asyn
                 "type": "interests",
                 "title": "Zainteresowania",
                 "items": ["Modelarstwo", "Kolarstwo szosowe"],
-                "content": "Aktywny kolarz amator oraz pasjonat druku 3D.",
             },
         ],
     }
@@ -727,7 +726,7 @@ async def test_candidate_ai_fill_and_merge_new_sections(async_client: httpx.Asyn
         # Verify interests
         int_sec = sec_map["interests"]
         assert "Kolarstwo szosowe" in int_sec["items"]
-        assert "kolarz" in int_sec["content"]
+        assert "content" not in int_sec
 
         # Clean up database to default Jan Kowalski baseline
         await async_client.post("/api/v1/candidate/reset-default")

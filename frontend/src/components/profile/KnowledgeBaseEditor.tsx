@@ -125,7 +125,7 @@ export const STANDARD_SECTION_DEFAULTS: {
     id: "interests",
     type: "interests",
     title: "Zainteresowania",
-    createDefault: () => ({ id: "interests", type: "interests", title: "Zainteresowania", items: [], content: "" } as InterestsSectionBlock),
+    createDefault: () => ({ id: "interests", type: "interests", title: "Zainteresowania", items: [] } as InterestsSectionBlock),
   },
   {
     id: "clause",
@@ -1316,18 +1316,6 @@ export const KnowledgeBaseEditor: React.FC = () => {
         if (sec.type === "interests") {
           const s = sec as InterestsSectionBlock;
           return { ...s, items };
-        }
-        return sec;
-      })
-    );
-  };
-
-  const updateInterestsContent = (content: string) => {
-    setSections((prev) =>
-      prev.map((sec) => {
-        if (sec.type === "interests") {
-          const s = sec as InterestsSectionBlock;
-          return { ...s, content };
         }
         return sec;
       })
@@ -2789,14 +2777,6 @@ export const KnowledgeBaseEditor: React.FC = () => {
                 ))}
               </div>
             )}
-
-            <Textarea
-              label="Opis narracyjny pasji (opcjonalnie)"
-              value={interestsSection.content || ""}
-              onChange={(e) => updateInterestsContent(e.target.value)}
-              placeholder="Krótki akapit opisujący Twoje zainteresowania poza pracą zawodową..."
-              rows={3}
-            />
           </div>
           </div>
         </section>

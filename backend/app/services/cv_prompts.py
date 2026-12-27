@@ -142,6 +142,13 @@ def build_cv_generation_system_prompt(
         )
         next_rule_idx += 1
 
+    if "interests" in ai_section_ids and tailoring_mode != "targeted_summary_keywords":
+        extra_rules.append(
+            f"{next_rule_idx}. ZAINTERESOWANIA ('interests'): Zwracaj WYŁĄCZNIE zwięzłe tagi "
+            "tematyczne w liście 'items' (3–6 krótkich haseł, bez zdań opisowych).\n"
+        )
+        next_rule_idx += 1
+
     if target_pages is not None:
         page_hint = (
             "zwięźle i gęsto informacyjnie, aby całe CV zmieściło się na 1 stronie A4"

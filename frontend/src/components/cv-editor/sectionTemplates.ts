@@ -162,7 +162,6 @@ export const STANDARD_SECTION_OPTIONS: StandardSectionOption[] = [
       type: "interests",
       title: lang === "en" ? "Interests" : "Zainteresowania",
       items: [],
-      content: "",
     }),
   },
   {

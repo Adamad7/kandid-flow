@@ -126,7 +126,6 @@ def test_compile_with_extended_sections():
                 "type": "interests",
                 "title": "Zainteresowania",
                 "items": ["Kolarstwo", "Fotografia analogowa", "Elektronika"],
-                "content": "Pasjonat fotografii ulicznej i wycieczek górskich.",
             },
         ],
     }
@@ -504,7 +503,6 @@ def test_compile_to_svg_interactive_preview_targets():
                 "id": "interests",
                 "type": "interests",
                 "title": "Zainteresowania",
-                "content": "Architektura systemowa, kolarstwo, fotografia.",
                 "items": ["Kolarstwo", "Fotografia"],
             },
             {

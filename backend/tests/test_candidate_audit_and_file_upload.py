@@ -532,7 +532,7 @@ async def test_ai_fill_file_endpoint_validation_and_success(
             "languages": [{"name": "Angielski", "level": "C1"}],
             "trainings": [],
             "achievements": [],
-            "interests": {"items": [], "content": ""},
+            "interests": {"items": []},
             "clause": "",
         }
         with patch(

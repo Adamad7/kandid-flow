@@ -499,7 +499,7 @@ async def test_end_to_end_parse_and_apply_user_scenario(
         ],
         "trainings": [],
         "achievements": [],
-        "interests": {"items": [], "content": ""},
+        "interests": {"items": []},
         "clause": "",
     }
 
@@ -1022,7 +1022,7 @@ async def test_segmented_batched_light_sections_reduces_llm_calls(
                 "description": "",
             }
         ],
-        "interests": {"items": [], "content": ""},
+        "interests": {"items": []},
     }
 
     try:

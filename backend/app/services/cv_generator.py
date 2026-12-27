@@ -1177,7 +1177,7 @@ def _ground_interests(
     matching_tailored: dict[str, Any],
     target_language: str,
 ) -> dict[str, Any]:
-    """Normalize interests block ensuring list[str] items and non-None str content."""
+    """Normalize interests block ensuring concise list[str] items only."""
     raw_items = matching_tailored.get("items")
     if isinstance(raw_items, list):
         clean_items = [
@@ -1186,17 +1186,8 @@ def _ground_interests(
     else:
         clean_items = copy.deepcopy(base_sec.get("items") or [])
 
-    raw_content = matching_tailored.get("content")
-    if isinstance(raw_content, str):
-        content = raw_content.strip()
-    else:
-        base_c = base_sec.get("content")
-        content = base_c.strip() if isinstance(base_c, str) else ""
-
-    if not clean_items and not content:
+    if not clean_items:
         clean_items = copy.deepcopy(base_sec.get("items") or [])
-        base_c = base_sec.get("content")
-        content = base_c.strip() if isinstance(base_c, str) else ""
 
     title = _localize_section_title(
         matching_tailored.get("title") or base_sec.get("title"),
@@ -1208,7 +1199,6 @@ def _ground_interests(
         "type": "interests",
         "title": title,
         "items": clean_items,
-        "content": content,
     }
 
 

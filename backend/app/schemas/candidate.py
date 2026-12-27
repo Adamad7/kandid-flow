@@ -264,13 +264,12 @@ class AchievementsSectionBlock(BaseModel):
 
 
 class InterestsSectionBlock(BaseModel):
-    """Personal interests and hobbies section."""
+    """Personal interests and hobbies section (concise tags only)."""
 
     id: str = Field(default="interests", description="Section identifier")
     type: Literal["interests"] = Field(default="interests", description="Section discriminator")
     title: str = Field(default="Zainteresowania", description="Header title")
-    items: list[str] = Field(default_factory=list, description="List of interests and hobby tags")
-    content: str = Field(default="", description="Optional narrative description of interests")
+    items: list[str] = Field(default_factory=list, description="List of concise interest tags")
 
     model_config = ConfigDict(extra="ignore")
 
@@ -453,7 +452,6 @@ class InterestsSectionLLMOutput(BaseModel):
         max_length=30,
         description="Concise interest tags explicitly mentioned in input (max 30)",
     )
-    content: str = Field(default="", description="Optional interests narrative")
 
     model_config = ConfigDict(extra="ignore")
 
@@ -510,7 +508,7 @@ class CandidateFlatLLMOutput(BaseModel):
     )
     interests: InterestsSectionLLMOutput = Field(
         default_factory=InterestsSectionLLMOutput,
-        description="Personal interests tags and optional narrative",
+        description="Concise personal interest tags",
     )
     clause: str = Field(default="", description="RODO / GDPR consent clause text (or empty string)")
 
@@ -537,7 +535,7 @@ class CandidateLightSectionsLLMOutput(BaseModel):
     )
     interests: InterestsSectionLLMOutput = Field(
         default_factory=InterestsSectionLLMOutput,
-        description="Personal interests tags and optional narrative",
+        description="Concise personal interest tags",
     )
 
     model_config = ConfigDict(extra="ignore")

@@ -258,10 +258,6 @@ DEFAULT_CANDIDATE_DATA: dict[str, Any] = {
                 "Open Source",
                 "Kolarstwo gravelowe",
             ],
-            "content": (
-                "Pasjonat kolarstwa długodystansowego oraz projektowania inteligentnego domu "
-                "z użyciem otwartego oprogramowania."
-            ),
         },
         {
             "id": "clause",
@@ -301,8 +297,8 @@ CANDIDATE_PARSER_SYSTEM_PROMPT = (
     "   - skills: Group logically by category; preserve exact library/tool/framework names.\n"
     "   - trainings: When courses are grouped under an organizer heading, assign that "
     "organizer and exact date to every course.\n"
-    "   - interests: Explicit topic tags in items (max 30, never invent hobbies) and "
-    "optional details in content.\n"
+    "   - interests: ONLY concise topic tags in items (max 30, never invent hobbies, "
+    "no narrative paragraphs).\n"
     "   - Unmapped headings (e.g. Publikacje, Wolontariat, Działalność dodatkowa): map "
     "faithfully to the closest section (achievements, experience, projects, or summary) "
     "instead of dropping them.\n"
@@ -389,7 +385,6 @@ DEFAULT_SECTION_SKELETONS: dict[str, dict[str, Any]] = {
         "type": "interests",
         "title": "Zainteresowania",
         "items": [],
-        "content": "",
     },
     "clause": {
         "id": "clause",
@@ -907,13 +902,11 @@ def _sanitize_parsed_sections(raw_sections: list[dict[str, Any]]) -> list[dict[s
                 if c_low not in seen_int_lower:
                     items_list.append(cand)
                     seen_int_lower.add(c_low)
-            content_val = sec.get("content") or sec.get("description") or sec.get("text") or ""
             block = InterestsSectionBlock(
                 id="interests",
                 type="interests",
                 title=sec.get("title") or "Zainteresowania",
                 items=items_list[:30],
-                content=str(content_val).strip(),
             )
             sanitized.append(block.model_dump(mode="json"))
             seen_ids.add("interests")
@@ -1500,7 +1493,7 @@ SECTION_PROMPTS: dict[str, str] = {
     ),
     "interests": (
         "Extract ONLY interests explicitly written in the text into valid JSON matching the "
-        "schema. Put concise topic names in 'items' (max 30) and details in 'content'. "
+        "schema. Put ONLY concise topic tags in 'items' (max 30, no narrative sentences). "
         "NEVER invent hobbies.\n"
         f"{_STRICT_GROUNDING_RULE}\nReturn ONLY valid JSON."
     ),
@@ -2857,9 +2850,6 @@ class CandidateParser:
                     new_items = new_sec.get("items", [])
                     if new_items:
                         curr_sec["items"] = _merge_str_list(curr_sec.get("items", []), new_items)
-                    new_content = str(new_sec.get("content") or "").strip()
-                    if new_content:
-                        curr_sec["content"] = new_content
 
                 elif sec_id == "clause":
                     new_content = str(new_sec.get("content") or "").strip()
