@@ -272,7 +272,7 @@ async def test_full_ai_parsing_for_generic_pasted_offer_and_preservation() -> No
                 await worker.parse_job(session, job_a, mode="hybrid")
 
                 assert mock_gen_a.called
-                call_kwargs = mock_gen_a.call_args.kwargs
+                call_kwargs = mock_gen_a.call_args_list[0].kwargs
                 schema = call_kwargs["response_schema"]
                 assert "$defs" not in schema
                 assert "must_have" in schema["properties"]

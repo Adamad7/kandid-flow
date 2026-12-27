@@ -16,6 +16,7 @@ ReasoningEffortType = Literal["low", "medium", "high"]
 RoutingModeType = Literal["fallback", "local", "cloud"]
 AITaskType = Literal[
     "job_parsing",
+    "job_matching",
     "cv_generation",
     "cv_refinement",
     "knowledge_base_parsing",
@@ -324,6 +325,7 @@ class AITasksConfig(BaseModel):
     """Per-task AI routing and model configurations across all system functions."""
 
     job_parsing: TaskModelConfig = Field(default_factory=TaskModelConfig)
+    job_matching: TaskModelConfig = Field(default_factory=TaskModelConfig)
     cv_generation: TaskModelConfig = Field(default_factory=TaskModelConfig)
     cv_refinement: TaskModelConfig = Field(default_factory=TaskModelConfig)
     knowledge_base_parsing: TaskModelConfig = Field(default_factory=TaskModelConfig)
@@ -358,6 +360,7 @@ def create_default_tasks_config(
 
     return AITasksConfig(
         job_parsing=_create_task(),
+        job_matching=_create_task(),
         cv_generation=_create_task(),
         cv_refinement=_create_task(),
         knowledge_base_parsing=_create_task(),

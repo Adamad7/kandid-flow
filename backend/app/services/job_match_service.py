@@ -376,25 +376,26 @@ async def load_candidate_profile(session: AsyncSession) -> CandidateProfile | No
     return result.scalar_one_or_none()
 
 
-async def recalculate_job_match_report(
-    session: AsyncSession,
+async def evaluate_job_match_with_ai(
     job: JobOffer,
-) -> JobMatchReport:
-    """Recalculate candidate-to-offer fit report on explicit manual user request."""
-    profile = await load_candidate_profile(session)
-    model_profile = await llm_client.get_effective_model_profile(task="job_parsing")
+    structured: StructuredJobData | None,
+    profile: CandidateProfile | None,
+) -> JobMatchReport | None:
+    """Evaluate candidate-to-offer fit using the dedicated 'job_matching' AI task model."""
+    model_profile = await llm_client.get_effective_model_profile(task="job_matching")
     ctx_window = int(model_profile.get("context_window") or 32768)
     is_cloud = model_profile.get("kind") == "cloud"
 
     digest_budget = 2800 if (is_cloud or ctx_window >= 16384) else 1800
     candidate_digest = build_compact_candidate_digest(profile, max_chars=digest_budget)
     if not candidate_digest:
-        raise ValueError(
-            "Baza wiedzy kandydata jest pusta. Uzupełnij profil kandydata przed "
-            "obliczeniem dopasowania."
-        )
+        return None
 
-    structured_dict = job.structured_data if isinstance(job.structured_data, dict) else {}
+    structured_dict = (
+        structured.model_dump(mode="json")
+        if structured is not None
+        else (job.structured_data if isinstance(job.structured_data, dict) else {})
+    )
     raw_payload = job.raw_payload if isinstance(job.raw_payload, dict) else {}
 
     offer_lines: list[str] = [
@@ -403,6 +404,8 @@ async def recalculate_job_match_report(
     ]
     if structured_dict.get("experience_level"):
         offer_lines.append(f"Level: {structured_dict['experience_level']}")
+    if structured_dict.get("role_summary"):
+        offer_lines.append(f"Summary: {structured_dict['role_summary']}")
     if structured_dict.get("tech_stack"):
         offer_lines.append("Tech stack: " + ", ".join(structured_dict["tech_stack"][:20]))
     if structured_dict.get("must_have"):
@@ -414,7 +417,7 @@ async def recalculate_job_match_report(
             "Nice-to-have:\n" + "\n".join(f"- {n}" for n in structured_dict["nice_to_have"][:10])
         )
 
-    # Include compressed description only if structured requirements are sparse
+    # Include compressed raw description only if structured requirements are sparse
     if not structured_dict.get("must_have"):
         desc_budget = 4500 if (is_cloud or ctx_window >= 16384) else 2500
         raw_desc = str(raw_payload.get("description_text") or "")
@@ -438,7 +441,7 @@ async def recalculate_job_match_report(
         user_prompt=user_prompt,
         fallback_data=None,
         enable_thinking=None,
-        task="job_parsing",
+        task="job_matching",
         response_schema=build_standalone_match_schema(),
         max_tokens=1100,
         temperature=0.1,
@@ -447,6 +450,21 @@ async def recalculate_job_match_report(
     report = finalize_match_report(parsed_data)
     if report is None:
         raise RuntimeError("Model AI zwrócił niepoprawny raport dopasowania.")
+    return report
+
+
+async def recalculate_job_match_report(
+    session: AsyncSession,
+    job: JobOffer,
+) -> JobMatchReport:
+    """Recalculate candidate-to-offer fit report on explicit manual user request."""
+    profile = await load_candidate_profile(session)
+    report = await evaluate_job_match_with_ai(job, None, profile)
+    if report is None:
+        raise ValueError(
+            "Baza wiedzy kandydata jest pusta. Uzupełnij profil kandydata przed "
+            "obliczeniem dopasowania."
+        )
 
     job.match_report = report.model_dump(mode="json")
     await session.commit()

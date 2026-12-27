@@ -36,11 +36,9 @@ from app.services.heuristic_job_parser import (
     sanitize_work_model_details,
 )
 from app.services.job_match_service import (
-    build_compact_candidate_digest,
     build_deterministic_job_match_report,
-    build_match_report_prompt_rule,
     build_strict_job_parsing_schema,
-    finalize_match_report,
+    evaluate_job_match_with_ai,
     load_candidate_profile,
 )
 from app.services.llm_client import llm_client
@@ -478,13 +476,8 @@ class JobParserWorker:
                 ctx_window = int(model_profile.get("context_window") or 32768)
                 is_cloud = model_profile.get("kind") == "cloud"
                 desc_budget = 4500 if (is_cloud or ctx_window >= 16384) else 3000
-                digest_budget = 2600 if (is_cloud or ctx_window >= 16384) else 1800
 
                 compressed_desc = prepare_description_for_llm(raw_text, max_chars=desc_budget)
-                candidate_digest = build_compact_candidate_digest(
-                    candidate_profile, max_chars=digest_budget
-                )
-                include_match = bool(candidate_digest)
 
                 requested_fields = ["role_summary"]
                 if heuristic.experience_level is None:
@@ -494,7 +487,7 @@ class JobParserWorker:
 
                 dynamic_schema = build_strict_job_parsing_schema(
                     requested_fields=requested_fields,
-                    include_match_report=include_match,
+                    include_match_report=False,
                 )
 
                 rule_blocks = [
@@ -505,20 +498,15 @@ class JobParserWorker:
                 ]
                 if heuristic.needs_work_model_ai_check:
                     rule_blocks.append(_build_work_model_rule())
-                if include_match:
-                    rule_blocks.append(build_match_report_prompt_rule())
 
                 system_prompt = "\n\n".join(rule_blocks)
-                user_parts = [
+                user_prompt = (
                     f"Title: {title}\nCompany: {company}\n"
                     f"Work Model Tag: {job.work_model or 'Not specified'}\n"
                     f"Tech Stack: {', '.join(heuristic.tech_stack[:18])}\n"
                     f"Must-have: {'; '.join(heuristic.must_have[:8])}\n\n"
                     f"Description:\n{compressed_desc}"
-                ]
-                if include_match:
-                    user_parts.append(f"=== CANDIDATE PROFILE ===\n{candidate_digest}")
-                user_prompt = "\n\n".join(user_parts)
+                )
 
                 parsed_data = await llm_client.generate_json(
                     system_prompt=system_prompt,
@@ -527,7 +515,7 @@ class JobParserWorker:
                     enable_thinking=None,
                     task="job_parsing",
                     response_schema=dynamic_schema,
-                    max_tokens=1200 if include_match else 450,
+                    max_tokens=450,
                     temperature=0.1,
                 )
                 if not isinstance(parsed_data, dict):
@@ -561,10 +549,19 @@ class JobParserWorker:
                         job.work_model = heuristic.work_model
                     job.work_model_details = heuristic.work_model_details
 
-                if include_match:
-                    match_report_obj = finalize_match_report(
-                        parsed_data.get("match_report")
-                    ) or build_deterministic_job_match_report(job, structured, candidate_profile)
+                try:
+                    match_report_obj = await evaluate_job_match_with_ai(
+                        job, structured, candidate_profile
+                    )
+                except Exception as match_err:
+                    logger.warning(
+                        "Dedicated job_matching failed for job %s, using fallback: %s",
+                        job.id,
+                        match_err,
+                    )
+                    match_report_obj = build_deterministic_job_match_report(
+                        job, structured, candidate_profile
+                    )
 
             else:
                 # Full-AI branch (mode == 'ai', generic/incomplete offer, or unstructured in hybrid)
@@ -578,15 +575,10 @@ class JobParserWorker:
                     desc_budget = 6500
                 else:
                     desc_budget = 4500
-                digest_budget = 2800 if (is_cloud or ctx_window >= 16384) else 1800
 
                 compressed_desc = prepare_description_for_llm(
                     raw_text, max_chars=desc_budget, strip_about_us=bool(company)
                 )
-                candidate_digest = build_compact_candidate_digest(
-                    candidate_profile, max_chars=digest_budget
-                )
-                include_match = bool(candidate_digest)
 
                 include_work_model = heuristic.needs_work_model_ai_check or job.work_model in (
                     "remote",
@@ -621,7 +613,7 @@ class JobParserWorker:
 
                 dynamic_schema = build_strict_job_parsing_schema(
                     requested_fields=requested_fields,
-                    include_match_report=include_match,
+                    include_match_report=False,
                 )
 
                 rule_blocks = [
@@ -635,8 +627,6 @@ class JobParserWorker:
                 ]
                 if include_work_model:
                     rule_blocks.append(_build_work_model_rule())
-                if include_match:
-                    rule_blocks.append(build_match_report_prompt_rule())
 
                 system_prompt = "\n\n".join(rule_blocks)
 
@@ -654,12 +644,7 @@ class JobParserWorker:
                         + "\n".join(f"- {r}" for r in requirements_raw[:15])
                     )
 
-                user_parts = [
-                    "\n".join(meta_lines) + f"\n\nDescription:\n{compressed_desc}",
-                ]
-                if include_match:
-                    user_parts.append(f"=== CANDIDATE PROFILE ===\n{candidate_digest}")
-                user_prompt = "\n\n".join(user_parts)
+                user_prompt = "\n".join(meta_lines) + f"\n\nDescription:\n{compressed_desc}"
 
                 parsed_data = await llm_client.generate_json(
                     system_prompt=system_prompt,
@@ -668,7 +653,7 @@ class JobParserWorker:
                     enable_thinking=None,
                     task="job_parsing",
                     response_schema=dynamic_schema,
-                    max_tokens=2000 if include_match else 1200,
+                    max_tokens=1200,
                     temperature=0.1,
                 )
 
@@ -737,10 +722,19 @@ class JobParserWorker:
                     except (ValueError, TypeError):
                         pass
 
-                if include_match:
-                    match_report_obj = finalize_match_report(
-                        parsed_data.get("match_report")
-                    ) or build_deterministic_job_match_report(job, structured, candidate_profile)
+                try:
+                    match_report_obj = await evaluate_job_match_with_ai(
+                        job, structured, candidate_profile
+                    )
+                except Exception as match_err:
+                    logger.warning(
+                        "Dedicated job_matching failed for job %s, using fallback: %s",
+                        job.id,
+                        match_err,
+                    )
+                    match_report_obj = build_deterministic_job_match_report(
+                        job, structured, candidate_profile
+                    )
 
             if not job.application_deadline and raw_payload.get("application_deadline"):
                 try:

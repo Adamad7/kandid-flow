@@ -26,6 +26,7 @@ logger = logging.getLogger(__name__)
 
 ALL_AI_TASKS = (
     "job_parsing",
+    "job_matching",
     "cv_generation",
     "cv_refinement",
     "knowledge_base_parsing",

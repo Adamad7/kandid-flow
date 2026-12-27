@@ -22,6 +22,7 @@ import {
   ScrollText,
   Server,
   Sparkles,
+  Target,
   Trash2,
   XCircle,
   Zap,
@@ -68,6 +69,14 @@ const AI_TASKS: TaskMetadata[] = [
     icon: FileText,
     description:
       "Ekstrakcja wymagań, stacku i trybu pracy ze stron ogłoszeń trafiających do kolejki.",
+  },
+  {
+    key: "job_matching",
+    title: "Dopasowanie kandydata do oferty",
+    badge: "Dopasowanie",
+    icon: Target,
+    description:
+      "Ocena zgodności profilu kandydata z wymaganiami oferty, analiza luk i rekomendacje.",
   },
   {
     key: "knowledge_base_parsing",
@@ -134,6 +143,7 @@ const createDefaultTaskConfig = (): TaskModelConfig => ({
 
 const createDefaultTasksConfig = (): AITasksConfig => ({
   job_parsing: createDefaultTaskConfig(),
+  job_matching: createDefaultTaskConfig(),
   cv_generation: createDefaultTaskConfig(),
   cv_refinement: createDefaultTaskConfig(),
   knowledge_base_parsing: createDefaultTaskConfig(),
@@ -233,7 +243,15 @@ export const SettingsView: React.FC = () => {
 
     const nextTasks = createDefaultTasksConfig();
     if (data.tasks_config) {
-      (["job_parsing", "cv_generation", "cv_refinement", "knowledge_base_parsing"] as AITaskType[]).forEach(
+      (
+        [
+          "job_parsing",
+          "job_matching",
+          "cv_generation",
+          "cv_refinement",
+          "knowledge_base_parsing",
+        ] as AITaskType[]
+      ).forEach(
         (key) => {
           if (data.tasks_config[key]) {
             nextTasks[key] = {

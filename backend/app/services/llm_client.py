@@ -435,8 +435,20 @@ class LLMClient:
                         cfg["api_model"] = db_setting.api_model
 
                     tasks_dict = db_setting.tasks_config
-                    if task and isinstance(tasks_dict, dict) and task in tasks_dict:
-                        task_data = tasks_dict[task]
+                    if task and isinstance(tasks_dict, dict):
+                        task_data = tasks_dict.get(task)
+                        if (
+                            task == "job_matching"
+                            and (
+                                not isinstance(task_data, dict)
+                                or (
+                                    not task_data.get("primary_model_id")
+                                    and not task_data.get("fallback_model_id")
+                                )
+                            )
+                            and isinstance(tasks_dict.get("job_parsing"), dict)
+                        ):
+                            task_data = tasks_dict["job_parsing"]
                         if isinstance(task_data, dict):
                             routing = task_data.get("routing_mode", "fallback")
                             cfg["routing_mode"] = routing

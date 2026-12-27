@@ -676,6 +676,7 @@ export type ReasoningEffortType = "low" | "medium" | "high";
 export type RoutingModeType = "fallback" | "local" | "cloud";
 export type AITaskType =
   | "job_parsing"
+  | "job_matching"
   | "cv_generation"
   | "cv_refinement"
   | "knowledge_base_parsing";
@@ -771,6 +772,7 @@ export interface TaskModelConfig {
 
 export interface AITasksConfig {
   job_parsing: TaskModelConfig;
+  job_matching: TaskModelConfig;
   cv_generation: TaskModelConfig;
   cv_refinement: TaskModelConfig;
   knowledge_base_parsing: TaskModelConfig;

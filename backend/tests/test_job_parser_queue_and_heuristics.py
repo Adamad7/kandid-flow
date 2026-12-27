@@ -200,12 +200,13 @@ async def test_hybrid_mode_uses_micro_ai_for_structured_offer() -> None:
             await worker.parse_job(session, job, mode="hybrid")
 
             assert mock_gen.called
-            kwargs = mock_gen.call_args.kwargs
+            kwargs = mock_gen.call_args_list[0].kwargs
             schema = kwargs["response_schema"]
+            assert kwargs["task"] == "job_parsing"
             assert "$defs" not in schema
             assert "role_summary" in schema["properties"]
             assert "must_have" not in schema["properties"]
-            assert kwargs["max_tokens"] in (450, 1200)
+            assert kwargs["max_tokens"] == 450
             assert kwargs["temperature"] == 0.1
 
         assert job.status == "ready"
@@ -264,12 +265,13 @@ async def test_hybrid_mode_uses_full_ai_for_unstructured_linkedin_offer() -> Non
             await worker.parse_job(session, job, mode="hybrid")
 
             assert mock_gen.called
-            kwargs = mock_gen.call_args.kwargs
+            kwargs = mock_gen.call_args_list[0].kwargs
             schema = kwargs["response_schema"]
+            assert kwargs["task"] == "job_parsing"
             assert "$defs" not in schema
             assert "must_have" in schema["properties"]
             assert "role_summary" in schema["properties"]
-            assert kwargs["max_tokens"] in (1200, 2000)
+            assert kwargs["max_tokens"] == 1200
             assert kwargs["temperature"] == 0.1
 
         assert job.status == "ready"
@@ -318,11 +320,12 @@ async def test_strict_fifo_sequential_queueing_five_jobs() -> None:
         nonlocal active_calls, max_concurrent
         active_calls += 1
         max_concurrent = max(max_concurrent, active_calls)
-        user_prompt = str(kwargs.get("user_prompt", ""))
-        for line in user_prompt.splitlines():
-            if line.startswith("Title: "):
-                execution_order.append(line.removeprefix("Title: ").strip())
-                break
+        if kwargs.get("task") == "job_parsing":
+            user_prompt = str(kwargs.get("user_prompt", ""))
+            for line in user_prompt.splitlines():
+                if line.startswith("Title: "):
+                    execution_order.append(line.removeprefix("Title: ").strip())
+                    break
         await asyncio.sleep(0.03)
         active_calls -= 1
         return {
