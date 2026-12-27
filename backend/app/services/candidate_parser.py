@@ -2535,7 +2535,7 @@ class CandidateParser:
             return None
 
         if sections_to_query:
-            if provider_arg in ("gemini", "openai", "api"):
+            if provider_arg in ("gemini", "openai", "openrouter", "api"):
                 concurrency_limit = 3
             elif provider_arg is None:
                 runtime_cfg = await llm_client._resolve_runtime_config(

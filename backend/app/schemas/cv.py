@@ -266,8 +266,11 @@ class CVGenerateRequest(BaseModel):
         max_length=2000,
         description="Additional tailoring directives (e.g. 'Focus on Kubernetes')",
     )
-    llm_provider: Literal["default", "local", "api", "ollama", "gemini", "openai"] = Field(
-        default="default", description="Wybrany dostawca LLM do syntezy CV: default, local, api"
+    llm_provider: Literal["default", "local", "api", "ollama", "gemini", "openai", "openrouter"] = (
+        Field(
+            default="default",
+            description="Wybrany dostawca LLM do syntezy CV: default, local, api",
+        )
     )
     llm_model: str | None = Field(
         default=None, description="Opcjonalny identyfikator konkretnego modelu LLM"
@@ -445,8 +448,8 @@ class CVRefineBlockRequest(BaseModel):
         max_length=6,
         description="Optional prior turns in the current block refinement dialogue",
     )
-    llm_provider: Literal["default", "local", "api", "ollama", "gemini", "openai"] = Field(
-        default="default", description="Wybrany dostawca LLM do udoskonalenia bloku"
+    llm_provider: Literal["default", "local", "api", "ollama", "gemini", "openai", "openrouter"] = (
+        Field(default="default", description="Wybrany dostawca LLM do udoskonalenia bloku")
     )
     llm_model: str | None = Field(default=None, description="Opcjonalny konkretny model LLM")
     enable_thinking: bool | None = Field(
@@ -482,8 +485,8 @@ class CVVisualAuditRequest(BaseModel):
         default=None,
         description="Optional unsaved layout schema from editor; defaults to saved CV version",
     )
-    llm_provider: Literal["default", "local", "api", "ollama", "gemini", "openai"] = Field(
-        default="default", description="Wybrany dostawca LLM do audytu"
+    llm_provider: Literal["default", "local", "api", "ollama", "gemini", "openai", "openrouter"] = (
+        Field(default="default", description="Wybrany dostawca LLM do audytu")
     )
     llm_model: str | None = Field(default=None, description="Opcjonalny konkretny model LLM")
     enable_thinking: bool | None = Field(

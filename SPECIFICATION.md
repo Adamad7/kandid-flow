@@ -140,16 +140,16 @@ Runtime application configuration (Single source of truth for runtime AI task as
 * `api_model`: `VARCHAR(100) DEFAULT 'gemini-3.8-flash'` *(legacy fallback mirror)*
 * `tasks_config`: `JSONB NOT NULL DEFAULT '{}'::jsonb` (Granular AI task assignment validated via `AITasksConfig` for 5 distinct actions: `job_parsing`, `job_matching`, `cv_generation`, `cv_refinement`, `knowledge_base_parsing`. Each action stores `primary_model_id` and optional `fallback_model_id` referencing `ai_models.id`, optional `system_prompt` override, plus legacy model fields kept in sync for backward compatibility; when `job_matching` has no explicit model assigned, it inherits `job_parsing`'s model chain).
 * `updated_at`: `TIMESTAMPTZ DEFAULT NOW()`
-* *DTO Flags & Diagnostics (Computed at API level via `AppSettingsRead`)*: `models: list[AIModelRead]` (ordered list of registered models from `ai_models`), `has_gemini_api_key: bool`, `has_openai_api_key: bool`, `default_cv_generation_system_prompt: str`.
+* *DTO Flags & Diagnostics (Computed at API level via `AppSettingsRead`)*: `models: list[AIModelRead]` (ordered list of registered models from `ai_models`), `has_gemini_api_key: bool`, `has_openai_api_key: bool`, `has_openrouter_api_key: bool`, `default_cv_generation_system_prompt: str`.
 * *Discovery & Legacy Test Endpoints*: `GET /api/v1/settings/ollama/models` (detects and lists installed Ollama models with sizes/quantization), `POST /api/v1/settings/test-ollama` and `POST /api/v1/settings/test-cloud`.
 
 ### 3.7. Table: `ai_models`
-Central registry of local (`ollama`) and cloud (`gemini`, `openai`) AI models managed by the user.
+Central registry of local (`ollama`) and cloud (`gemini`, `openai`, `openrouter`) AI models managed by the user.
 * `id`: `UUID PRIMARY KEY`
 * `name`: `VARCHAR(100) NOT NULL` (User-editable display name; defaults to `model_id[:100]`, max 100 chars)
 * `kind`: `VARCHAR(20) NOT NULL` (`local` or `cloud`)
-* `provider`: `VARCHAR(50) NOT NULL` (`ollama`, `gemini`, or `openai`)
-* `model_id`: `VARCHAR(100) NOT NULL` (Technical identifier sent to provider, e.g. `qwen2.5:14b`, `gemini-2.5-flash`)
+* `provider`: `VARCHAR(50) NOT NULL` (`ollama`, `gemini`, `openai`, or `openrouter`)
+* `model_id`: `VARCHAR(100) NOT NULL` (Technical identifier sent to provider, e.g. `qwen2.5:14b`, `gemini-2.5-flash`, `deepseek/deepseek-v4.1-flash-1214`)
 * `base_url`: `TEXT NULL` (Optional per-model Ollama base URL; falls back to `app_settings.ollama_base_url`)
 * `context_window`: `INTEGER NOT NULL DEFAULT 8192` (`>= 2048`)
 * `enable_thinking`: `BOOLEAN NOT NULL DEFAULT FALSE`
@@ -183,7 +183,7 @@ Central registry of local (`ollama`) and cloud (`gemini`, `openai`) AI models ma
 
 ### 4.2. Backend (`backend/`)
 * **Framework:** FastAPI (Python 3.12+) with Pydantic v2 and SQLAlchemy 2.0 / SQLModel.
-* **Secrets Management:** `GEMINI_API_KEY`, `OPENAI_API_KEY`, and `EXTENSION_API_TOKEN` are loaded exclusively via Pydantic `BaseSettings` from `.env` (never stored in PostgreSQL).
+* **Secrets Management:** `GEMINI_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`, and `EXTENSION_API_TOKEN` are loaded exclusively via Pydantic `BaseSettings` from `.env` (never stored in PostgreSQL).
 * **Deterministic Pre-Parser & Hybrid Normalization (`services/heuristic_job_parser.py` & `services/job_parser.py`):**
   * **Stage 1 (Deterministic):** Detects language (`pl`/`en`), seniority (`experience_level`), contract type (`B2B`/`UoP`/`UZ`/`UoD`), splits `must_have`/`nice_to_have`/`benefits` from structured portal fields or PL/EN headings, extracts canonical `tech_stack`, detects transitional/hidden hybrid schedules, and strips GDPR/boilerplate noise (`prepare_description_for_llm`).
   * **Stage 2 (Hybrid / Micro-AI vs Full-AI + Dedicated Candidate Fit Task):** Offer extraction (`task="job_parsing"`) uses a minimal, flat `$defs`-free dynamic JSON Schema (`build_strict_job_parsing_schema`) requesting **only missing/unresolved fields** while adapting description budgets and reasoning settings to the active `AIModel` profile (`get_effective_model_profile`). Candidate-to-offer fit scoring runs as a separate, focused step (`task="job_matching"`, `evaluate_job_match_with_ai`) using its own configurable model (inheriting `job_parsing` if unassigned), feeding only structured offer requirements + a token-efficient Candidate Profile Digest (`build_compact_candidate_digest`), with isolated error handling (falling back to deterministic scoring without failing offer parsing). Updating the Candidate Knowledge Base leaves existing offers' `match_report` unchanged; manual recalculation is available via `POST /api/v1/jobs/{id}/recalculate-match`.

@@ -188,9 +188,9 @@ async def ai_fill_candidate_profile_from_file(
         ..., description="Plik tekstowy (.txt, .md) lub dokument PDF (.pdf) do przetworzenia"
     ),
     mode: Literal["merge", "replace"] = Form("merge"),
-    llm_provider: Literal["default", "local", "api", "ollama", "gemini", "openai"] = Form(
-        "default"
-    ),
+    llm_provider: Literal[
+        "default", "local", "api", "ollama", "gemini", "openai", "openrouter"
+    ] = Form("default"),
     llm_model: str | None = Form(None),
     api_key: str | None = Form(None),
     enable_thinking: bool | None = Form(None),

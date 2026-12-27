@@ -81,6 +81,7 @@ def _build_app_settings_read(
         updated_at=app_setting.updated_at,
         has_gemini_api_key=is_valid_api_key(settings.GEMINI_API_KEY),
         has_openai_api_key=is_valid_api_key(settings.OPENAI_API_KEY),
+        has_openrouter_api_key=is_valid_api_key(settings.OPENROUTER_API_KEY),
         default_cv_generation_system_prompt=DEFAULT_CV_GENERATION_SYSTEM_PROMPT,
         models=[AIModelRead.model_validate(m) for m in models],
     )
@@ -340,10 +341,10 @@ async def update_ai_model(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Model lokalny musi używać dostawcy 'ollama'.",
         )
-    if new_kind == "cloud" and new_provider not in ("gemini", "openai"):
+    if new_kind == "cloud" and new_provider not in ("gemini", "openai", "openrouter"):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Model chmurowy musi używać dostawcy 'gemini' lub 'openai'.",
+            detail="Model chmurowy musi używać dostawcy 'gemini', 'openai' lub 'openrouter'.",
         )
     if new_kind == "local" and new_context > 131072:
         raise HTTPException(
@@ -661,7 +662,7 @@ async def test_ollama_connection(
 @router.post(
     "/test-cloud",
     response_model=SettingsConnectionTestResponse,
-    summary="Test connection to Cloud LLM provider (Gemini or OpenAI)",
+    summary="Test connection to Cloud LLM provider (Gemini, OpenAI, or OpenRouter)",
 )
 async def test_cloud_connection(
     payload: CloudTestRequest,
@@ -683,6 +684,8 @@ async def test_cloud_connection(
             model = "gemini-3.8-flash"
         elif provider == "openai":
             model = "gpt-4o-mini"
+        elif provider == "openrouter":
+            model = "deepseek/deepseek-v4.1-flash-1214"
 
     res = await test_cloud_model_probe(
         provider=provider,

@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     INITIAL_API_MODEL: str = "gemini-3.8-flash"
     GEMINI_API_KEY: str | None = None
     OPENAI_API_KEY: str | None = None
+    OPENROUTER_API_KEY: str | None = None
 
     # AI Testing Configuration (options: "local", "cloud", "mock")
     TEST_AI_PROVIDER: str = Field(

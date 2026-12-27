@@ -44,9 +44,16 @@ export type AutoParseModeType =
   | "auto_api_only"
   | "manual";
 
-export type ApiProviderType = "gemini" | "openai";
+export type ApiProviderType = "gemini" | "openai" | "openrouter";
 
-export type LLMProviderType = "default" | "local" | "api" | "ollama" | "gemini" | "openai";
+export type LLMProviderType =
+  | "default"
+  | "local"
+  | "api"
+  | "ollama"
+  | "gemini"
+  | "openai"
+  | "openrouter";
 
 // ============================================================================
 // Inbox Schemas (Extension <-> Backend)
@@ -604,7 +611,7 @@ export interface CVRefineBlockRequest {
   preview_only?: boolean;
   item_index?: number | null;
   conversation_history?: CVRefineTurn[];
-  llm_provider?: "default" | "local" | "api" | "ollama" | "gemini" | "openai";
+  llm_provider?: LLMProviderType;
   llm_model?: string | null;
   enable_thinking?: boolean | null;
   ai_model_id?: string | null;
@@ -620,7 +627,7 @@ export interface CVRefineBlockResponse {
 
 export interface CVVisualAuditRequest {
   layout_schema?: CVLayoutSchema | null;
-  llm_provider?: "default" | "local" | "api" | "ollama" | "gemini" | "openai";
+  llm_provider?: LLMProviderType;
   llm_model?: string | null;
   enable_thinking?: boolean | null;
   ai_model_id?: string | null;
@@ -681,7 +688,7 @@ export type AITaskType =
   | "cv_refinement"
   | "knowledge_base_parsing";
 export type AIModelKindType = "local" | "cloud";
-export type AIModelProviderType = "ollama" | "gemini" | "openai";
+export type AIModelProviderType = "ollama" | "gemini" | "openai" | "openrouter";
 
 export interface AIModelRead {
   id: string;
@@ -801,6 +808,7 @@ export interface AppSettingsRead extends AppSettingsBase {
   updated_at: string; // ISO 8601
   has_gemini_api_key: boolean;
   has_openai_api_key: boolean;
+  has_openrouter_api_key: boolean;
   default_cv_generation_system_prompt: string;
   models: AIModelRead[];
 }

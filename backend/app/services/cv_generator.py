@@ -1588,7 +1588,7 @@ class CVGeneratorService:
             thinking_enabled = bool(enable_thinking)
         elif provider in ("local", "ollama"):
             thinking_enabled = bool(task_cfg.local_model.enable_thinking)
-        elif provider in ("api", "gemini", "openai"):
+        elif provider in ("api", "gemini", "openai", "openrouter"):
             thinking_enabled = bool(task_cfg.cloud_model.enable_thinking)
         elif task_cfg.routing_mode == "local":
             thinking_enabled = bool(task_cfg.local_model.enable_thinking)

@@ -15,6 +15,28 @@ from app.config import settings
 
 logger = logging.getLogger(__name__)
 
+_NON_RETRYABLE_FORMAT_ERROR_TOKENS = (
+    "401",
+    "403",
+    "429",
+    "500",
+    "502",
+    "503",
+    "504",
+    "unauthorized",
+    "authentication",
+    "rate",
+    "quota",
+    "unavailable",
+    "overloaded",
+    "high demand",
+    "api_key",
+    "api key",
+    "timeout",
+    "timed out",
+    "connect",
+)
+
 
 def _compute_bracket_stack(s: str) -> list[str]:
     """Track unclosed opening brackets ({ and [) while ignoring string contents."""
@@ -205,6 +227,7 @@ class LLMClient:
     def __init__(self) -> None:
         self.gemini_api_key = settings.GEMINI_API_KEY
         self.openai_api_key = settings.OPENAI_API_KEY
+        self.openrouter_api_key = settings.OPENROUTER_API_KEY
         self._http_client: httpx.AsyncClient | None = None
         self._http_client_loop: asyncio.AbstractEventLoop | None = None
 
@@ -233,7 +256,7 @@ class LLMClient:
         litellm_model: str,
         api_key: str,
         messages: list[dict[str, Any]],
-        response_format: dict[str, Any],
+        response_format: dict[str, Any] | None,
         max_tokens: int,
         timeout: float,
         temperature: float | None = 0.2,
@@ -246,11 +269,12 @@ class LLMClient:
             "model": litellm_model,
             "api_key": api_key,
             "messages": messages,
-            "response_format": response_format,
             "max_tokens": max_tokens,
             "timeout": timeout,
             **extra_kwargs,
         }
+        if response_format is not None:
+            completion_kwargs["response_format"] = response_format
         if temperature is not None:
             completion_kwargs["temperature"] = temperature
 
@@ -258,7 +282,8 @@ class LLMClient:
             try:
                 response = await litellm.acompletion(**completion_kwargs)
                 _log_litellm_usage(litellm_model, response)
-                content = response.choices[0].message.content
+                message = response.choices[0].message
+                content = message.content or getattr(message, "reasoning_content", None) or ""
                 return _extract_json_data(content)
             except Exception as err:
                 err_lower = str(err).lower()
@@ -344,30 +369,7 @@ class LLMClient:
                 )
             except Exception as schema_err:
                 err_lower = str(schema_err).lower()
-                if any(
-                    tok in err_lower
-                    for tok in (
-                        "401",
-                        "403",
-                        "429",
-                        "500",
-                        "502",
-                        "503",
-                        "504",
-                        "unauthorized",
-                        "authentication",
-                        "rate",
-                        "quota",
-                        "unavailable",
-                        "overloaded",
-                        "high demand",
-                        "api_key",
-                        "api key",
-                        "timeout",
-                        "timed out",
-                        "connect",
-                    )
-                ):
+                if any(tok in err_lower for tok in _NON_RETRYABLE_FORMAT_ERROR_TOKENS):
                     raise
                 logger.warning(
                     "Cloud provider rejected json_schema format (%s), "
@@ -376,16 +378,39 @@ class LLMClient:
                     schema_err,
                 )
 
-        return await self._call_litellm_once_with_503_retry(
-            litellm_model=litellm_model,
-            api_key=api_key,
-            messages=messages,
-            response_format={"type": "json_object"},
-            max_tokens=max_tokens,
-            timeout=timeout,
-            temperature=temperature,
-            extra_kwargs=extra_kwargs,
-        )
+        try:
+            return await self._call_litellm_once_with_503_retry(
+                litellm_model=litellm_model,
+                api_key=api_key,
+                messages=messages,
+                response_format={"type": "json_object"},
+                max_tokens=max_tokens,
+                timeout=timeout,
+                temperature=temperature,
+                extra_kwargs=extra_kwargs,
+            )
+        except Exception as obj_err:
+            if not litellm_model.startswith("openrouter/"):
+                raise
+            err_lower = str(obj_err).lower()
+            if any(tok in err_lower for tok in _NON_RETRYABLE_FORMAT_ERROR_TOKENS):
+                raise
+            logger.warning(
+                "OpenRouter model rejected json_object format (%s), "
+                "retrying without response_format: %s",
+                litellm_model,
+                obj_err,
+            )
+            return await self._call_litellm_once_with_503_retry(
+                litellm_model=litellm_model,
+                api_key=api_key,
+                messages=messages,
+                response_format=None,
+                max_tokens=max_tokens,
+                timeout=timeout,
+                temperature=temperature,
+                extra_kwargs=extra_kwargs,
+            )
 
     async def _resolve_runtime_config(self, task: str | None = None) -> dict[str, Any]:
         """Resolve current runtime settings strictly from database AppSettings.
@@ -624,10 +649,10 @@ class LLMClient:
                 ),
             }
 
-        if provider in ("gemini", "openai", "api"):
+        if provider in ("gemini", "openai", "openrouter", "api"):
             eff_prov = (
                 provider
-                if provider in ("gemini", "openai")
+                if provider in ("gemini", "openai", "openrouter")
                 else str(runtime_cfg.get("api_provider") or "gemini")
             )
             return {
@@ -758,10 +783,17 @@ class LLMClient:
                 raise RuntimeError("Model lokalny zwrócił pustą odpowiedź")
             return _extract_json_data(raw_response)
 
-        # Cloud execution (gemini / openai)
-        api_key = custom_key or (self.gemini_api_key if prov == "gemini" else self.openai_api_key)
+        # Cloud execution (gemini / openai / openrouter)
+        if prov == "gemini":
+            api_key = custom_key or self.gemini_api_key
+            env_name = "GEMINI_API_KEY"
+        elif prov == "openrouter":
+            api_key = custom_key or self.openrouter_api_key
+            env_name = "OPENROUTER_API_KEY"
+        else:
+            api_key = custom_key or self.openai_api_key
+            env_name = "OPENAI_API_KEY"
         if not api_key or api_key.startswith("your_") or len(api_key.strip()) <= 10:
-            env_name = "GEMINI_API_KEY" if prov == "gemini" else "OPENAI_API_KEY"
             raise RuntimeError(f"Brak skonfigurowanego lub poprawny klucz {env_name} w pliku .env.")
 
         cloud_timeout = timeout if timeout is not None else (180.0 if eff_thinking else 90.0)
@@ -784,6 +816,15 @@ class LLMClient:
                 if not is_gemini_3_plus and eff_budget is not None and eff_budget > 0:
                     extra_kwargs["thinking_budget"] = eff_budget
             eff_temp: float | None = None if is_gemini_3_plus else temperature
+        elif prov == "openrouter":
+            litellm_model = (
+                model_name if model_name.startswith("openrouter/") else f"openrouter/{model_name}"
+            )
+            extra_kwargs["extra_headers"] = {"X-Title": "KandidFlow"}
+            if eff_thinking:
+                extra_kwargs["reasoning_effort"] = eff_effort
+                eff_max_tokens = min(max(eff_max_tokens, 4096), eff_ctx)
+            eff_temp = temperature
         else:
             litellm_model = model_name
             if eff_thinking and any(
@@ -957,17 +998,21 @@ class LLMClient:
             if custom_key:
                 if custom_key.startswith("AIza"):
                     effective_provider = "gemini"
+                elif custom_key.startswith("sk-or-"):
+                    effective_provider = "openrouter"
                 elif custom_key.startswith("sk-"):
                     effective_provider = "openai"
                 else:
                     effective_provider = effective_api_provider or "gemini"
             else:
-                if effective_api_provider in ("gemini", "openai"):
+                if effective_api_provider in ("gemini", "openai", "openrouter"):
                     effective_provider = effective_api_provider
                 elif bool(self.gemini_api_key and len(self.gemini_api_key) > 10):
                     effective_provider = "gemini"
                 elif bool(self.openai_api_key and len(self.openai_api_key) > 10):
                     effective_provider = "openai"
+                elif bool(self.openrouter_api_key and len(self.openrouter_api_key) > 10):
+                    effective_provider = "openrouter"
                 else:
                     effective_provider = "gemini"
 
@@ -1113,12 +1158,22 @@ class LLMClient:
         openai_key = (
             custom_key if (effective_provider == "openai" and custom_key) else self.openai_api_key
         )
+        openrouter_key = (
+            custom_key
+            if (effective_provider == "openrouter" and custom_key)
+            else self.openrouter_api_key
+        )
 
         has_valid_gemini = bool(
             gemini_key and not gemini_key.startswith("your_") and len(gemini_key.strip()) > 10
         )
         has_valid_openai = bool(
             openai_key and not openai_key.startswith("your_") and len(openai_key.strip()) > 10
+        )
+        has_valid_openrouter = bool(
+            openrouter_key
+            and not openrouter_key.startswith("your_")
+            and len(openrouter_key.strip()) > 10
         )
 
         eff_cloud_enable_thinking = (
@@ -1144,6 +1199,11 @@ class LLMClient:
             effective_provider is None
             and effective_auto_parse_mode in ("auto_ollama_fallback_api", "auto_api_only")
             and effective_api_provider == "openai"
+        )
+        should_use_openrouter = effective_provider == "openrouter" or (
+            effective_provider is None
+            and effective_auto_parse_mode in ("auto_ollama_fallback_api", "auto_api_only")
+            and effective_api_provider == "openrouter"
         )
 
         cloud_error_detail: str | None = None
@@ -1263,6 +1323,67 @@ class LLMClient:
                         f"Błąd wykonania zapytania do OpenAI ({target_api_model}): {err}"
                     )
                     logger.warning("Cloud OpenAI LLM API call failed: %s", err)
+
+        elif should_use_openrouter:
+            target_api_model = model or effective_api_model
+            if not target_api_model:
+                cloud_error_detail = (
+                    "Model OpenRouter (api_model) nie został skonfigurowany w bazie danych."
+                )
+                logger.warning(cloud_error_detail)
+                if (
+                    effective_provider == "openrouter"
+                    or effective_auto_parse_mode == "auto_api_only"
+                ):
+                    raise RuntimeError(cloud_error_detail)
+            elif not has_valid_openrouter:
+                cloud_error_detail = (
+                    "Brak skonfigurowanego lub poprawny klucz OPENROUTER_API_KEY w pliku .env."
+                )
+                logger.warning(cloud_error_detail)
+                if (
+                    effective_provider == "openrouter"
+                    or effective_auto_parse_mode == "auto_api_only"
+                ):
+                    raise RuntimeError(cloud_error_detail)
+            else:
+                try:
+                    litellm_model = (
+                        target_api_model
+                        if target_api_model.startswith("openrouter/")
+                        else f"openrouter/{target_api_model}"
+                    )
+                    openrouter_kwargs: dict[str, Any] = {
+                        "extra_headers": {"X-Title": "KandidFlow"},
+                    }
+                    default_openrouter_cap = (
+                        32768 if (eff_cloud_enable_thinking or task == "cv_generation") else 16384
+                    )
+                    eff_cloud_max_tokens = max_tokens or min(
+                        eff_cloud_context_window, default_openrouter_cap
+                    )
+                    if eff_cloud_enable_thinking:
+                        openrouter_kwargs["reasoning_effort"] = eff_cloud_reasoning_effort
+                        eff_cloud_max_tokens = min(
+                            max(eff_cloud_max_tokens, 4096), eff_cloud_context_window
+                        )
+                    return await self._call_litellm_json(
+                        litellm_model=litellm_model,
+                        api_key=openrouter_key or "",
+                        system_prompt=system_prompt,
+                        user_prompt=user_prompt,
+                        max_tokens=eff_cloud_max_tokens,
+                        timeout=cloud_timeout,
+                        temperature=temperature,
+                        response_schema=response_schema,
+                        extra_kwargs=openrouter_kwargs,
+                        attachments=attachments,
+                    )
+                except Exception as err:
+                    cloud_error_detail = (
+                        f"Błąd wykonania zapytania do OpenRouter ({target_api_model}): {err}"
+                    )
+                    logger.warning("Cloud OpenRouter LLM API call failed: %s", err)
 
         # 3. Return fallback data if provided, or raise error if strict AI parsing was requested
         if fallback_data is not None:

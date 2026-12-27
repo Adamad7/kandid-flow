@@ -738,7 +738,7 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
                   placeholder={
                     useDefaultApiKey
                       ? "Aktywny klucz domyślny z pliku .env"
-                      : "Wklej swój klucz API (np. AIza... lub sk-...)"
+                      : "Wklej swój klucz API (np. AIza..., sk-or-... lub sk-...)"
                   }
                   value={customApiKey}
                   onChange={(e) => setCustomApiKey(e.target.value)}
@@ -746,7 +746,7 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
                   helperText={
                     useDefaultApiKey
                       ? "Odznacz powyższy checkbox, aby podać inny klucz API."
-                      : "System automatycznie rozpozna dostawcę (Gemini lub OpenAI) na podstawie formatu klucza."
+                      : "System automatycznie rozpozna dostawcę (Gemini, OpenAI lub OpenRouter) na podstawie formatu klucza."
                   }
                 />
               </div>
@@ -759,7 +759,7 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
                 placeholder={
                   llmEngine === "local"
                     ? "np. qwen2.5:14b, deepseek-r1:14b"
-                    : "np. gemini-2.5-flash, gpt-4o, gpt-4o-mini"
+                    : "np. gemini-2.5-flash, gpt-4o-mini, deepseek/deepseek-v4.1-flash-1214"
                 }
                 value={customModel}
                 onChange={(e) => setCustomModel(e.target.value)}

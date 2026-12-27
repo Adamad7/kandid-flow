@@ -717,9 +717,13 @@ class CandidateAIFillRequest(BaseModel):
         max_length=200_000,
         description="Full text to extract candidate data from",
     )
-    llm_provider: Literal["default", "local", "api", "ollama", "gemini", "openai"] = Field(
-        default="default",
-        description="Wybrany dostawca LLM: default, local, api, ollama, gemini, openai",
+    llm_provider: Literal["default", "local", "api", "ollama", "gemini", "openai", "openrouter"] = (
+        Field(
+            default="default",
+            description=(
+                "Wybrany dostawca LLM: default, local, api, ollama, gemini, openai, openrouter"
+            ),
+        )
     )
     llm_model: str | None = Field(default=None, description="Opcjonalny model LLM")
     api_key: str | None = Field(default=None, description="Opcjonalny klucz API")

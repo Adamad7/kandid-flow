@@ -253,6 +253,18 @@ async def test_cloud_model_probe(
                 message="Brak skonfigurowanego lub niepoprawny klucz OPENAI_API_KEY w pliku .env.",
             )
         litellm_model = clean_model
+    elif provider == "openrouter":
+        key = settings.OPENROUTER_API_KEY
+        if not is_valid_api_key(key):
+            return SettingsConnectionTestResponse(
+                success=False,
+                message=(
+                    "Brak skonfigurowanego lub niepoprawny klucz OPENROUTER_API_KEY w pliku .env."
+                ),
+            )
+        litellm_model = (
+            clean_model if clean_model.startswith("openrouter/") else f"openrouter/{clean_model}"
+        )
     else:
         return SettingsConnectionTestResponse(
             success=False,
@@ -265,13 +277,15 @@ async def test_cloud_model_probe(
 
         litellm.drop_params = True
         extra_kwargs: dict[str, Any] = {}
+        if provider == "openrouter":
+            extra_kwargs["extra_headers"] = {"X-Title": "KandidFlow"}
         if enable_thinking:
             extra_kwargs["reasoning_effort"] = reasoning_effort or "medium"
 
         is_gemini_reasoning = provider == "gemini" and bool(
             re.search(r"gemini-(?:2\.5|[3-9])", litellm_model.lower())
         )
-        probe_max_tokens = 512 if is_gemini_reasoning else 16
+        probe_max_tokens = 512 if (is_gemini_reasoning or enable_thinking) else 16
         probe_timeout = 15.0 if is_gemini_reasoning or enable_thinking else 12.0
 
         response = await litellm.acompletion(
@@ -286,7 +300,8 @@ async def test_cloud_model_probe(
             **extra_kwargs,
         )
         latency_ms = round((time.perf_counter() - start_time) * 1000, 2)
-        reply = response.choices[0].message.content or ""
+        message = response.choices[0].message
+        reply = message.content or getattr(message, "reasoning_content", None) or ""
         return SettingsConnectionTestResponse(
             success=True,
             latency_ms=latency_ms,

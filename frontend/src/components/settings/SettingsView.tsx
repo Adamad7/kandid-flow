@@ -115,6 +115,13 @@ const GEMINI_MODEL_SUGGESTIONS = [
 
 const OPENAI_MODEL_SUGGESTIONS = ["gpt-4o-mini", "gpt-4o", "o3-mini"];
 
+const OPENROUTER_MODEL_SUGGESTIONS = [
+  "deepseek/deepseek-v4.1-flash-1214",
+  "anthropic/claude-sonnet-4",
+  "openai/gpt-4o-mini",
+  "google/gemini-2.5-flash",
+];
+
 const createDefaultTaskConfig = (): TaskModelConfig => ({
   primary_model_id: null,
   fallback_model_id: null,
@@ -162,6 +169,7 @@ const formatModelsCount = (count: number): string => {
 const formatProviderLabel = (provider: AIModelProviderType): string => {
   if (provider === "ollama") return "Ollama";
   if (provider === "gemini") return "Google Gemini";
+  if (provider === "openrouter") return "OpenRouter";
   return "OpenAI";
 };
 
@@ -424,7 +432,9 @@ export const SettingsView: React.FC = () => {
         ? "gemini-3.8-flash"
         : nextProvider === "openai"
           ? "gpt-4o-mini"
-          : "qwen2.5:14b";
+          : nextProvider === "openrouter"
+            ? "deepseek/deepseek-v4.1-flash-1214"
+            : "qwen2.5:14b";
     setFormModelId(nextModelId);
     if (!formNameTouched) {
       setFormName(nextModelId);
@@ -861,7 +871,7 @@ export const SettingsView: React.FC = () => {
                 </span>
               </div>
               <p className="text-xs text-slate-500 dark:text-neutral-400 mt-0.5">
-                Zdefiniuj dostępne modele lokalne (Ollama) i chmurowe (Gemini / OpenAI).
+                Zdefiniuj dostępne modele lokalne (Ollama) i chmurowe (Gemini / OpenAI / OpenRouter).
               </p>
             </div>
           </div>
@@ -1248,6 +1258,21 @@ export const SettingsView: React.FC = () => {
                 )}
                 OPENAI_API_KEY
               </span>
+
+              <span
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${
+                  settings?.has_openrouter_api_key
+                    ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:border-emerald-900/60 dark:text-emerald-300"
+                    : "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:border-rose-900/60 dark:text-rose-300"
+                }`}
+              >
+                {settings?.has_openrouter_api_key ? (
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                ) : (
+                  <XCircle className="h-3.5 w-3.5" />
+                )}
+                OPENROUTER_API_KEY
+              </span>
             </div>
           </div>
         </div>
@@ -1372,7 +1397,7 @@ export const SettingsView: React.FC = () => {
                 <Cloud className="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />
                 <div>
                   <div className="text-xs font-bold">Model chmurowy (API)</div>
-                  <div className="text-[11px] opacity-75">Google Gemini lub OpenAI</div>
+                  <div className="text-[11px] opacity-75">Google Gemini, OpenAI lub OpenRouter</div>
                 </div>
               </button>
 
@@ -1407,6 +1432,7 @@ export const SettingsView: React.FC = () => {
                 >
                   <option value="gemini">Google Gemini (GEMINI_API_KEY)</option>
                   <option value="openai">OpenAI (OPENAI_API_KEY)</option>
+                  <option value="openrouter">OpenRouter (OPENROUTER_API_KEY)</option>
                 </Select>
 
                 <Input
@@ -1414,7 +1440,11 @@ export const SettingsView: React.FC = () => {
                   value={formModelId}
                   onChange={(e) => handleModalModelIdChange(e.target.value)}
                   placeholder={
-                    formProvider === "gemini" ? "np. gemini-3.8-flash" : "np. gpt-4o-mini"
+                    formProvider === "gemini"
+                      ? "np. gemini-3.8-flash"
+                      : formProvider === "openrouter"
+                        ? "np. deepseek/deepseek-v4.1-flash-1214"
+                        : "np. gpt-4o-mini"
                   }
                 />
               </div>
@@ -1425,7 +1455,9 @@ export const SettingsView: React.FC = () => {
                 </span>
                 {(formProvider === "gemini"
                   ? GEMINI_MODEL_SUGGESTIONS
-                  : OPENAI_MODEL_SUGGESTIONS
+                  : formProvider === "openrouter"
+                    ? OPENROUTER_MODEL_SUGGESTIONS
+                    : OPENAI_MODEL_SUGGESTIONS
                 ).map((sug) => (
                   <button
                     key={sug}

@@ -17,7 +17,7 @@ class AIModel(Base):
     __table_args__ = (
         CheckConstraint("kind IN ('local', 'cloud')", name="ck_ai_models_kind"),
         CheckConstraint(
-            "provider IN ('ollama', 'gemini', 'openai')",
+            "provider IN ('ollama', 'gemini', 'openai', 'openrouter')",
             name="ck_ai_models_provider",
         ),
         CheckConstraint(

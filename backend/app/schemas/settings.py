@@ -11,7 +11,7 @@ from app.services.cv_prompts import DEFAULT_CV_GENERATION_SYSTEM_PROMPT
 AutoParseModeType = Literal[
     "auto_ollama_fallback_api", "auto_ollama_only", "auto_api_only", "manual"
 ]
-ApiProviderType = Literal["gemini", "openai"]
+ApiProviderType = Literal["gemini", "openai", "openrouter"]
 ReasoningEffortType = Literal["low", "medium", "high"]
 RoutingModeType = Literal["fallback", "local", "cloud"]
 AITaskType = Literal[
@@ -22,7 +22,7 @@ AITaskType = Literal[
     "knowledge_base_parsing",
 ]
 AIModelKindType = Literal["local", "cloud"]
-AIModelProviderType = Literal["ollama", "gemini", "openai"]
+AIModelProviderType = Literal["ollama", "gemini", "openai", "openrouter"]
 
 
 def _validate_kind_provider_and_context(
@@ -33,8 +33,8 @@ def _validate_kind_provider_and_context(
     """Validate kind/provider pairing and context window bounds."""
     if kind == "local" and provider != "ollama":
         raise ValueError("Model lokalny musi używać dostawcy 'ollama'.")
-    if kind == "cloud" and provider not in ("gemini", "openai"):
-        raise ValueError("Model chmurowy musi używać dostawcy 'gemini' lub 'openai'.")
+    if kind == "cloud" and provider not in ("gemini", "openai", "openrouter"):
+        raise ValueError("Model chmurowy musi używać dostawcy 'gemini', 'openai' lub 'openrouter'.")
     if kind == "local" and context_window > 131072:
         raise ValueError("Maksymalne okno kontekstu dla modelu lokalnego to 131072 tokenów.")
 
@@ -49,13 +49,16 @@ class AIModelBase(BaseModel):
     )
     kind: AIModelKindType = Field(..., description="Rodzaj modelu: local lub cloud")
     provider: AIModelProviderType = Field(
-        ..., description="Dostawca modelu: ollama, gemini lub openai"
+        ..., description="Dostawca modelu: ollama, gemini, openai lub openrouter"
     )
     model_id: str = Field(
         ...,
         min_length=1,
         max_length=150,
-        description="Techniczny identyfikator modelu (np. gemini-3.8-flash, qwen2.5:14b)",
+        description=(
+            "Techniczny identyfikator modelu "
+            "(np. gemini-3.8-flash, qwen2.5:14b, deepseek/deepseek-v4.1-flash-1214)"
+        ),
     )
     base_url: str | None = Field(
         default=None,
@@ -236,10 +239,10 @@ class LocalModelConfig(BaseModel):
 
 
 class CloudModelConfig(BaseModel):
-    """Configuration for Cloud LLM execution (Gemini or OpenAI)."""
+    """Configuration for Cloud LLM execution (Gemini, OpenAI, or OpenRouter)."""
 
     provider: ApiProviderType = Field(
-        default="gemini", description="Cloud LLM provider (gemini or openai)"
+        default="gemini", description="Cloud LLM provider (gemini, openai, or openrouter)"
     )
     model: str = Field(
         default="gemini-3.8-flash", description="Model identifier for cloud LLM provider"
@@ -418,6 +421,9 @@ class AppSettingsRead(AppSettingsBase):
     has_openai_api_key: bool = Field(
         default=False, description="Whether a valid OPENAI_API_KEY is configured in .env"
     )
+    has_openrouter_api_key: bool = Field(
+        default=False, description="Whether a valid OPENROUTER_API_KEY is configured in .env"
+    )
     default_cv_generation_system_prompt: str = Field(
         default=DEFAULT_CV_GENERATION_SYSTEM_PROMPT,
         description="Built-in default system prompt for CV generation",
@@ -460,7 +466,7 @@ class CloudTestRequest(BaseModel):
     """Request payload to test cloud provider connectivity."""
 
     provider: ApiProviderType = Field(
-        ..., description="Cloud provider to test ('gemini' or 'openai')"
+        ..., description="Cloud provider to test ('gemini', 'openai', or 'openrouter')"
     )
     model: str | None = Field(default=None, description="Optional model identifier override")
     context_window: int | None = Field(

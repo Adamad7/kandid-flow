@@ -276,7 +276,11 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
       } else if (llmEngine === "api") {
         const trimmedKey = customApiKey.trim();
         if (!useDefaultApiKey && trimmedKey) {
-          providerValue = trimmedKey.startsWith("sk-") ? "openai" : "gemini";
+          providerValue = trimmedKey.startsWith("sk-or-")
+            ? "openrouter"
+            : trimmedKey.startsWith("sk-")
+              ? "openai"
+              : "gemini";
         } else {
           providerValue = "api";
         }
