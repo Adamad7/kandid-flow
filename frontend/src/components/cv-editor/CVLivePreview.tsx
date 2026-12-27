@@ -50,17 +50,17 @@ const CVLivePreviewComponent: React.FC<CVLivePreviewProps> = ({
   const previewContainerRef = useRef<HTMLDivElement>(null);
   const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
   const currentHoverTargetRef = useRef<string | null>(null);
+  const hoveredElementsRef = useRef<Element[]>([]);
+  const isScrollingRef = useRef(false);
 
   const clearHovered = () => {
-    if (currentHoverTargetRef.current && previewContainerRef.current) {
-      const prevLinks = previewContainerRef.current.querySelectorAll(
-        ".kf-hovered, .typst-hover-active"
-      );
-      prevLinks.forEach((el) => {
+    if (hoveredElementsRef.current.length > 0) {
+      hoveredElementsRef.current.forEach((el) => {
         el.classList.remove("kf-hovered", "typst-hover-active");
       });
-      currentHoverTargetRef.current = null;
+      hoveredElementsRef.current = [];
     }
+    currentHoverTargetRef.current = null;
   };
 
   // Clear hovered highlight when svg pages update
@@ -114,12 +114,15 @@ const CVLivePreviewComponent: React.FC<CVLivePreviewProps> = ({
     };
   }, [layoutSchema, jobOfferId, language]);
 
-  // Non-passive Ctrl + wheel event listener for zoom
+  // Attach non-passive wheel listener ONLY while Ctrl/Meta is held so normal
+  // scrolling stays 100% compositor-threaded (even while editing inputs in the left pane).
   useEffect(() => {
     const container = previewContainerRef.current;
     if (!container) return;
 
-    const handleWheel = (e: WheelEvent) => {
+    let isCtrlWheelAttached = false;
+
+    const handleCtrlWheel = (e: WheelEvent) => {
       if (e.ctrlKey || e.metaKey) {
         e.preventDefault();
         const step = 0.05;
@@ -131,9 +134,79 @@ const CVLivePreviewComponent: React.FC<CVLivePreviewProps> = ({
       }
     };
 
-    container.addEventListener("wheel", handleWheel, { passive: false });
+    const attachCtrlWheel = () => {
+      if (isCtrlWheelAttached) return;
+      container.addEventListener("wheel", handleCtrlWheel, { passive: false });
+      isCtrlWheelAttached = true;
+    };
+
+    const detachCtrlWheel = () => {
+      if (!isCtrlWheelAttached) return;
+      container.removeEventListener("wheel", handleCtrlWheel);
+      isCtrlWheelAttached = false;
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Control" || e.key === "Meta" || e.ctrlKey || e.metaKey) {
+        attachCtrlWheel();
+      }
+    };
+
+    const handleKeyUp = (e: KeyboardEvent) => {
+      if (e.key === "Control" || e.key === "Meta" || (!e.ctrlKey && !e.metaKey)) {
+        detachCtrlWheel();
+      }
+    };
+
+    const handlePointerEnter = (e: PointerEvent) => {
+      if (e.ctrlKey || e.metaKey) {
+        attachCtrlWheel();
+      } else {
+        detachCtrlWheel();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("keyup", handleKeyUp);
+    window.addEventListener("blur", detachCtrlWheel);
+    container.addEventListener("pointerenter", handlePointerEnter);
+
     return () => {
-      container.removeEventListener("wheel", handleWheel);
+      detachCtrlWheel();
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("keyup", handleKeyUp);
+      window.removeEventListener("blur", detachCtrlWheel);
+      container.removeEventListener("pointerenter", handlePointerEnter);
+    };
+  }, []);
+
+  // Suspend SVG hover DOM queries and class mutations while actively scrolling
+  useEffect(() => {
+    const container = previewContainerRef.current;
+    if (!container) return;
+
+    let scrollEndTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const handleScroll = () => {
+      if (!isScrollingRef.current) {
+        isScrollingRef.current = true;
+        clearHovered();
+      }
+      if (scrollEndTimer !== null) {
+        clearTimeout(scrollEndTimer);
+      }
+      scrollEndTimer = setTimeout(() => {
+        isScrollingRef.current = false;
+        scrollEndTimer = null;
+      }, 120);
+    };
+
+    container.addEventListener("scroll", handleScroll, { passive: true });
+    return () => {
+      container.removeEventListener("scroll", handleScroll);
+      if (scrollEndTimer !== null) {
+        clearTimeout(scrollEndTimer);
+      }
     };
   }, []);
 
@@ -157,6 +230,7 @@ const CVLivePreviewComponent: React.FC<CVLivePreviewProps> = ({
   };
 
   const handlePreviewMouseOver = (e: React.MouseEvent) => {
+    if (isScrollingRef.current) return;
     const target = e.target as Element | null;
     if (!target) return;
     const link =
@@ -172,25 +246,26 @@ const CVLivePreviewComponent: React.FC<CVLivePreviewProps> = ({
     }
 
     if (currentHoverTargetRef.current !== targetId) {
-      if (currentHoverTargetRef.current && previewContainerRef.current) {
-        const prevLinks = previewContainerRef.current.querySelectorAll(
-          ".kf-hovered, .typst-hover-active"
-        );
-        prevLinks.forEach((el) => {
+      if (hoveredElementsRef.current.length > 0) {
+        hoveredElementsRef.current.forEach((el) => {
           el.classList.remove("kf-hovered", "typst-hover-active");
         });
+        hoveredElementsRef.current = [];
       }
 
       currentHoverTargetRef.current = targetId;
 
       if (targetId && previewContainerRef.current) {
         const safeTarget = targetId.replace(/["\\]/g, "\\$&");
-        const matchingLinks = previewContainerRef.current.querySelectorAll(
-          `a[href="${safeTarget}"], a[xlink\\:href="${safeTarget}"]`
+        const matchingLinks = Array.from(
+          previewContainerRef.current.querySelectorAll(
+            `a[href="${safeTarget}"], a[xlink\\:href="${safeTarget}"]`
+          )
         );
         matchingLinks.forEach((el) => {
           el.classList.add("kf-hovered", "typst-hover-active");
         });
+        hoveredElementsRef.current = matchingLinks;
       }
     }
   };
@@ -203,10 +278,10 @@ const CVLivePreviewComponent: React.FC<CVLivePreviewProps> = ({
   };
 
   return (
-    <div className="relative flex flex-col h-full w-full bg-secondary/60 dark:bg-neutral-950 overflow-hidden">
+    <div className="relative flex flex-col h-full w-full bg-secondary/60 dark:bg-neutral-950 overflow-hidden [contain:layout_paint_style]">
       {/* Discreet compilation indicator */}
       {isCompiling && (
-        <div className="absolute top-4 right-4 z-20 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/95 dark:bg-neutral-900/95 backdrop-blur-sm border border-slate-200/80 dark:border-transparent shadow-none text-xs font-semibold text-brand-600 dark:text-brand-400 select-none animate-pulse">
+        <div className="absolute top-4 right-4 z-20 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/95 dark:bg-neutral-900/95 border border-slate-200/80 dark:border-transparent shadow-none text-xs font-semibold text-brand-600 dark:text-brand-400 select-none animate-pulse">
           <RefreshCw className="h-3.5 w-3.5 animate-spin" />
           <span>Kompilacja...</span>
         </div>
@@ -214,7 +289,7 @@ const CVLivePreviewComponent: React.FC<CVLivePreviewProps> = ({
 
       {/* Floating vertical Zoom Controls in bottom-right corner */}
       <div
-        className="absolute bottom-6 right-6 z-20 flex flex-col items-center bg-white/95 dark:bg-neutral-900/95 backdrop-blur-sm border border-slate-200/80 dark:border-transparent rounded-xl shadow-none p-1 gap-1 select-none"
+        className="absolute bottom-6 right-6 z-20 flex flex-col items-center bg-white/95 dark:bg-neutral-900/95 border border-slate-200/80 dark:border-transparent rounded-xl shadow-none p-1 gap-1 select-none"
         title="Ctrl + kółko myszy = zoom"
       >
         <button
@@ -247,7 +322,7 @@ const CVLivePreviewComponent: React.FC<CVLivePreviewProps> = ({
         onMouseOver={handlePreviewMouseOver}
         onMouseOut={handlePreviewMouseOut}
         onMouseLeave={clearHovered}
-        className="flex-1 overflow-auto p-6"
+        className="flex-1 overflow-auto overscroll-contain p-6 [contain:layout_paint_style]"
       >
         <div className="min-w-full w-fit flex flex-col items-center gap-8 pb-8">
           {compileError && (
@@ -276,7 +351,7 @@ const CVLivePreviewComponent: React.FC<CVLivePreviewProps> = ({
                   className="relative shrink-0 flex flex-col items-center select-text"
                 >
                   <div
-                    className="bg-white shadow-lg dark:shadow-2xl dark:shadow-black/70 rounded-sm overflow-hidden border border-slate-200/60 dark:border-transparent"
+                    className="bg-white shadow-lg dark:shadow-2xl dark:shadow-black/70 rounded-sm overflow-hidden border border-slate-200/60 dark:border-transparent [contain:strict] [transform:translateZ(0)] [backface-visibility:hidden]"
                     style={{
                       width: `${scaledWidth}px`,
                       height: `${scaledHeight}px`,

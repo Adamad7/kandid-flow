@@ -1301,7 +1301,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
         {/* Left Pane: Dynamic Block-Level Form Editor & Page Layout */}
         <div
           style={isDesktop ? { width: "var(--split-ratio, 50%)" } : undefined}
-          className={`h-full overflow-y-auto p-4 sm:p-6 space-y-5 ${
+          className={`h-full overflow-y-auto overscroll-contain isolate p-4 sm:p-6 space-y-5 ${
             mobileTab === "preview" ? "hidden lg:block" : "block"
           } ${isDraggingSplitter ? "pointer-events-none select-none" : ""}`}
         >
@@ -1598,7 +1598,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
               ? { width: "calc(100% - var(--split-ratio, 50%))" }
               : undefined
           }
-          className={`w-full h-full overflow-hidden ${
+          className={`w-full h-full overflow-hidden isolate [contain:layout_paint_style] ${
             mobileTab === "edit" ? "hidden lg:block" : "block"
           } ${isDraggingSplitter ? "pointer-events-none select-none" : ""}`}
         >
