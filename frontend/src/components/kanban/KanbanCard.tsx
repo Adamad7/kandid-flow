@@ -19,6 +19,7 @@ import {
   HelpCircle,
   XCircle,
   Inbox,
+  Target,
 } from "lucide-react";
 import type {
   JobOfferRead,
@@ -40,6 +41,10 @@ import { cn } from "../../lib/utils";
 import { Button } from "../ui/Button";
 import { toAnchorRect, type AnchorRect } from "../ui/FeedbackProvider";
 import { RatingStars } from "../ui/RatingStars";
+import {
+  formatMatchDate,
+  getMatchScoreBadgeClasses,
+} from "./JobMatchDetailsTab";
 
 interface KanbanCardProps {
   job: JobOfferSummaryRead | JobOfferRead;
@@ -139,6 +144,27 @@ export const KanbanCard: React.FC<KanbanCardProps> = ({
             >
               {WORK_MODEL_LABELS[job.work_model] || job.work_model}
             </span>
+          )}
+
+          {job.match_report && (
+            (() => {
+              const dateStr = formatMatchDate(job.match_report.generated_at);
+              const tooltipText = dateStr
+                ? `Dopasowanie kandydata: ${job.match_report.overall_score}% (baza wiedzy z dnia ${dateStr})`
+                : `Dopasowanie kandydata: ${job.match_report.overall_score}%`;
+              return (
+                <span
+                  title={tooltipText}
+                  className={cn(
+                    "inline-flex items-center gap-1 text-[10px] py-0.5 px-2 rounded-full font-bold border",
+                    getMatchScoreBadgeClasses(job.match_report.overall_score)
+                  )}
+                >
+                  <Target className="h-2.5 w-2.5 shrink-0" />
+                  {job.match_report.overall_score}%
+                </span>
+              );
+            })()
           )}
 
           <RatingStars

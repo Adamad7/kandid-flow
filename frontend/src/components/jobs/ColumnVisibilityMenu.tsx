@@ -7,6 +7,7 @@ import { Button } from "../ui/Button";
 export type JobListColumnKey =
   | "created_at"
   | "role_title"
+  | "match_score"
   | "rating"
   | "company"
   | "location"
@@ -35,6 +36,12 @@ export const JOB_LIST_COLUMNS: readonly JobListColumnConfig[] = [
     locked: true,
     gridTrack: "minmax(160px,2fr)",
     minWidthPx: 160,
+  },
+  {
+    key: "match_score",
+    label: "Dopasowanie",
+    gridTrack: "minmax(95px,0.85fr)",
+    minWidthPx: 95,
   },
   {
     key: "rating",
@@ -79,6 +86,7 @@ export type ColumnVisibilityState = Record<JobListColumnKey, boolean>;
 export const DEFAULT_COLUMN_VISIBILITY: ColumnVisibilityState = {
   created_at: true,
   role_title: true,
+  match_score: true,
   rating: true,
   company: true,
   location: true,

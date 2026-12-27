@@ -26,6 +26,7 @@ import {
   Award,
   Inbox,
   Plus,
+  Target,
 } from "lucide-react";
 import { api } from "../../lib/api";
 import type {
@@ -71,9 +72,14 @@ import {
 } from "../ui/FeedbackProvider";
 import { Input } from "../ui/Input";
 import { RatingStars } from "../ui/RatingStars";
+import {
+  formatMatchDate,
+  getMatchScoreBadgeClasses,
+} from "../kanban/JobMatchDetailsTab";
 
 export type SortField =
   | "role_title"
+  | "match_score"
   | "location"
   | "status"
   | "created_at"
@@ -679,6 +685,21 @@ export const JobListView: React.FC<JobListViewProps> = ({
             break;
           }
 
+          case "match_score": {
+            const scoreA = a.match_report?.overall_score ?? null;
+            const scoreB = b.match_report?.overall_score ?? null;
+            if (scoreA === null && scoreB === null) {
+              result = 0;
+            } else if (scoreA === null) {
+              result = sortDirection === "desc" ? -1 : 1;
+            } else if (scoreB === null) {
+              result = sortDirection === "desc" ? 1 : -1;
+            } else {
+              result = scoreA - scoreB;
+            }
+            break;
+          }
+
           case "rating": {
             const ratingA = a.rating || 1;
             const ratingB = b.rating || 1;
@@ -1211,6 +1232,17 @@ export const JobListView: React.FC<JobListViewProps> = ({
                 {renderSortIndicator("role_title")}
               </div>
 
+              {/* Dopasowanie (Sortable) */}
+              {visibleColumns.match_score && (
+                <div
+                  onClick={() => handleToggleSort("match_score")}
+                  className="flex items-center gap-1.5 cursor-pointer hover:text-slate-900 dark:hover:text-white group"
+                >
+                  <span>Dopasowanie</span>
+                  {renderSortIndicator("match_score")}
+                </div>
+              )}
+
               {/* Ranga (Sortable) */}
               {visibleColumns.rating && (
                 <div
@@ -1402,6 +1434,22 @@ export const JobListView: React.FC<JobListViewProps> = ({
                           </div>
                         )}
 
+                        {/* Mobile-only match score view */}
+                        {visibleColumns.match_score && job.match_report && (
+                          <div className="md:hidden flex items-center gap-2 mt-1.5 text-xs text-slate-500 dark:text-neutral-400 font-medium">
+                            <span className="text-slate-500 dark:text-neutral-400">Dopasowanie:</span>
+                            <span
+                              className={cn(
+                                "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold border",
+                                getMatchScoreBadgeClasses(job.match_report.overall_score)
+                              )}
+                            >
+                              <Target className="h-3 w-3 shrink-0" />
+                              {job.match_report.overall_score}%
+                            </span>
+                          </div>
+                        )}
+
                         {/* Mobile-only rating view */}
                         {visibleColumns.rating && (
                           <div className="md:hidden flex items-center gap-2 mt-1.5 text-xs text-slate-500 dark:text-neutral-400 font-medium">
@@ -1429,6 +1477,39 @@ export const JobListView: React.FC<JobListViewProps> = ({
                           </div>
                         )}
                       </div>
+
+                      {/* Dopasowanie */}
+                      {visibleColumns.match_score && (
+                        <div className="hidden md:flex items-center">
+                          {job.match_report ? (
+                            (() => {
+                              const dateStr = formatMatchDate(job.match_report.generated_at);
+                              const tooltipText = dateStr
+                                ? `Dopasowanie kandydata: ${job.match_report.overall_score}% (baza wiedzy z dnia ${dateStr})`
+                                : `Dopasowanie kandydata: ${job.match_report.overall_score}%`;
+                              return (
+                                <span
+                                  title={tooltipText}
+                                  className={cn(
+                                    "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold border",
+                                    getMatchScoreBadgeClasses(job.match_report.overall_score)
+                                  )}
+                                >
+                                  <Target className="h-3 w-3 shrink-0" />
+                                  {job.match_report.overall_score}%
+                                </span>
+                              );
+                            })()
+                          ) : (
+                            <span
+                              className="text-xs text-slate-400 dark:text-neutral-600"
+                              title="Brak obliczonego dopasowania"
+                            >
+                              —
+                            </span>
+                          )}
+                        </div>
+                      )}
 
                       {/* Ranga */}
                       {visibleColumns.rating && (
