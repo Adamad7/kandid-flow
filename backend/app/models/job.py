@@ -75,6 +75,11 @@ class JobOffer(Base):
         server_default=text("'{}'::jsonb"),
     )
     structured_data: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    match_report: Mapped[dict[str, Any] | None] = mapped_column(
+        JSONB,
+        nullable=True,
+        default=None,
+    )
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

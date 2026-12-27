@@ -156,7 +156,7 @@ async def test_job_parser_ai_mode_overrides_remote_to_hybrid_and_guards_none(
             call_kwargs = mock_generate_json.call_args.kwargs
             assert "CRITICAL WORK MODEL & ATTENDANCE RULE" in call_kwargs["system_prompt"]
             assert "CRITICAL WORK MODEL & ATTENDANCE RULE" not in call_kwargs["user_prompt"]
-            assert "Initial Work Model Tag: remote" in call_kwargs["user_prompt"]
+            assert "Work Model Tag: remote" in call_kwargs["user_prompt"]
 
         assert job.status == "ready"
         assert job.work_model == "hybrid"

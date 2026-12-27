@@ -201,8 +201,11 @@ async def test_hybrid_mode_uses_micro_ai_for_structured_offer() -> None:
 
             assert mock_gen.called
             kwargs = mock_gen.call_args.kwargs
-            assert kwargs["response_schema"] == JobParsingMicroLLMOutput.model_json_schema()
-            assert kwargs["max_tokens"] == 400
+            schema = kwargs["response_schema"]
+            assert "$defs" not in schema
+            assert "role_summary" in schema["properties"]
+            assert "must_have" not in schema["properties"]
+            assert kwargs["max_tokens"] in (450, 1200)
             assert kwargs["temperature"] == 0.1
 
         assert job.status == "ready"
@@ -262,8 +265,11 @@ async def test_hybrid_mode_uses_full_ai_for_unstructured_linkedin_offer() -> Non
 
             assert mock_gen.called
             kwargs = mock_gen.call_args.kwargs
-            assert kwargs["response_schema"] == JobParsingLLMOutput.model_json_schema()
-            assert kwargs["max_tokens"] == 1024
+            schema = kwargs["response_schema"]
+            assert "$defs" not in schema
+            assert "must_have" in schema["properties"]
+            assert "role_summary" in schema["properties"]
+            assert kwargs["max_tokens"] in (1200, 2000)
             assert kwargs["temperature"] == 0.1
 
         assert job.status == "ready"

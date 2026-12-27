@@ -17,17 +17,17 @@ from app.services.cv_generator import (
 from app.services.cv_prompts import build_cv_generation_user_prompt
 
 
-def test_dynamic_cv_generation_schema_has_no_defs_or_refs_and_orders_match_report_first() -> None:
-    """Dynamic schema must inline all types, omit $defs/$ref, and place match_report first."""
+def test_dynamic_cv_generation_schema_has_no_defs_or_refs_and_omits_match_report() -> None:
+    """Dynamic CV schema must inline all types, omit $defs/$ref, and exclude match_report."""
     ai_sections = [
         {"id": "summary", "type": "summary", "title": "O mnie", "content": "Dev"},
         {"id": "skills", "type": "skills", "title": "Umiejętności", "items": []},
     ]
-    schema = _build_dynamic_cv_generation_schema(ai_sections, include_match_report=True)
+    schema = _build_dynamic_cv_generation_schema(ai_sections)
 
     assert "$defs" not in schema
     assert "$ref" not in str(schema)
-    assert list(schema["properties"].keys())[0] == "match_report"
+    assert "match_report" not in schema["properties"]
     assert "sections" in schema["properties"]
     items_union = schema["properties"]["sections"]["items"]["anyOf"]
     assert len(items_union) == 2
@@ -154,35 +154,14 @@ async def _create_test_preset(async_client: AsyncClient, title: str) -> str:
 
 
 @pytest.mark.asyncio
-async def test_generate_cv_persists_match_report_and_runs_page_budget_compression(
+async def test_generate_cv_runs_page_budget_compression_without_match_report(
     async_client: AsyncClient,
     sample_job_offer: JobOffer,
 ) -> None:
-    """CV generation saves match_report and triggers 1-pass compression when over target_pages."""
+    """CV generation omits match_report and triggers 1-pass compression when over target_pages."""
     preset_id = await _create_test_preset(async_client, "Enhancements Budget Preset")
     try:
         first_llm_response: dict[str, Any] = {
-            "match_report": {
-                "overall_score": 82,
-                "positioning_summary": "Silne dopasowanie backendowe w Python i FastAPI.",
-                "matched_keywords": ["Python", "FastAPI"],
-                "missing_requirements": ["Kubernetes"],
-                "requirement_mappings": [
-                    {
-                        "requirement": "FastAPI",
-                        "evidence": "Projekt API Gateway w FastAPI",
-                        "status": "matched",
-                    },
-                    {
-                        "requirement": "Kubernetes",
-                        "evidence": "Brak w bazie wiedzy kandydata",
-                        "status": "missing",
-                    },
-                ],
-                "recommendations": [
-                    "Dodaj informacje o konteneryzacji jeśli masz takie doświadczenie."
-                ],
-            },
             "job_title": "Python Backend Engineer",
             "sections": [
                 {
@@ -248,12 +227,7 @@ async def test_generate_cv_persists_match_report_and_runs_page_budget_compressio
         assert resp.status_code == 201
         data = resp.json()
         assert mock_gen.await_count == 2
-        assert data["match_report"] is not None
-        assert data["match_report"]["overall_score"] == 82
-        assert data["match_report"]["page_count"] == 1
-        assert data["match_report"]["target_pages"] == 1
-        assert data["match_report"]["page_budget_compressed"] is True
-        assert "Kubernetes" in data["match_report"]["missing_requirements"]
+        assert "match_report" not in data
         skills_sec = next(s for s in data["layout_schema"]["sections"] if s["id"] == "skills")
         assert "Kubernetes" not in skills_sec["items"][0]["skills"]
     finally:

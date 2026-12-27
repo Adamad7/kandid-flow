@@ -34,7 +34,6 @@ import { api } from "../../lib/api";
 import { useDebounce } from "../../hooks/useDebounce";
 import type {
   CVLayoutSchema,
-  CVMatchReport,
   CVRefineBlockResponse,
   CVRefineTurn,
   CVVisualAuditResponse,
@@ -158,8 +157,6 @@ export interface CVEditorProps {
       conversationHistory?: CVRefineTurn[];
     }
   ) => Promise<CVRefineBlockResponse>;
-  /** Optional CV match report displayed in the "Dopasowanie" tab */
-  matchReport?: CVMatchReport | null;
   /** Optional multimodal PDF recruiter audit handler */
   onRunVisualAudit?: (layoutSchema: CVLayoutSchema) => Promise<CVVisualAuditResponse>;
   /** Allow removing any section, not just custom ones (default: true) */
@@ -186,7 +183,6 @@ export const CVEditor: React.FC<CVEditorProps> = ({
   autoSaveKey = "",
   onSave,
   onRefineBlock,
-  matchReport,
   onRunVisualAudit,
   allowRemoveAnySection = true,
   prefillCandidate,
@@ -245,7 +241,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
 
   // Left Panel Mode: "data" (Content & Page Layout), "style" (Typography/Margins), or "match" (Match & Audit)
   const [leftPanelMode, setLeftPanelMode] = useState<"data" | "style" | "match">("data");
-  const showMatchTab = matchReport !== undefined || Boolean(onRunVisualAudit);
+  const showMatchTab = Boolean(onRunVisualAudit);
 
   // Collapsed / Expanded sections tracking (Default: all collapsed for clean draggable overview)
   const [expandedSectionIds, setExpandedSectionIds] = useState<Set<string>>(
@@ -1342,19 +1338,13 @@ export const CVEditor: React.FC<CVEditorProps> = ({
                 }`}
               >
                 <Target className="h-4 w-4 shrink-0" />
-                <span className="truncate">Dopasowanie</span>
-                {matchReport && (
-                  <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-brand-100 text-brand-700 dark:bg-brand-950/70 dark:text-brand-300">
-                    {matchReport.overall_score}%
-                  </span>
-                )}
+                <span className="truncate">Audyt AI</span>
               </button>
             )}
           </div>
 
           {leftPanelMode === "match" && showMatchTab ? (
             <CVMatchAndAuditPanel
-              matchReport={matchReport ?? null}
               onRunVisualAudit={
                 onRunVisualAudit
                   ? () => onRunVisualAudit(layoutSchema)

@@ -27,6 +27,8 @@ import {
   RefreshCw,
   Gift,
   Globe,
+  Target,
+  ChevronRight,
 } from "lucide-react";
 import { api } from "../../lib/api";
 import { RatingStars } from "../ui/RatingStars";
@@ -62,6 +64,12 @@ import { PillSelect, type PillSelectOption } from "../ui/PillSelect";
 import { Textarea } from "../ui/Textarea";
 import { JobOfferDescription } from "../jobs/JobOfferDescription";
 import { JobAttachmentsTab } from "../jobs/JobAttachmentsTab";
+import {
+  JobMatchDetailsTab,
+  formatMatchDate,
+  getMatchScoreBadgeClasses,
+  getMatchScoreBarClasses,
+} from "./JobMatchDetailsTab";
 import { StatusTransitionModal } from "../modals/StatusTransitionModal";
 import { FollowUpModal } from "../modals/FollowUpModal";
 
@@ -168,12 +176,13 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
   refreshTrigger,
 }) => {
   const [activeTab, setActiveTab] = useState<
-    "structured" | "timeline" | "attachments" | "notes" | "raw" | "versions"
+    "structured" | "match" | "timeline" | "attachments" | "notes" | "raw" | "versions"
   >("structured");
   const toast = useToast();
   const [notes, setNotes] = useState("");
   const [isSavingNotes, setIsSavingNotes] = useState(false);
   const [isReparsing, setIsReparsing] = useState(false);
+  const [isRecalculatingMatch, setIsRecalculatingMatch] = useState(false);
   const [cvVersions, setCvVersions] = useState<CVVersionRead[]>([]);
   const [isLoadingVersions, setIsLoadingVersions] = useState(false);
 
@@ -238,6 +247,25 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
   );
   const deadlineInfo = formatDeadline(job.application_deadline);
   const structured = job.structured_data;
+  const matchReport = job.match_report ?? null;
+  const matchDateLabel = formatMatchDate(matchReport?.generated_at);
+
+  const handleRecalculateMatch = async () => {
+    try {
+      setIsRecalculatingMatch(true);
+      const updated = await api.jobs.recalculateMatch(job.id);
+      onJobUpdated?.(updated);
+      toast.success("Zaktualizowano analizę dopasowania kandydata.");
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : "Nie udało się obliczyć dopasowania kandydata.";
+      toast.error(msg);
+    } finally {
+      setIsRecalculatingMatch(false);
+    }
+  };
   const isExpiredWithoutApp = isDeadlineExpiredWithoutApplication(job);
 
   const handleSaveNotes = async () => {
@@ -943,12 +971,12 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
 
       {/* Navigation Tabs */}
       <div className="border-b border-slate-200/80 bg-transparent px-4 sm:px-6 shrink-0 dark:border-neutral-800/80">
-        <nav className="flex items-center gap-1 text-xs font-semibold overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden -mb-px">
+        <nav className="flex items-center gap-0.5 text-xs font-semibold overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden -mb-px">
           <button
             type="button"
             onClick={() => setActiveTab("structured")}
             className={cn(
-              "inline-flex items-center gap-1.5 px-3 py-2.5 border-b-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer outline-none focus:outline-none",
+              "inline-flex items-center gap-1.5 px-2.5 py-2.5 border-b-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer outline-none focus:outline-none",
               activeTab === "structured"
                 ? "border-brand-600 text-brand-600 dark:border-brand-400 dark:text-brand-400"
                 : "border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300 dark:text-neutral-400 dark:hover:text-neutral-200 dark:hover:border-neutral-700"
@@ -958,22 +986,45 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
           </button>
           <button
             type="button"
+            onClick={() => setActiveTab("match")}
+            className={cn(
+              "inline-flex items-center gap-1.5 px-2.5 py-2.5 border-b-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer outline-none focus:outline-none",
+              activeTab === "match"
+                ? "border-brand-600 text-brand-600 dark:border-brand-400 dark:text-brand-400"
+                : "border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300 dark:text-neutral-400 dark:hover:text-neutral-200 dark:hover:border-neutral-700"
+            )}
+          >
+            <Target className="h-3.5 w-3.5" />
+            Dopasowanie
+            {matchReport && (
+              <span
+                className={cn(
+                  "px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none border",
+                  getMatchScoreBadgeClasses(matchReport.overall_score)
+                )}
+              >
+                {matchReport.overall_score}%
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
             onClick={() => setActiveTab("timeline")}
             className={cn(
-              "inline-flex items-center gap-1.5 px-3 py-2.5 border-b-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer outline-none focus:outline-none",
+              "inline-flex items-center gap-1.5 px-2.5 py-2.5 border-b-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer outline-none focus:outline-none",
               activeTab === "timeline"
                 ? "border-brand-600 text-brand-600 dark:border-brand-400 dark:text-brand-400"
                 : "border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300 dark:text-neutral-400 dark:hover:text-neutral-200 dark:hover:border-neutral-700"
             )}
           >
             <Calendar className="h-3.5 w-3.5" />
-            Oś czasu rekrutacji
+            Oś czasu
           </button>
           <button
             type="button"
             onClick={() => setActiveTab("attachments")}
             className={cn(
-              "inline-flex items-center gap-1.5 px-3 py-2.5 border-b-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer outline-none focus:outline-none",
+              "inline-flex items-center gap-1.5 px-2.5 py-2.5 border-b-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer outline-none focus:outline-none",
               activeTab === "attachments"
                 ? "border-brand-600 text-brand-600 dark:border-brand-400 dark:text-brand-400"
                 : "border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300 dark:text-neutral-400 dark:hover:text-neutral-200 dark:hover:border-neutral-700"
@@ -986,7 +1037,7 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
             type="button"
             onClick={() => setActiveTab("versions")}
             className={cn(
-              "inline-flex items-center gap-1.5 px-3 py-2.5 border-b-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer outline-none focus:outline-none",
+              "inline-flex items-center gap-1.5 px-2.5 py-2.5 border-b-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer outline-none focus:outline-none",
               activeTab === "versions"
                 ? "border-brand-600 text-brand-600 dark:border-brand-400 dark:text-brand-400"
                 : "border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300 dark:text-neutral-400 dark:hover:text-neutral-200 dark:hover:border-neutral-700"
@@ -999,20 +1050,20 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
             type="button"
             onClick={() => setActiveTab("notes")}
             className={cn(
-              "inline-flex items-center gap-1.5 px-3 py-2.5 border-b-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer outline-none focus:outline-none",
+              "inline-flex items-center gap-1.5 px-2.5 py-2.5 border-b-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer outline-none focus:outline-none",
               activeTab === "notes"
                 ? "border-brand-600 text-brand-600 dark:border-brand-400 dark:text-brand-400"
                 : "border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300 dark:text-neutral-400 dark:hover:text-neutral-200 dark:hover:border-neutral-700"
             )}
           >
             <Edit3 className="h-3.5 w-3.5" />
-            Moje notatki
+            Notatki
           </button>
           <button
             type="button"
             onClick={() => setActiveTab("raw")}
             className={cn(
-              "inline-flex items-center gap-1.5 px-3 py-2.5 border-b-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer outline-none focus:outline-none",
+              "inline-flex items-center gap-1.5 px-2.5 py-2.5 border-b-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer outline-none focus:outline-none",
               activeTab === "raw"
                 ? "border-brand-600 text-brand-600 dark:border-brand-400 dark:text-brand-400"
                 : "border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300 dark:text-neutral-400 dark:hover:text-neutral-200 dark:hover:border-neutral-700"
@@ -1037,6 +1088,76 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
           <div className="space-y-4">
             {structured ? (
               <>
+                {/* Candidate Fit Score Summary (above AI Role Summary) */}
+                {matchReport ? (
+                  <div className="rounded-xl border border-stone-200/80 bg-stone-50/70 dark:border-transparent dark:bg-neutral-950 p-4 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Target className="h-4 w-4 text-brand-600 dark:text-brand-400 shrink-0" />
+                        <span className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-neutral-200">
+                          Dopasowanie kandydata
+                        </span>
+                        <span
+                          className={cn(
+                            "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold border",
+                            getMatchScoreBadgeClasses(matchReport.overall_score)
+                          )}
+                        >
+                          {matchReport.overall_score}%
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("match")}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300 transition-colors cursor-pointer outline-none focus:outline-none focus-visible:underline"
+                      >
+                        <span>Szczegóły dopasowania</span>
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                    <div className="h-2 w-full rounded-full bg-stone-200/80 dark:bg-neutral-800 overflow-hidden">
+                      <div
+                        className={cn(
+                          "h-full rounded-full transition-all duration-500",
+                          getMatchScoreBarClasses(matchReport.overall_score)
+                        )}
+                        style={{
+                          width: `${Math.max(4, Math.min(100, matchReport.overall_score))}%`,
+                        }}
+                      />
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-neutral-400">
+                      <span>
+                        {matchReport.matched_keywords.length} dopasowanych ·{" "}
+                        {matchReport.missing_requirements.length} brakujących
+                      </span>
+                      {matchDateLabel && (
+                        <span className="inline-flex items-center gap-1">
+                          <Clock className="h-3 w-3 shrink-0" />
+                          Baza wiedzy z dnia {matchDateLabel}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-stone-200/80 bg-stone-50/70 dark:border-transparent dark:bg-neutral-950 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-neutral-400">
+                      <Target className="h-4 w-4 text-slate-400 dark:text-neutral-500 shrink-0" />
+                      <span>Brak obliczonego stopnia dopasowania kandydata do tej oferty.</span>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={handleRecalculateMatch}
+                      isLoading={isRecalculatingMatch}
+                      className="rounded-lg text-xs font-semibold"
+                    >
+                      <Sparkles className="h-3.5 w-3.5 mr-1.5" />
+                      Oblicz dopasowanie
+                    </Button>
+                  </div>
+                )}
+
                 {/* Panel 1: Role Summary */}
                 {structured.role_summary && (
                   <div className="rounded-xl border border-brand-200/70 bg-brand-50/50 dark:border-transparent dark:bg-brand-950/25 p-4">
@@ -1204,6 +1325,14 @@ export const JobDetailsModal: React.FC<JobDetailsModalProps> = ({
               </div>
             )}
           </div>
+        )}
+
+        {activeTab === "match" && (
+          <JobMatchDetailsTab
+            matchReport={matchReport}
+            isRecalculating={isRecalculatingMatch}
+            onRecalculate={handleRecalculateMatch}
+          />
         )}
 
         {activeTab === "timeline" && (

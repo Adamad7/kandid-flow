@@ -702,6 +702,8 @@ class LLMClient:
             if task == "job_parsing" and not eff_thinking and context_window is None:
                 eff_ctx = min(eff_ctx, 8192)
             eff_max_tokens = max_tokens or min(eff_ctx, 16384)
+            if eff_thinking:
+                eff_max_tokens = min(max(eff_max_tokens, 4096), eff_ctx)
             options_payload: dict[str, Any] = {
                 "num_ctx": eff_ctx,
                 "num_predict": eff_max_tokens,
@@ -772,8 +774,11 @@ class LLMClient:
             eff_temp: float | None = None if is_gemini_3_plus else temperature
         else:
             litellm_model = model_name
-            if eff_thinking and any(m in model_name.lower() for m in ("o1", "o3", "reasoning")):
+            if eff_thinking and any(
+                m in model_name.lower() for m in ("o1", "o3", "o4", "gpt-5", "reasoning")
+            ):
                 extra_kwargs["reasoning_effort"] = eff_effort
+                eff_max_tokens = min(max(eff_max_tokens, 4096), eff_ctx)
             eff_temp = temperature
 
         return await self._call_litellm_json(

@@ -407,9 +407,26 @@ export interface JobOfferUpdate {
   notes?: string | null;
 }
 
+export interface JobMatchEvidence {
+  requirement: string;
+  evidence: string;
+  status: "matched" | "partial" | "missing";
+}
+
+export interface JobMatchReport {
+  overall_score: number;
+  positioning_summary: string;
+  matched_keywords: string[];
+  missing_requirements: string[];
+  requirement_mappings: JobMatchEvidence[];
+  recommendations: string[];
+  generated_at?: string | null; // ISO 8601
+}
+
 export interface JobOfferSummaryRead extends JobOfferBase {
   id: string; // UUID
   structured_data?: StructuredJobData | null;
+  match_report?: JobMatchReport | null;
   created_at: string; // ISO 8601
   updated_at: string; // ISO 8601
 }
@@ -523,24 +540,6 @@ export interface CVSectionConfig {
   mode: SectionGenerationMode;
 }
 
-export interface CVMatchEvidence {
-  requirement: string;
-  evidence: string;
-  status: "matched" | "partial" | "missing";
-}
-
-export interface CVMatchReport {
-  overall_score: number;
-  positioning_summary: string;
-  matched_keywords: string[];
-  missing_requirements: string[];
-  requirement_mappings: CVMatchEvidence[];
-  recommendations: string[];
-  page_count?: number | null;
-  target_pages?: 1 | 2 | null;
-  page_budget_compressed: boolean;
-}
-
 export interface CVGenerateRequest {
   job_offer_id: string; // UUID
   sections?: CVSectionConfig[];
@@ -564,7 +563,6 @@ export interface CVVersionBase {
   is_active: boolean;
   language: string;
   layout_schema: CVLayoutSchema;
-  match_report?: CVMatchReport | null;
   change_summary?: string | null;
 }
 
@@ -575,7 +573,6 @@ export interface CVVersionUpdate {
   title?: string | null;
   is_active?: boolean;
   layout_schema?: CVLayoutSchema | null;
-  match_report?: CVMatchReport | null;
   change_summary?: string | null;
 }
 

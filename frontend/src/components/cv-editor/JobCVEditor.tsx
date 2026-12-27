@@ -233,7 +233,6 @@ export const JobCVEditor: React.FC<JobCVEditorProps> = ({
         autoSave={true}
         onSave={handleSave}
         onRefineBlock={handleRefineBlock}
-        matchReport={currentVersion.match_report ?? null}
         onRunVisualAudit={handleRunVisualAudit}
       />
 

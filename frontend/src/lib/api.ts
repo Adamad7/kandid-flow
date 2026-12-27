@@ -181,6 +181,12 @@ export const api = {
       });
     },
 
+    recalculateMatch: (jobId: string): Promise<JobOfferRead> => {
+      return request<JobOfferRead>(`/api/v1/jobs/${jobId}/recalculate-match`, {
+        method: "POST",
+      });
+    },
+
     delete: (jobId: string): Promise<void> => {
       return request<void>(`/api/v1/jobs/${jobId}`, {
         method: "DELETE",

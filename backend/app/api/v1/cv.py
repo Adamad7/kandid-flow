@@ -274,7 +274,7 @@ async def update_cv_version(
 
     update_dict = update_data.model_dump(exclude_unset=True)
     for field, value in update_dict.items():
-        if field in ("layout_schema", "match_report") and hasattr(value, "model_dump"):
+        if field == "layout_schema" and hasattr(value, "model_dump"):
             value = value.model_dump(mode="json")
         setattr(version, field, value)
 
@@ -358,7 +358,6 @@ async def duplicate_cv_version(
         is_active=True,
         language=source.language,
         layout_schema=cloned_layout,
-        match_report=copy.deepcopy(source.match_report),
         change_summary=f"Utworzono na podstawie {source_label}",
     )
     db.add(new_version)

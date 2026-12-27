@@ -40,9 +40,6 @@ from app.schemas.candidate import (
 from app.schemas.cv import (
     CVGenerateRequest,
     CVLayoutSchema,
-    CVMatchEvidence,
-    CVMatchReport,
-    CVMatchReportLLMOutput,
     CVRefineTurn,
     CVVisualAuditLLMOutput,
     CVVisualAuditRequest,
@@ -540,8 +537,6 @@ def _ground_summary_or_clause(
 
 def _build_dynamic_cv_generation_schema(
     ai_sections: list[dict[str, Any]],
-    *,
-    include_match_report: bool = True,
 ) -> dict[str, Any]:
     """Build an inlined strict JSON schema restricted solely to active AI section types."""
     seen_types: list[str] = []
@@ -564,16 +559,11 @@ def _build_dynamic_cv_generation_schema(
         section_schemas[0] if len(section_schemas) == 1 else {"anyOf": section_schemas}
     )
 
-    properties: dict[str, Any] = {}
-    required: list[str] = []
-    if include_match_report:
-        properties["match_report"] = build_strict_llm_schema(CVMatchReportLLMOutput)
-        required.append("match_report")
-
-    properties["job_title"] = {"anyOf": [{"type": "string"}, {"type": "null"}]}
-    required.append("job_title")
-    properties["sections"] = {"type": "array", "items": items_schema}
-    required.append("sections")
+    properties: dict[str, Any] = {
+        "job_title": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "sections": {"type": "array", "items": items_schema},
+    }
+    required: list[str] = ["job_title", "sections"]
 
     return {
         "type": "object",
@@ -1577,88 +1567,6 @@ class CVGeneratorService:
 
         return sanitized_sections
 
-    def _build_deterministic_match_report(
-        self,
-        job: JobOffer,
-        baseline_sections: list[dict[str, Any]],
-        *,
-        page_count: int | None = None,
-        target_pages: int | None = None,
-        page_budget_compressed: bool = False,
-    ) -> CVMatchReport:
-        """Compute deterministic ATS keyword match report when LLM report is unavailable."""
-        job_keywords = _extract_job_keywords(job)
-        dedup_kw: list[str] = []
-        seen: set[str] = set()
-        for kw in job_keywords:
-            low = kw.lower()
-            if low and low not in seen:
-                seen.add(low)
-                dedup_kw.append(kw)
-
-        _, evidence_text_lower = _collect_candidate_skill_evidence({}, baseline_sections)
-        matched: list[str] = []
-        missing: list[str] = []
-        mappings: list[CVMatchEvidence] = []
-
-        for kw in dedup_kw[:12]:
-            kw_low = kw.lower()
-            is_hit = len(kw_low) >= 2 and bool(
-                re.search(
-                    rf"(?<![A-Za-z0-9_]){re.escape(kw_low)}(?![A-Za-z0-9_])",
-                    evidence_text_lower,
-                )
-            )
-            if is_hit:
-                matched.append(kw)
-                mappings.append(
-                    CVMatchEvidence(
-                        requirement=kw,
-                        evidence="Potwierdzone w bazie wiedzy kandydata.",
-                        status="matched",
-                    )
-                )
-            else:
-                missing.append(kw)
-                mappings.append(
-                    CVMatchEvidence(
-                        requirement=kw,
-                        evidence="Brak bezpośredniej wzmianki w profilu bazowym.",
-                        status="missing",
-                    )
-                )
-
-        total = len(matched) + len(missing)
-        score = round((len(matched) / total) * 100) if total > 0 else 70
-        role = job.role_title or "docelowe stanowisko"
-        company = job.company_name or "pracodawcy"
-
-        return CVMatchReport(
-            overall_score=max(0, min(100, score)),
-            positioning_summary=(
-                f"CV dopasowane do roli {role} w {company} na podstawie pokrycia "
-                f"{len(matched)}/{total} kluczowych wymagań."
-                if total > 0
-                else f"CV przygotowane pod rolę {role} w {company}."
-            ),
-            matched_keywords=matched[:12],
-            missing_requirements=missing[:8],
-            requirement_mappings=mappings[:8],
-            recommendations=(
-                [
-                    f"Rozważ uzupełnienie profilu o doświadczenie z: {', '.join(missing[:3])}."
-                    if missing
-                    else (
-                        "Dobre pokrycie słów kluczowych — skup się na konkretnych "
-                        "przykładach na rozmowie."
-                    )
-                ]
-            ),
-            page_count=page_count,
-            target_pages=target_pages if target_pages in (1, 2) else None,
-            page_budget_compressed=page_budget_compressed,
-        )
-
     @staticmethod
     def _compile_page_count(layout: CVLayoutSchema) -> int | None:
         """Safely compile layout via Typst to measure resulting page count."""
@@ -1807,11 +1715,7 @@ class CVGeneratorService:
         # 5. Invoke LLM when AI sections are present, with resilient deterministic fallback
         used_fallback = False
         tailored_data: dict[str, Any]
-        raw_llm_match_report: dict[str, Any] | None = None
-        dynamic_schema = _build_dynamic_cv_generation_schema(
-            ai_sections,
-            include_match_report=True,
-        )
+        dynamic_schema = _build_dynamic_cv_generation_schema(ai_sections)
         effective_ctx = await llm_client.get_effective_context_window(
             task="cv_generation",
             ai_model_id=request.ai_model_id,
@@ -1825,7 +1729,6 @@ class CVGeneratorService:
                 tailoring_mode=request.tailoring_mode,
                 project_budget=project_budget,
                 target_pages=request.target_pages,
-                include_match_report=True,
             )
             user_prompt = build_cv_generation_user_prompt(
                 role=role,
@@ -1865,8 +1768,6 @@ class CVGeneratorService:
                     tailored_data = copy.deepcopy(deterministic_fallback)
                 else:
                     tailored_data = copy.deepcopy(llm_res)
-                    if isinstance(llm_res.get("match_report"), dict):
-                        raw_llm_match_report = copy.deepcopy(llm_res["match_report"])
             except Exception as llm_err:
                 logger.warning(
                     "LLM CV generation failed for job %s, using deterministic fallback: %s",
@@ -1934,7 +1835,6 @@ class CVGeneratorService:
 
         # 6b. Typst Page-Budget Feedback Loop (optional 1-pass compression)
         page_count = self._compile_page_count(validated_layout)
-        page_budget_compressed = False
         if (
             request.target_pages is not None
             and page_count is not None
@@ -1957,10 +1857,7 @@ class CVGeneratorService:
                     company=company,
                     ai_sections=current_ai_sections,
                 )
-                comp_schema = _build_dynamic_cv_generation_schema(
-                    current_ai_sections,
-                    include_match_report=False,
-                )
+                comp_schema = _build_dynamic_cv_generation_schema(current_ai_sections)
                 try:
                     comp_res = await llm_client.generate_json(
                         system_prompt=comp_sys,
@@ -1989,11 +1886,8 @@ class CVGeneratorService:
                         )
                         compressed_payload["sections"] = compressed_sections
                         compressed_layout = CVLayoutSchema.model_validate(compressed_payload)
-                        new_page_count = self._compile_page_count(compressed_layout)
+                        self._compile_page_count(compressed_layout)
                         validated_layout = compressed_layout
-                        if new_page_count is not None:
-                            page_count = new_page_count
-                        page_budget_compressed = True
                 except Exception as comp_err:
                     logger.warning(
                         "Typst page-budget compression pass failed for job %s: %s",
@@ -2001,37 +1895,7 @@ class CVGeneratorService:
                         comp_err,
                     )
 
-        # 6c. Normalize Match Report (LLM-authored or deterministic fallback)
-        match_report_obj: CVMatchReport
-        if raw_llm_match_report and not used_fallback:
-            try:
-                parsed_llm_report = CVMatchReportLLMOutput.model_validate(raw_llm_match_report)
-                match_report_obj = CVMatchReport(
-                    **parsed_llm_report.model_dump(),
-                    page_count=page_count,
-                    target_pages=request.target_pages,
-                    page_budget_compressed=page_budget_compressed,
-                )
-            except ValidationError as report_err:
-                logger.warning("LLM match_report validation failed, using fallback: %s", report_err)
-                match_report_obj = self._build_deterministic_match_report(
-                    job,
-                    active_sections,
-                    page_count=page_count,
-                    target_pages=request.target_pages,
-                    page_budget_compressed=page_budget_compressed,
-                )
-        else:
-            match_report_obj = self._build_deterministic_match_report(
-                job,
-                active_sections,
-                page_count=page_count,
-                target_pages=request.target_pages,
-                page_budget_compressed=page_budget_compressed,
-            )
-
         layout_dump = validated_layout.model_dump(mode="json")
-        match_report_dump = match_report_obj.model_dump(mode="json")
 
         # 7. Race-safe versioning: lock parent JobOffer row before computing max version
         await db.execute(select(JobOffer).where(JobOffer.id == job.id).with_for_update())
@@ -2072,7 +1936,6 @@ class CVGeneratorService:
             is_active=True,
             language=request.language,
             layout_schema=layout_dump,
-            match_report=match_report_dump,
             change_summary=change_summary,
         )
 

@@ -15,6 +15,7 @@ from app.config import get_app_today
 from app.models.job import JobOffer
 from app.models.settings import AppSettings
 from app.schemas.job import (
+    JobMatchReport,
     JobParsingLLMOutput,
     JobParsingMicroLLMOutput,
     StructuredJobData,
@@ -33,6 +34,14 @@ from app.services.heuristic_job_parser import (
     parse_job_heuristically,
     prepare_description_for_llm,
     sanitize_work_model_details,
+)
+from app.services.job_match_service import (
+    build_compact_candidate_digest,
+    build_deterministic_job_match_report,
+    build_match_report_prompt_rule,
+    build_strict_job_parsing_schema,
+    finalize_match_report,
+    load_candidate_profile,
 )
 from app.services.llm_client import llm_client
 
@@ -423,6 +432,9 @@ class JobParserWorker:
             if not job.contract_type and heuristic.contract_type:
                 job.contract_type = heuristic.contract_type
 
+            candidate_profile = await load_candidate_profile(session)
+            match_report_obj: JobMatchReport | None = None
+
             if mode == "traditional":
                 logger.info("Executing traditional (rule-based) parsing for job %s", job.id)
                 structured = StructuredJobData(
@@ -450,6 +462,10 @@ class JobParserWorker:
                     if heuristic.salary_period:
                         job.salary_period = heuristic.salary_period
 
+                match_report_obj = build_deterministic_job_match_report(
+                    job, structured, candidate_profile
+                )
+
             elif (
                 mode == "hybrid"
                 and heuristic.is_well_structured
@@ -458,55 +474,60 @@ class JobParserWorker:
                 and bool(job.company_name)
             ):
                 logger.info("Executing Micro-AI hybrid parsing for structured job %s", job.id)
-                compressed_desc = prepare_description_for_llm(raw_text, max_chars=3000)
-                lang_rule = _build_language_rule(heuristic.language)
+                model_profile = await llm_client.get_effective_model_profile(task="job_parsing")
+                ctx_window = int(model_profile.get("context_window") or 32768)
+                is_cloud = model_profile.get("kind") == "cloud"
+                desc_budget = 4500 if (is_cloud or ctx_window >= 16384) else 3000
+                digest_budget = 2600 if (is_cloud or ctx_window >= 16384) else 1800
 
-                tasks_parts = [
-                    "1. Write a concise 2-sentence 'role_summary'.",
-                ]
+                compressed_desc = prepare_description_for_llm(raw_text, max_chars=desc_budget)
+                candidate_digest = build_compact_candidate_digest(
+                    candidate_profile, max_chars=digest_budget
+                )
+                include_match = bool(candidate_digest)
+
+                requested_fields = ["role_summary"]
                 if heuristic.experience_level is None:
-                    tasks_parts.append(
-                        "2. Determine 'experience_level' (Intern, Junior, Mid, Senior, or Lead)."
-                    )
-                else:
-                    tasks_parts.append(
-                        f"2. Set 'experience_level' to '{heuristic.experience_level}'."
-                    )
-
-                work_model_section = ""
+                    requested_fields.append("experience_level")
                 if heuristic.needs_work_model_ai_check:
-                    tasks_parts.append(
-                        "3. Determine 'work_model' (remote/hybrid/onsite) and concise "
-                        "'work_model_details'."
-                    )
-                    work_model_section = f"\n\n{_build_work_model_rule()}"
-                else:
-                    tasks_parts.append(
-                        "3. Set 'work_model' and 'work_model_details' to null (already resolved)."
-                    )
+                    requested_fields.extend(["work_model", "work_model_details"])
 
-                system_prompt = (
-                    "You are an ATS Recruitment Assistant. Return a compact JSON object.\n"
-                    + "\n".join(tasks_parts)
-                    + work_model_section
-                    + f"\n\n{lang_rule}"
+                dynamic_schema = build_strict_job_parsing_schema(
+                    requested_fields=requested_fields,
+                    include_match_report=include_match,
                 )
-                user_prompt = (
+
+                rule_blocks = [
+                    "You are an ATS Recruitment Assistant. Return ONLY a JSON object "
+                    "matching the schema.",
+                    "Write a concise, factual 2-sentence 'role_summary'.",
+                    _build_language_rule(heuristic.language),
+                ]
+                if heuristic.needs_work_model_ai_check:
+                    rule_blocks.append(_build_work_model_rule())
+                if include_match:
+                    rule_blocks.append(build_match_report_prompt_rule())
+
+                system_prompt = "\n\n".join(rule_blocks)
+                user_parts = [
                     f"Title: {title}\nCompany: {company}\n"
-                    f"Initial Work Model Tag: {job.work_model or 'Not specified'}\n"
-                    f"Tech Stack: {', '.join(heuristic.tech_stack[:15])}\n"
-                    f"Must-have sample: {'; '.join(heuristic.must_have[:6])}\n\n"
+                    f"Work Model Tag: {job.work_model or 'Not specified'}\n"
+                    f"Tech Stack: {', '.join(heuristic.tech_stack[:18])}\n"
+                    f"Must-have: {'; '.join(heuristic.must_have[:8])}\n\n"
                     f"Description:\n{compressed_desc}"
-                )
+                ]
+                if include_match:
+                    user_parts.append(f"=== CANDIDATE PROFILE ===\n{candidate_digest}")
+                user_prompt = "\n\n".join(user_parts)
 
                 parsed_data = await llm_client.generate_json(
                     system_prompt=system_prompt,
                     user_prompt=user_prompt,
                     fallback_data=None,
-                    enable_thinking=False,
+                    enable_thinking=None,
                     task="job_parsing",
-                    response_schema=JobParsingMicroLLMOutput.model_json_schema(),
-                    max_tokens=400,
+                    response_schema=dynamic_schema,
+                    max_tokens=1200 if include_match else 450,
                     temperature=0.1,
                 )
                 if not isinstance(parsed_data, dict):
@@ -540,88 +561,114 @@ class JobParserWorker:
                         job.work_model = heuristic.work_model
                     job.work_model_details = heuristic.work_model_details
 
+                if include_match:
+                    match_report_obj = finalize_match_report(
+                        parsed_data.get("match_report")
+                    ) or build_deterministic_job_match_report(job, structured, candidate_profile)
+
             else:
                 # Full-AI branch (mode == 'ai', generic/incomplete offer, or unstructured in hybrid)
                 logger.info("Executing Full-AI parsing for job %s (mode=%s)", job.id, mode)
+                model_profile = await llm_client.get_effective_model_profile(task="job_parsing")
+                ctx_window = int(model_profile.get("context_window") or 32768)
+                is_cloud = model_profile.get("kind") == "cloud"
+                if is_cloud or ctx_window >= 65536:
+                    desc_budget = 9000
+                elif ctx_window >= 16384:
+                    desc_budget = 6500
+                else:
+                    desc_budget = 4500
+                digest_budget = 2800 if (is_cloud or ctx_window >= 16384) else 1800
+
                 compressed_desc = prepare_description_for_llm(
-                    raw_text, max_chars=4500, strip_about_us=bool(company)
+                    raw_text, max_chars=desc_budget, strip_about_us=bool(company)
                 )
-                include_work_model_rule = heuristic.needs_work_model_ai_check or job.work_model in (
+                candidate_digest = build_compact_candidate_digest(
+                    candidate_profile, max_chars=digest_budget
+                )
+                include_match = bool(candidate_digest)
+
+                include_work_model = heuristic.needs_work_model_ai_check or job.work_model in (
                     "remote",
                     None,
                 )
 
-                work_model_prompt_block = (
-                    f"\n\n{_build_work_model_rule()}" if include_work_model_rule else ""
-                )
-                language_prompt_block = f"\n\n{_build_language_rule(heuristic.language)}"
-
-                no_hallucination_rule = (
-                    "\n\nNO-HALLUCINATION RULE: If a field (especially salary_min, salary_max, "
-                    "salary_currency, salary_period, company_name, role_title, locations, "
-                    "contract_type, or application_deadline) is NOT explicitly mentioned in the "
-                    "offer text, return null (or [] for lists). NEVER invent or estimate salary "
-                    "or missing fields. Convert shorthand like '8-12k' or '10 tys.' to full "
-                    "integers (8000, 12000, 10000)."
-                )
-
-                system_prompt = (
-                    "You are an ATS Recruitment Assistant. Extract structured information from "
-                    "the job posting and return JSON with: role_summary (concise 2-sentence "
-                    "summary), must_have (list), nice_to_have (list), tech_stack (list of "
-                    "specific tools/languages), benefits (list), experience_level "
-                    "(Intern/Junior/Mid/Senior/Lead), work_model (remote/hybrid/onsite), "
-                    "work_model_details (concise schedule max 10 words or null), "
-                    "application_deadline (YYYY-MM-DD or null), company_name, role_title, "
-                    "salary_min (integer or null), salary_max (integer or null), "
-                    "salary_currency (PLN/EUR/USD/GBP or null), "
-                    "salary_period (month/day/hour or null), "
-                    "locations (list of office cities), "
-                    "contract_type (B2B/UoP/UZ/UoD or null)."
-                    f"{no_hallucination_rule}{work_model_prompt_block}{language_prompt_block}"
-                )
-
-                initial_model_info = (
-                    f"Initial Work Model Tag: {job.work_model or 'Not specified'} "
-                    f"({job.work_model_details or ''})"
-                )
-                existing_salary_info = ""
-                if job.salary_min is not None or job.salary_max is not None:
-                    sal_min_str = job.salary_min if job.salary_min is not None else "?"
-                    sal_max_str = job.salary_max if job.salary_max is not None else "?"
-                    existing_salary_info = (
-                        f"\nKnown Salary: {sal_min_str} - {sal_max_str} "
-                        f"{job.salary_currency or ''} / {job.salary_period or ''}".rstrip()
+                # Build minimal dynamic schema requesting ONLY missing / unresolved fields
+                requested_fields = [
+                    "role_summary",
+                    "must_have",
+                    "nice_to_have",
+                    "tech_stack",
+                    "benefits",
+                    "experience_level",
+                ]
+                if include_work_model:
+                    requested_fields.extend(["work_model", "work_model_details"])
+                if not job.company_name:
+                    requested_fields.append("company_name")
+                if not job.role_title:
+                    requested_fields.append("role_title")
+                if not job.locations:
+                    requested_fields.append("locations")
+                if not job.contract_type:
+                    requested_fields.append("contract_type")
+                if not job.application_deadline and not raw_payload.get("application_deadline"):
+                    requested_fields.append("application_deadline")
+                if job.salary_min is None and job.salary_max is None:
+                    requested_fields.extend(
+                        ["salary_min", "salary_max", "salary_currency", "salary_period"]
                     )
-                existing_locations_info = (
-                    f"\nKnown Locations: {', '.join(job.locations)}" if job.locations else ""
-                )
-                initial_tech_stack_info = (
-                    "\nExplicit Portal Tech Stack:\n" + "\n".join(f"- {t}" for t in tech_stack_raw)
-                    if tech_stack_raw
-                    else ""
-                )
-                reqs_block = (
-                    "\nRequirements:\n" + "\n".join(f"- {r}" for r in requirements_raw[:15])
-                    if requirements_raw
-                    else ""
+
+                dynamic_schema = build_strict_job_parsing_schema(
+                    requested_fields=requested_fields,
+                    include_match_report=include_match,
                 )
 
-                user_prompt = (
-                    f"Title: {title}\nCompany: {company}\n"
-                    f"{initial_model_info}{existing_salary_info}{existing_locations_info}"
-                    f"{initial_tech_stack_info}{reqs_block}\n\n"
-                    f"Description:\n{compressed_desc}"
-                )
+                rule_blocks = [
+                    "You are an ATS Recruitment Assistant. Extract structured job data and "
+                    "return ONLY a JSON object matching the schema.",
+                    "NO-HALLUCINATION RULE: If any requested field (especially salary, company, "
+                    "title, locations, contract_type, or deadline) is NOT explicitly stated in "
+                    "the text, return null (or [] for lists). Convert shorthand like '8-12k' or "
+                    "'10 tys.' to full integers (8000, 12000, 10000).",
+                    _build_language_rule(heuristic.language),
+                ]
+                if include_work_model:
+                    rule_blocks.append(_build_work_model_rule())
+                if include_match:
+                    rule_blocks.append(build_match_report_prompt_rule())
+
+                system_prompt = "\n\n".join(rule_blocks)
+
+                meta_lines = [f"Title: {title}", f"Company: {company}"]
+                if include_work_model:
+                    meta_lines.append(
+                        f"Work Model Tag: {job.work_model or 'Not specified'} "
+                        f"({job.work_model_details or ''})"
+                    )
+                if tech_stack_raw:
+                    meta_lines.append("Portal Tech Stack: " + ", ".join(tech_stack_raw))
+                if requirements_raw:
+                    meta_lines.append(
+                        "Portal Requirements:\n"
+                        + "\n".join(f"- {r}" for r in requirements_raw[:15])
+                    )
+
+                user_parts = [
+                    "\n".join(meta_lines) + f"\n\nDescription:\n{compressed_desc}",
+                ]
+                if include_match:
+                    user_parts.append(f"=== CANDIDATE PROFILE ===\n{candidate_digest}")
+                user_prompt = "\n\n".join(user_parts)
 
                 parsed_data = await llm_client.generate_json(
                     system_prompt=system_prompt,
                     user_prompt=user_prompt,
                     fallback_data=None,
-                    enable_thinking=False,
+                    enable_thinking=None,
                     task="job_parsing",
-                    response_schema=JobParsingLLMOutput.model_json_schema(),
-                    max_tokens=1024,
+                    response_schema=dynamic_schema,
+                    max_tokens=2000 if include_match else 1200,
                     temperature=0.1,
                 )
 
@@ -690,6 +737,11 @@ class JobParserWorker:
                     except (ValueError, TypeError):
                         pass
 
+                if include_match:
+                    match_report_obj = finalize_match_report(
+                        parsed_data.get("match_report")
+                    ) or build_deterministic_job_match_report(job, structured, candidate_profile)
+
             if not job.application_deadline and raw_payload.get("application_deadline"):
                 try:
                     d_str = str(raw_payload["application_deadline"]).strip()
@@ -698,6 +750,9 @@ class JobParserWorker:
                     pass
 
             job.structured_data = structured.model_dump(mode="json")
+            job.match_report = (
+                match_report_obj.model_dump(mode="json") if match_report_obj is not None else None
+            )
             target_status = original_status if original_status in POST_APP_STATUSES else "ready"
             job.status = target_status
             job.error_message = None

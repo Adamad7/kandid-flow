@@ -107,7 +107,6 @@ def build_cv_generation_system_prompt(
     tailoring_mode: str,
     project_budget: int | None = None,
     target_pages: int | None = None,
-    include_match_report: bool = True,
 ) -> str:
     """Assemble final system prompt combining user-editable editorial base and JSON contract."""
     base_prompt = (custom_system_prompt or "").strip() or DEFAULT_CV_GENERATION_SYSTEM_PROMPT
@@ -154,23 +153,6 @@ def build_cv_generation_system_prompt(
         )
         next_rule_idx += 1
 
-    match_rule = ""
-    if include_match_report:
-        match_rule = (
-            f"{next_rule_idx}. ANALIZA DOPASOWANIA PRZED SYNTEZĄ ('match_report'): "
-            "Wypełnij obiekt 'match_report' PRZED sekcjami CV (wszystkie teksty w języku polskim "
-            "dla UI): oszacuj realny wynik dopasowania 'overall_score' (0–100), opisz w 1–2 "
-            "zdaniach strategię pozycjonowania ('positioning_summary'), wypisz dopasowane słowa "
-            "kluczowe ATS ('matched_keywords'), wskaż rzeczywiste luki ('missing_requirements'), "
-            "zmapuj 4–8 kluczowych wymagań oferty na konkretne dowody z bazy wiedzy "
-            "('requirement_mappings') oraz dodaj 2–3 konkretne rekomendacje ('recommendations').\n"
-        )
-        next_rule_idx += 1
-
-    match_field_doc = (
-        '  "match_report": { ...analiza dopasowania... },\n' if include_match_report else ""
-    )
-
     technical_contract = (
         f"{_FEW_SHOT_STYLE_EXAMPLES[lang_key]}"
         "\n=== KONTRAKT TECHNICZNY WYJŚCIA (NIEMODYFIKOWALNY) ===\n"
@@ -182,7 +164,6 @@ def build_cv_generation_system_prompt(
         "NIGDY nie zwracaj w odpowiedzi sekcji oznaczonych jako 'raw', 'off' ani 'pagebreak'.\n"
         f"{mode_rule}"
         f"{''.join(extra_rules)}"
-        f"{match_rule}"
         f"{next_rule_idx}. INSTRUKCJA KANDYDATA: Jeśli w prompcie użytkownika znajduje się sekcja "
         "'KRÓTKA INSTRUKCJA KANDYDATA DLA TEGO CV', nadaj jej wysoki priorytet przy kształtowaniu "
         "treści sekcji AI, jednak nigdy nie łam zasad rzetelności faktów ani schematu JSON.\n"
@@ -190,7 +171,6 @@ def build_cv_generation_system_prompt(
         "poprawny obiekt JSON (bez bloków markdown ```json ani komentarzy) zgodny ze schematem "
         "CVTailoredLLMOutput:\n"
         "{\n"
-        f"{match_field_doc}"
         '  "job_title": string | null,\n'
         '  "sections": [ ...obiekty sekcji zachowujące dokładną strukturę pól wejściowych... ]\n'
         "}"

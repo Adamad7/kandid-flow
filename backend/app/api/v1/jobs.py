@@ -34,6 +34,7 @@ from app.schemas.realtime import RealtimeEventPayload
 from app.services.attachment_service import AttachmentService
 from app.services.events_broadcaster import events_broadcaster
 from app.services.heuristic_job_parser import detect_contract_type, detect_language
+from app.services.job_match_service import recalculate_job_match_report
 from app.services.job_parser import canonicalize_url, job_parser_worker, reparse_job_by_id
 from app.services.job_state_service import (
     validate_batch_restore_deadlines,
@@ -454,6 +455,41 @@ async def reparse_job(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(err),
         ) from err
+    next_interview = await _get_next_interview_for_job(job.id, db)
+    return _to_job_offer_read(job, next_interview)
+
+
+@router.post(
+    "/{job_id}/recalculate-match",
+    response_model=JobOfferRead,
+    summary="Manually recalculate candidate-to-offer fit report",
+)
+async def recalculate_job_match(
+    job_id: UUID,
+    db: AsyncSession = Depends(get_db_session),
+) -> JobOfferRead:
+    """Recalculate candidate match report on explicit manual user request."""
+    stmt = select(JobOffer).where(JobOffer.id == job_id)
+    result = await db.execute(stmt)
+    job = result.scalar_one_or_none()
+    if not job:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Oferta pracy nie została znaleziona",
+        )
+    try:
+        await recalculate_job_match_report(db, job)
+    except ValueError as err:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(err),
+        ) from err
+    except RuntimeError as err:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=str(err),
+        ) from err
+
     next_interview = await _get_next_interview_for_job(job.id, db)
     return _to_job_offer_read(job, next_interview)
 

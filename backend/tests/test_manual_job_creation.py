@@ -273,8 +273,12 @@ async def test_full_ai_parsing_for_generic_pasted_offer_and_preservation() -> No
 
                 assert mock_gen_a.called
                 call_kwargs = mock_gen_a.call_args.kwargs
-                assert call_kwargs["response_schema"] == JobParsingLLMOutput.model_json_schema()
-                assert call_kwargs["max_tokens"] == 1024
+                schema = call_kwargs["response_schema"]
+                assert "$defs" not in schema
+                assert "must_have" in schema["properties"]
+                assert "company_name" in schema["properties"]
+                assert "salary_min" in schema["properties"]
+                assert call_kwargs["max_tokens"] >= 1200
                 # About us section must NOT be stripped when company_name is missing
                 assert "Acme Cloud Sp. z o.o." in call_kwargs["user_prompt"]
 
