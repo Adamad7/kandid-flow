@@ -71,8 +71,26 @@ class ProjectItem(BaseModel):
     technologies: list[str] = Field(
         default_factory=list, description="Stack of technologies utilized"
     )
+    is_flagship: bool = Field(
+        default=False,
+        description=(
+            "Whether the candidate marked this project as a flagship portfolio highlight "
+            "prioritized for the flagship slot during CV generation"
+        ),
+    )
 
     model_config = ConfigDict(extra="ignore")
+
+    @field_validator("is_flagship", mode="before")
+    @classmethod
+    def normalize_is_flagship(cls, value: object) -> bool:
+        if value is None:
+            return False
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, str):
+            return value.strip().lower() in {"true", "1", "yes"}
+        return bool(value)
 
 
 class EducationItem(BaseModel):

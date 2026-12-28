@@ -1227,10 +1227,10 @@ async def test_prompt_deduplication_guidelines_and_project_preranking(
         sys_prompt = captured["system_prompt"]
         user_prompt = captured["user_prompt"]
 
-        assert "SELEKCJA I ZWIĘZŁOŚĆ PROJEKTÓW ('projects'):" in sys_prompt
-        assert "1–3 najbardziej trafnych projektów" in sys_prompt
+        assert "HYBRYDOWA SELEKCJA PROJEKTÓW ('projects'):" in sys_prompt
+        assert "Wybierz 1–3 projektów" in sys_prompt
         assert "=== WYTYCZNE DLA SEKCJI PROJEKTÓW ('projects') ===" in user_prompt
-        assert "do 3 najbardziej trafnych projektów" in user_prompt
+        assert "do 3 projektów w modelu hybrydowym" in user_prompt
 
         readonly_marker = "=== PROFIL KANDYDATA (KONTEKST TYLKO DO ODCZYTU — ŹRÓDŁO FAKTÓW) ===\n"
         ai_marker = "\n=== SEKCJE DO DOSTOSOWANIA I ZWRÓCENIA W JSON ===\n"
@@ -1269,7 +1269,7 @@ async def test_prompt_deduplication_guidelines_and_project_preranking(
         )
         assert gen_res_no_readonly.status_code == 201
         assert readonly_marker.strip() not in captured["user_prompt"]
-        assert "1–4 najbardziej trafnych projektów" in captured["system_prompt"]
+        assert "Wybierz 1–4 projektów" in captured["system_prompt"]
     finally:
         await async_client.delete(f"/api/v1/presets/{preset_id}")
 

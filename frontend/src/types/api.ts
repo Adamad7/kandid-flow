@@ -147,6 +147,7 @@ export interface ProjectItem {
   end_date: string;
   description: string;
   technologies: string[];
+  is_flagship?: boolean;
 }
 
 export interface EducationItem {

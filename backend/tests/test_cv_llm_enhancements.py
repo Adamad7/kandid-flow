@@ -10,10 +10,13 @@ import pytest
 from httpx import AsyncClient
 
 from app.models.job import JobOffer
+from app.schemas.candidate import ProjectItem
 from app.services.cv_generator import (
     _build_dynamic_cv_generation_schema,
+    _clean_job_title,
     _condense_project_description,
     _ground_certificates,
+    _ground_projects,
     _ground_skills,
     _ground_summary_or_clause,
     _ground_trainings_or_achievements,
@@ -23,6 +26,7 @@ from app.services.cv_prompts import (
     build_block_refinement_prompts,
     build_cv_generation_system_prompt,
     build_cv_generation_user_prompt,
+    build_visual_audit_prompts,
 )
 
 
@@ -440,7 +444,9 @@ def test_summary_prompt_rules_and_dash_sanitization() -> None:
     assert "ZAKAZ DŁUGICH MYŚLNIKÓW" in sys_pl
     assert "Słabo (summary)" in sys_pl
     assert "Dobrze (summary)" in sys_pl
-    assert "SELEKCJA I KOLEJNOŚĆ ('certificates', 'trainings')" in sys_pl
+    assert "PRIORYTETYZACJA ('certificates', 'trainings')" in sys_pl
+    assert "MODEL T-SHAPED" in sys_pl
+    assert "dwuczęściowym układzie" in sys_pl
 
     # Even with a custom system prompt, technical contract enforces summary rules
     sys_custom = build_cv_generation_system_prompt(
@@ -787,5 +793,259 @@ async def test_generate_cv_reports_partial_and_full_fallback_warnings_and_clears
         assert set(v2_warnings.keys()) == {"summary", "skills"}
         assert "education" not in v2_warnings
         assert all(w["reason"] == "llm_error" for w in v2_warnings.values())
+    finally:
+        await async_client.delete(f"/api/v1/presets/{preset_id}")
+
+
+def test_clean_job_title_strips_recruitment_noise_and_keeps_core_role() -> None:
+    """_clean_job_title removes gender/work-model/contract tags without harming tech roles."""
+    assert _clean_job_title("Python Backend Developer (f/m/x)") == "Python Backend Developer"
+    assert (
+        _clean_job_title("Senior DevOps Engineer (m/k/x) - 100% Remote") == "Senior DevOps Engineer"
+    )
+    assert _clean_job_title("Flutter Developer (B2B / UoP)") == "Flutter Developer"
+    assert _clean_job_title("Fullstack Engineer [Hybrid] | B2B") == "Fullstack Engineer"
+    assert _clean_job_title("AI/ML Engineer (all genders)") == "AI/ML Engineer"
+    assert _clean_job_title("C++ / Rust Developer (Remote)") == "C++ / Rust Developer"
+    assert (
+        _clean_job_title("Software Engineer - Python / FastAPI")
+        == "Software Engineer - Python / FastAPI"
+    )
+    assert _clean_job_title("Junior Python Developer f/m/x") == "Junior Python Developer"
+    assert _clean_job_title("   ") is None
+    assert _clean_job_title(None) is None
+
+
+def test_project_item_is_flagship_and_hybrid_slot_protection() -> None:
+    """is_flagship defaults safely and protects 1 flagship slot under project capping/fallback."""
+    p_default = ProjectItem(name="SimpleApp")
+    assert p_default.is_flagship is False
+    p_none = ProjectItem.model_validate({"name": "LegacyApp", "is_flagship": None})
+    assert p_none.is_flagship is False
+    p_flag = ProjectItem.model_validate({"name": "FlagshipApp", "is_flagship": True})
+    assert p_flag.is_flagship is True
+
+    job = JobOffer(
+        company_name="BackendCorp",
+        role_title="Python Backend Developer (f/m/x)",
+        source_portal="justjoin",
+        raw_payload={"description_text": "Python FastAPI PostgreSQL Docker"},
+        structured_data={"tech_stack": ["Python", "FastAPI", "PostgreSQL", "Docker"]},
+    )
+
+    base_sec: dict[str, Any] = {
+        "id": "projects",
+        "type": "projects",
+        "title": "Projekty",
+        "items": [
+            {
+                "name": "FastAPI Core",
+                "role": "Author",
+                "description": "Async Python FastAPI PostgreSQL backend.",
+                "technologies": ["Python", "FastAPI", "PostgreSQL"],
+                "is_flagship": False,
+            },
+            {
+                "name": "Docker Runner",
+                "role": "Author",
+                "description": "Python Docker orchestration service.",
+                "technologies": ["Python", "Docker"],
+                "is_flagship": False,
+            },
+            {
+                "name": "Python CLI",
+                "role": "Author",
+                "description": "Small Python helper script.",
+                "technologies": ["Python"],
+                "is_flagship": False,
+            },
+            {
+                "name": "CampusMobile",
+                "role": "Creator",
+                "description": "Production mobile app used by 2000+ students.",
+                "technologies": ["Flutter", "Dart", "Firebase"],
+                "is_flagship": True,
+            },
+        ],
+    }
+
+    # Case 1: LLM returns all 4 projects -> cap to 3 keeps 2 closest + 1 flagship
+    tailored_all = {
+        "id": "projects",
+        "type": "projects",
+        "title": "Projekty",
+        "items": [
+            {"name": "FastAPI Core", "description": "FastAPI service.", "technologies": ["Python"]},
+            {"name": "Docker Runner", "description": "Docker tool.", "technologies": ["Docker"]},
+            {"name": "Python CLI", "description": "CLI helper.", "technologies": ["Python"]},
+            {
+                "name": "CampusMobile",
+                "description": "Flagship mobile app for 2000+ users.",
+                "technologies": ["Flutter", "Dart"],
+            },
+        ],
+    }
+    capped = _ground_projects(base_sec, tailored_all, "pl", job=job, max_projects=3)
+    assert [p["name"] for p in capped["items"]] == [
+        "FastAPI Core",
+        "Docker Runner",
+        "CampusMobile",
+    ]
+    assert capped["items"][2]["is_flagship"] is True
+
+    # Case 2: Deterministic fallback (LLM returned empty) -> still protects 1 flagship slot
+    fb_flag: list[bool] = []
+    fallback_proj = _ground_projects(
+        base_sec,
+        {"id": "projects", "items": []},
+        "pl",
+        job=job,
+        max_projects=3,
+        fallback_flag=fb_flag,
+    )
+    assert fb_flag == [True]
+    assert [p["name"] for p in fallback_proj["items"]] == [
+        "FastAPI Core",
+        "Docker Runner",
+        "CampusMobile",
+    ]
+
+    # Case 3: Budget == 1 -> picks single closest match without forcing flagship
+    single = _ground_projects(base_sec, tailored_all, "pl", job=job, max_projects=1)
+    assert [p["name"] for p in single["items"]] == ["FastAPI Core"]
+
+
+def test_match_report_injection_and_t_shaped_audit_prompt() -> None:
+    """User prompt includes match_report when available, and audit prompt follows T-shaped rules."""
+    sample_match: dict[str, Any] = {
+        "overall_score": 78,
+        "positioning_summary": "Mocny backend w Pythonie, brak komercyjnego Kubernetesa.",
+        "matched_keywords": ["Python", "FastAPI", "Docker"],
+        "missing_requirements": ["Kubernetes"],
+        "requirement_mappings": [
+            {
+                "requirement": "Konteneryzacja i orkiestracja",
+                "status": "partial",
+                "evidence": "Docker Compose i CI/CD w projektach.",
+            }
+        ],
+        "recommendations": ["Podkreśl fundamenty konteneryzacji i CI/CD."],
+    }
+
+    prompt_with = build_cv_generation_user_prompt(
+        role="Python Backend Engineer",
+        company="Acme",
+        target_language="pl",
+        structured_data={"tech_stack": ["Python", "FastAPI", "Kubernetes"]},
+        raw_payload={"description_text": "Backend role"},
+        baseline_sections=[],
+        ai_sections=[{"id": "summary", "type": "summary", "title": "O mnie", "content": ""}],
+        custom_instructions=None,
+        tailoring_mode="full",
+        match_report=sample_match,
+    )
+    assert "ANALIZA DOPASOWANIA" in prompt_with
+    assert "Konteneryzacja i orkiestracja" in prompt_with
+    assert "missing_requirements" in prompt_with
+
+    prompt_without = build_cv_generation_user_prompt(
+        role="Python Backend Engineer",
+        company="Acme",
+        target_language="pl",
+        structured_data={"tech_stack": ["Python"]},
+        raw_payload={"description_text": "Backend role"},
+        baseline_sections=[],
+        ai_sections=[{"id": "summary", "type": "summary", "title": "O mnie", "content": ""}],
+        custom_instructions=None,
+        tailoring_mode="full",
+        match_report=None,
+    )
+    assert "ANALIZA DOPASOWANIA" not in prompt_without
+
+    ref_sys, ref_user = build_block_refinement_prompts(
+        target_language="pl",
+        job_role="Python Backend Engineer",
+        job_company="Acme",
+        job_structured={},
+        job_desc="Python FastAPI",
+        cand_name="Jan Kowalski",
+        cand_sections=[],
+        other_cv_sections=[],
+        target_block={"id": "skills", "type": "skills", "title": "Umiejętności", "items": []},
+        instruction="Uporządkuj umiejętności",
+        match_report=sample_match,
+    )
+    assert "MODEL T-SHAPED" in ref_sys
+    assert "ANALIZA DOPASOWANIA" in ref_user
+
+    audit_sys, _ = build_visual_audit_prompts(
+        job_role="Python Backend Engineer",
+        job_company="Acme",
+        job_structured={},
+        job_desc="Python FastAPI",
+        layout_schema={"sections": [{"id": "skills", "type": "skills"}]},
+        page_count=1,
+        has_pdf_attachment=False,
+    )
+    assert "MODEL T-SHAPED" in audit_sys
+    assert "projektem flagowym" in audit_sys
+
+
+@pytest.mark.asyncio
+async def test_generate_cv_passes_match_report_and_cleans_job_title(
+    async_client: AsyncClient,
+    sample_job_offer: JobOffer,
+) -> None:
+    """POST /api/v1/cv/generate forwards match_report to LLM and strips noise from job_title."""
+    from tests.conftest import test_session_factory
+
+    async with test_session_factory() as session:
+        db_job = await session.get(JobOffer, sample_job_offer.id)
+        assert db_job is not None
+        db_job.role_title = "Python Backend Developer (f/m/x) - 100% Remote"
+        db_job.match_report = {
+            "overall_score": 82,
+            "positioning_summary": "Dobre dopasowanie w Pythonie i FastAPI.",
+            "matched_keywords": ["Python", "FastAPI"],
+            "missing_requirements": ["Kafka"],
+            "requirement_mappings": [],
+            "recommendations": ["Wyeksponuj projekt API Gateway."],
+        }
+        await session.commit()
+
+    preset_id = await _create_test_preset(async_client, "Match Report & Clean Title Preset")
+    try:
+        captured_prompts: dict[str, str] = {}
+
+        async def _capture_llm(**kwargs: Any) -> dict[str, Any]:
+            captured_prompts["user_prompt"] = str(kwargs.get("user_prompt") or "")
+            return {
+                "job_title": "Python Backend Developer (f/m/x) - 100% Remote",
+                "sections": [
+                    {
+                        "id": "summary",
+                        "type": "summary",
+                        "title": "O mnie",
+                        "content": "Absolwent informatyki budujący API w Pythonie i FastAPI.",
+                    }
+                ],
+            }
+
+        with patch("app.services.cv_generator.llm_client.generate_json", side_effect=_capture_llm):
+            resp = await async_client.post(
+                "/api/v1/cv/generate",
+                json={
+                    "job_offer_id": str(sample_job_offer.id),
+                    "preset_id": preset_id,
+                    "language": "pl",
+                    "sections": [{"id": "summary", "mode": "ai"}],
+                },
+            )
+
+        assert resp.status_code == 201
+        data = resp.json()
+        assert data["layout_schema"]["job_title"] == "Python Backend Developer"
+        assert "ANALIZA DOPASOWANIA" in captured_prompts["user_prompt"]
+        assert "Wyeksponuj projekt API Gateway." in captured_prompts["user_prompt"]
     finally:
         await async_client.delete(f"/api/v1/presets/{preset_id}")

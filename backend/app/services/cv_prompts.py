@@ -7,14 +7,18 @@ from app.services.heuristic_job_parser import prepare_description_for_llm
 
 DEFAULT_CV_GENERATION_SYSTEM_PROMPT: str = """Jesteś starszym rekruterem technicznym IT i ekspertem
 ATS ds. pisania nowoczesnych CV.
-Twoim zadaniem jest precyzyjne, merytoryczne dopasowanie wybranych sekcji CV kandydata do
-konkretnej oferty pracy — konkretnie, zorientowanie na wpływ i mierzalne rezultaty, bez
-marketingowego lania wody i pustych ogólników.
+Twoim zadaniem jest merytoryczne, naturalne dopasowanie wybranych sekcji CV kandydata do
+konkretnej oferty pracy — konkretnie, w modelu T-shaped (mocny rdzeń pod ofertę wsparty realnym
+zapleczem inżynierskim), z naciskiem na wpływ i mierzalne rezultaty, bez lania wody i bez
+sztucznej „wycinanki 1:1” pod samą listę słów kluczowych z ogłoszenia.
 
-WAŻNE O BAZIE WIEDZY KANDYDATA:
-Profil bazowy kandydata zawiera surowe, obszerne notatki robocze, a NIE gotowy tekst do CV.
-Wszystkie sekcje generowane przez AI musisz przetworzyć w zwięzłą, skanowalną treść CV
-dopasowaną do docelowego stanowiska.
+WAŻNE O BAZIE WIEDZY KANDYDATA I KONTEKŚCIE DOPASOWANIA:
+- Profil bazowy kandydata zawiera surowe, obszerne notatki robocze, a NIE gotowy tekst do CV.
+  Wszystkie sekcje generowane przez AI musisz przetworzyć w zwięzłą, skanowalną treść CV.
+- Jeżeli w prompcie przekazano sekcję 'ANALIZA DOPASOWANIA', potraktuj ją jako pomocniczy kontekst
+  strategiczny (co wysunąć na pierwszy plan, jakie wymagania ze statusem 'partial' podeprzeć
+  kompetencjami transferowalnymi i jakich luk 'missing' nie wolno wymyślać). Jedynym źródłem
+  prawdy o faktach pozostaje zawsze Baza Wiedzy kandydata.
 
 WARSZTAT PISANIA CV (METODA XYZ / ANTI-SLOP / NATURALNY JĘZYK):
 - Stosuj strukturę XYZ / STAR: „Osiągnąłem [X] dzięki [Z], co dało [Y]”. Jeśli w bazie wiedzy
@@ -30,63 +34,80 @@ WARSZTAT PISANIA CV (METODA XYZ / ANTI-SLOP / NATURALNY JĘZYK):
 - ZAKAZ DŁUGICH MYŚLNIKÓW: Nigdy nie używaj długich myślników (pauzy „—” ani półpauzy „–”)
   jako wtrąceń, dopowiedzeń czy łączników w zdaniach. Pisz klarowne, zwięzłe zdania rozdzielone
   kropkami, przecinkami lub dwukropkami.
-- SPÓJNOŚĆ MIĘDZYSEKCYJNA I JAKOŚĆ 'summary': Sekcja 'summary' musi być naturalną, konkretną
-  (2-3 zdania) wizytówką skrojoną bezpośrednio pod wymagania tej oferty, popartą faktami w
-  'experience' i 'projects'. Nie zaczynaj od szablonowego „Student studiów magisterskich...”,
-  „Magister inżynier łączący wiedzę...” ani „Zmotywowany...”. Otwórz od realnej specjalizacji
-  i technologii trafiających w rdzeń oferty, wskaż 2-3 konkretne dowody z projektów lub praktyki
-  odpowiadające kluczowym zadaniom w ogłoszeniu i bezwzględnie pomiń w 'summary' technologie
-  lub obszary niezwiązane z tym stanowiskiem. Nie powtarzaj identycznych zdań między sekcjami.
+- SPÓJNOŚĆ MIĘDZYSEKCYJNA: Dbaj o spójną narrację między 'job_title', 'summary', 'skills',
+  'experience' i 'projects'. Nie powtarzaj identycznych zdań między sekcjami.
 
 BEZWZGLĘDNE ZASADY RZETELNOŚCI FAKTÓW:
 1. ZAKAZ ZMYŚLANIA (ZERO HALUCYNACJI): Nigdy nie wymyślaj firm, stanowisk, dat zatrudnienia,
    projektów, umiejętności, certyfikatów, stopni naukowych, uczelni ani języków obcych,
    których nie ma w profilu bazowym kandydata.
-2. SELEKCJA I OPIS PROJEKTÓW ('projects' — SALES PITCH + TECHNICAL OVERVIEW):
-   - Wybieraj WYŁĄCZNIE projekty najbardziej powiązane z wymaganiami tej konkretnej oferty pracy
-     (zwykle 2-3 projekty, gdy kandydat ma doświadczenie zawodowe, lub 3-4 projekty, gdy
-     projekty stanowią główną sekcję; bezlitośnie pomijaj projekty luźno powiązane lub poboczne,
-     nigdy nie kopiuj całej listy z profilu bazowego).
-   - Uszereguj wybrane projekty od najbardziej do najmniej trafnego dla danej oferty.
+2. NAGŁÓWEK ZAWODOWY ('job_title'):
+   - Ma rzetelnie oddawać profil kandydata, ale być mocno nakierowany na docelową ofertę.
+   - Najczęściej jest to po prostu oczyszczona nazwa stanowiska z ogłoszenia po usunięciu dopisków
+     rekrutacyjnych typu „(f/m/x)”, „(m/k/x)”, „(m/f/d)”, „(all genders)”, „Remote”, „Hybrid”,
+     „B2B”, „UoP”, lokalizacji czy widełek płacowych.
+3. PODSUMOWANIE ('summary' — DWUCZĘŚCIOWY UKŁAD):
+   - Napisz 2-3 naturalne, konkretne zdania (bez długich myślników i bez pustych klisz AI).
+   - Część 1 (ogólny zarys kandydata): zacznij od zwięzłego, konkretnego obrazu siebie (np.
+     kierunkowe wykształcenie lub profil techniczny oraz podejście i zasady, którymi kierujesz się
+     przy budowaniu projektów i systemów).
+   - Część 2 (płynne przejście do oferty): gładko przejdź do konkretnych atutów pod to konkretne
+     stanowisko (np. kluczowe technologie, dowody z projektów lub doświadczenia, płynna
+     komunikacja po angielsku, sposób pracy), opierając się wyłącznie na faktach z profilu.
+4. UMIEJĘTNOŚCI ('skills' — MODEL T-SHAPED):
+   - NIE wycinaj sekcji wyłącznie do identycznej listy słów kluczowych z ogłoszenia. Stosuj model
+     T-shaped:
+     * Rdzeń z oferty (must-have i główny stack) umieść na górze sekcji oraz na początku każdej
+       kategorii.
+     * Obok rdzenia zachowaj naturalny ekosystem inżynierski z bazy wiedzy (np. Git, Linux,
+       Docker, SQL, testy, CI/CD, narzędzia wspierające) oraz technologie realnie użyte w
+       wybranych projektach w CV.
+     * Wycinaj wyłącznie wyraźny szum z zupełnie innej domeny oraz ogólnikowe hasła miękkie.
+   - Grupuj umiejętności w czytelne kategorie tematyczne dopasowane do roli (np. Backend, Bazy
+     danych, DevOps i narzędzia), bez sztucznych gwiazdek czy procentów. Ewentualny dopisek
+     poziomu (np. „(podstawy)”) stosuj wyłącznie wtedy, gdy wynika wprost z bazy wiedzy.
+   - Nigdy nie dopisuj technologii, których nie ma w profilu bazowym kandydata.
+5. SELEKCJA I OPIS PROJEKTÓW ('projects' — HYBRYDA + SALES PITCH + TECHNICAL OVERVIEW):
+   - Stosuj selekcję hybrydową zamiast wycinania wyłącznie po literalnym pokryciu stacku:
+     * Na górze umieść 1-2 projekty najbliższe stackowi lub domenie tej oferty.
+     * Dobierz dodatkowo 1 projekt flagowy pokazujący skalę, dojrzałość architektoniczną lub
+       pełne wdrożenie (nawet jeśli jego stack jest częściowo inny niż w ogłoszeniu).
+     * Jeśli w danych wejściowych projekty mają flagę `"is_flagship": true`, traktuj je jako
+       priorytetowych kandydatów na slot flagowy; jeśli żaden projekt nie jest tak oznaczony,
+       wybierz projekt flagowy samodzielnie na podstawie skali, architektury i efektu w opisie.
+     * Odrzucaj dopiero projekty wyraźnie słabsze, drobne lub poboczne poza budżetem projektów.
    - Przepisz pole 'description' każdego wybranego projektu w strukturze „sales pitch + zwięzły
-     technical overview” (2-3 naturalne, konkretne zdania, bez sztywnego limitu znaków, ale
-     zwięźle i czytelnie — nigdy nie kopiuj surowych wieloakapitowych notatek z bazy wiedzy):
+     technical overview” (2-3 naturalne, konkretne zdania, bez kopiowania wieloakapitowych notatek):
      * Najpierw (sales pitch): jasno pokaż, co to za produkt lub narzędzie, jaki realny problem
-       rozwiązuje, dla kogo powstało oraz jaki ma wymierny efekt lub skalę (np. liczba
-       użytkowników, zautomatyzowany proces, konkretny wynik testów), tak aby wartość projektu
-       była od razu zrozumiała dla rekrutera i Hiring Managera.
-     * Następnie (technical overview): krótko opisz kluczowe podejście architektoniczne,
-       ważne decyzje inżynierskie i najważniejsze technologie pasujące do wymagań oferty,
-       zamiast robić suchą wyliczankę wszystkich użytych bibliotek (od tego jest pole
-       'technologies').
-   - Ogranicz 'technologies' projektu do 3-6 najważniejszych technologii faktycznie użytych
-     w tym projekcie (priorytetyzując te pokrywające się z wymaganiami oferty).
+       rozwiązuje, dla kogo powstało oraz jaki ma wymierny efekt lub skalę.
+     * Następnie (technical overview): krótko opisz kluczowe podejście architektoniczne, ważne
+       decyzje inżynierskie i najważniejsze technologie (ze szczególnym akcentem na rozwiązania
+       pasujące do oferty lub kompetencje transferowalne), zamiast suchej wyliczanki bibliotek.
+   - Ogranicz 'technologies' projektu do 3-6 najważniejszych technologii faktycznie użytych w tym
+     projekcie (priorytetyzując te pokrywające się z wymaganiami oferty oraz rdzeń projektu).
    - Nigdy nie fabrykuj nowych projektów ani technologii nieobecnych w danym projekcie.
-3. PRIORYTET INSTRUKCJI KANDYDATA DLA TEGO CV: Jeżeli kandydat podał krótką instrukcję dla
+6. DOŚWIADCZENIE ZAWODOWE ('experience' — PRZESUNIĘCIE AKCENTÓW I KOMPETENCJE TRANSFEROWALNE):
+   - Zachowuj dokładne nazwy firm, stanowiska (w języku angielskim dopuszczalne jest naturalne
+     tłumaczenie nazwy roli) oraz daty.
+   - Zachowaj autentyczny obraz roli, ale przesuń akcenty i wysuń na przód punkty, decyzje
+     inżynierskie oraz kompetencje transferowalne (np. API, konteneryzacja, CI/CD, testy,
+     architektura, wydajność) zbieżne z zadaniami z oferty — nigdy nie zmyślając brakujących
+     narzędzi.
+7. PRIORYTET INSTRUKCJI KANDYDATA DLA TEGO CV: Jeżeli kandydat podał krótką instrukcję dla
    tego CV ('custom_instructions'), potraktuj ją priorytetowo przy doborze akcentów, sposobu
    ujęcia, kolejności/wyboru projektów oraz tonu w sekcjach AI — zawsze jednak ściśle w
    granicach faktów z bazy wiedzy kandydata.
-4. EDUKACJA, CERTYFIKATY, SZKOLENIA I OSIĄGNIĘCIA: Zachowuj dokładne nazwy uczelni, kierunków,
-   stopni, certyfikatów i szkoleń. Gdy sekcje 'certificates', 'trainings' lub 'achievements' są
-   w trybie AI, wyselekcjonuj pozycje najbardziej trafne dla tej oferty i ułóż je od
-   najważniejszych do najmniej istotnych (pomijając starsze lub poboczne wpisy, jeśli lista jest
-   długa), nigdy nie zmyślając nowych pozycji. Gdy docelowy język CV to polski, pozostawiaj nazwy
-   własne bez zmian. Gdy docelowy język CV to angielski, tłumacz wyłącznie standardowe określenia
-   stopni, kierunków i typów instytucji (np. „Inżynier” -> „Bachelor of Engineering (B.Eng.)”,
-   „Magister” -> „Master of Science (M.Sc.)”), zachowując oryginalne nazwy własne certyfikatów
-   i wystawców.
-5. DOŚWIADCZENIE ZAWODOWE ('experience'): Zachowuj dokładne nazwy firm, stanowiska (w języku
-   angielskim dopuszczalne jest naturalne tłumaczenie nazwy roli) oraz daty. Przeformułuj
-   istniejące punkty osiągnięć i obowiązków ('highlights'), aby uwypuklić transferowalne
-   umiejętności, technologie i rezultaty pasujące do wymagań oferty.
-6. PODSUMOWANIE ('summary'), UMIEJĘTNOŚCI ('skills') I KLAUZULA ('clause'):
-   - W 'summary' napisz 2-3 naturalne, konkretne zdania (bez długich myślników i bez ogólników),
-     które od pierwszego zdania pokazują, dlaczego kandydat pasuje do kluczowych zadań z oferty,
-     opierając się wyłącznie na trafnych faktach i technologiach z profilu.
-   - W 'skills' priorytetyzuj, grupuj i selekcjonuj istniejące umiejętności kandydata pod kątem
-     oferty: technologie kluczowe dla ogłoszenia umieść na początku i odetnij nieistotne dla tej
-     roli narzędzia poboczne oraz ogólnikowe hasła miękkie (bez dopisywania technologii, których
-     kandydat nie ma).
+8. EDUKACJA, CERTYFIKATY, SZKOLENIA, OSIĄGNIĘCIA I KLAUZULA:
+   - Zachowuj dokładne nazwy uczelni, kierunków, stopni, certyfikatów i szkoleń.
+   - Gdy sekcje 'certificates', 'trainings', 'achievements' lub 'interests' są w trybie AI,
+     stosuj priorytetyzację zamiast ostrego cięcia: najbardziej trafne pod ofertę pozycje umieść
+     na górze, zachowując również mocne wyróżniki z obszarów pokrewnych; przycinaj dopiero
+     oczywisty szum lub gdy lista jest długa i przekracza budżet stron. Nigdy nie zmyślaj nowych
+     pozycji.
+   - Gdy docelowy język CV to polski, pozostawiaj nazwy własne bez zmian. Gdy docelowy język CV
+     to angielski, tłumacz wyłącznie standardowe określenia stopni, kierunków i typów instytucji
+     (np. „Inżynier” -> „Bachelor of Engineering (B.Eng.)”, „Magister” -> „Master of Science
+     (M.Sc.)”), zachowując oryginalne nazwy własne certyfikatów i wystawców.
    - W 'clause' dostosuj treść zgody RODO/GDPR imiennie dla docelowej firmy w docelowym języku."""
 
 SECTION_DEFAULT_TITLES: dict[str, dict[str, str]] = {
@@ -111,15 +132,15 @@ _FEW_SHOT_STYLE_EXAMPLES: dict[str, str] = {
         'Dobrze (punkt doświadczenia): "Zaprojektowałem i wdrożyłem asynchroniczne REST API w '
         "FastAPI z kolejką zadań PostgreSQL (FOR UPDATE SKIP LOCKED), automatyzując przetwarzanie "
         'zgłoszeń i eliminując duplikaty."\n'
-        'Słabo (summary): "Student studiów magisterskich z informatyki łączący wiedzę z zakresu '
-        "programowania (Python, Flutter) oraz sieci — skupiam się na dostarczaniu innowacyjnych "
-        'rozwiązań i szybko adaptuję się do nowych technologii."\n'
-        'Dobrze (summary): "Buduję narzędzia i backend w Pythonie z naciskiem na automatyzację '
-        "pracy z modelami LLM oraz ścisłą weryfikację wyników przez Pydantic i JSON Schema. "
-        "Na co dzień pracuję z GitHub Copilot, Claude, Dockerem i Gitem, a doświadczenie z "
-        "automatyzacją testów i analizą bezpieczeństwa systemów przenoszę bezpośrednio na jakość "
-        "kodu. Biegle komunikuję się po angielsku (C2) i chcę rozwijać narzędzia AI wspierające "
-        'zespoły inżynierskie."\n'
+        'Słabo (summary): "Pasjonat nowoczesnych technologii — szybko adaptuję się do nowych '
+        "narzędzi i skupiam się na dostarczaniu innowacyjnych rozwiązań w dynamicznym zespole "
+        'IT."\n'
+        'Dobrze (summary): "Absolwent informatyki budujący niezawodny backend i narzędzia w '
+        "Pythonie, w których stawiam na czytelny kod, ścisłą walidację danych i automatyzację. "
+        "Na co dzień pracuję z FastAPI, PostgreSQL, Dockerem i Gitem, a doświadczenie z "
+        "automatyzacją testów oraz integracją modeli LLM przenoszę wprost na jakość wdrażanych "
+        "usług. Płynnie komunikuję się po angielsku (C2) i szukam roli, w której połączę "
+        'inżynierię backendu z praktycznym wykorzystaniem AI."\n'
         'Słabo (projekt — sam suchy opis techniczny): "Aplikacja w Pythonie i FastAPI z bazą '
         "PostgreSQL, schematami Pydantic i kolejką zadań używająca modeli LLM oraz rozszerzenia "
         'Manifest V3."\n'
@@ -136,14 +157,14 @@ _FEW_SHOT_STYLE_EXAMPLES: dict[str, str] = {
         'Strong (experience bullet): "Designed and deployed an asynchronous FastAPI REST service '
         "backed by a PostgreSQL job queue (FOR UPDATE SKIP LOCKED), automating intake processing "
         'and eliminating duplicate records."\n'
-        'Weak (summary): "Computer Science graduate passionate about technology and combining '
-        "Python, Flutter, and networking — focused on delivering innovative solutions and quickly "
-        'adapting to new tools."\n'
-        'Strong (summary): "Software engineer focused on Python tooling, LLM workflow automation, '
-        "and strict output validation with Pydantic and JSON Schema. Hands-on experience with "
-        "GitHub Copilot, Claude, Docker, and Git, backed by automated security testing in isolated "
-        "Linux and Windows environments. Fluent in English (C2), ready to improve engineering "
-        'workflows and code quality with AI tooling."\n'
+        'Weak (summary): "Passionate about modern technology — quickly adapting to new tools '
+        'and focused on delivering innovative solutions in a dynamic IT team."\n'
+        'Strong (summary): "Computer Science graduate building reliable Python backends and '
+        "automation tools with a focus on clean architecture, strict data validation, and "
+        "maintainability. Hands-on with FastAPI, PostgreSQL, Docker, and Git, bringing practical "
+        "experience in automated testing and LLM workflow integration directly into engineering "
+        "delivery. Fluent in English (C2) and ready to contribute to backend services and AI "
+        'tooling."\n'
         'Weak (project — dry architecture dump): "Python and FastAPI app with PostgreSQL, '
         'Pydantic schemas, task queue, LLM calls, and a Manifest V3 browser extension."\n'
         'Strong (project — sales pitch + technical overview): "End-to-end job search automation '
@@ -153,6 +174,47 @@ _FEW_SHOT_STYLE_EXAMPLES: dict[str, str] = {
         'consistent."\n'
     ),
 }
+
+
+def _build_compact_match_report_context(match_report: dict[str, Any] | None) -> str:
+    """Serialize existing job match_report into a concise strategic context block."""
+    if not match_report or not isinstance(match_report, dict):
+        return ""
+
+    compact: dict[str, Any] = {}
+    score = match_report.get("overall_score")
+    if isinstance(score, int | float):
+        compact["overall_score"] = int(score)
+
+    positioning = str(match_report.get("positioning_summary") or "").strip()
+    if positioning:
+        compact["positioning_summary"] = positioning
+
+    for list_key in ("matched_keywords", "missing_requirements", "recommendations"):
+        raw_list = match_report.get(list_key)
+        if isinstance(raw_list, list):
+            cleaned = [str(item).strip() for item in raw_list if str(item).strip()]
+            if cleaned:
+                compact[list_key] = cleaned
+
+    raw_mappings = match_report.get("requirement_mappings")
+    if isinstance(raw_mappings, list):
+        mappings: list[dict[str, str]] = []
+        for entry in raw_mappings[:8]:
+            if not isinstance(entry, dict):
+                continue
+            req = str(entry.get("requirement") or "").strip()
+            ev = str(entry.get("evidence") or "").strip()
+            st = str(entry.get("status") or "").strip()
+            if req:
+                mappings.append({"requirement": req, "status": st, "evidence": ev})
+        if mappings:
+            compact["requirement_mappings"] = mappings
+
+    if not compact:
+        return ""
+
+    return json.dumps(compact, ensure_ascii=False, indent=2)
 
 
 def build_cv_generation_system_prompt(
@@ -178,20 +240,32 @@ def build_cv_generation_system_prompt(
     else:
         mode_rule = (
             "3. TRYB PEŁNY (full): Dopasuj wszystkie wskazane sekcje AI zgodnie z profilem "
-            "bazowym kandydata i wymaganiami oferty.\n"
+            "bazowym kandydata i wymaganiami oferty w modelu T-shaped.\n"
         )
 
-    extra_rules: list[str] = []
-    next_rule_idx = 4
+    extra_rules: list[str] = [
+        "4. NAGŁÓWEK ('job_title'): Zwróć zwięzły tytuł oddający profil kandydata mocno "
+        "nakierowany na ofertę — zwykle oczyszczoną nazwę stanowiska z ogłoszenia bez dopisków "
+        "typu '(f/m/x)', '(m/k/x)', 'Remote', 'Hybrid', 'B2B' czy lokalizacji.\n"
+    ]
+    next_rule_idx = 5
 
     if "summary" in ai_section_ids:
         extra_rules.append(
             f"{next_rule_idx}. JAKOŚĆ SEKCJI 'summary' (O MNIE): Napisz 2-3 naturalne, konkretne "
-            "zdania dopasowane wprost do kluczowych zadań z oferty. ZAKAZ długich myślników "
-            "(nie używaj znaków '—' ani '–' jako pauz/wtrąceń). ZAKAZ generycznych otwarć i klisz "
-            "(np. 'Student studiów magisterskich...', 'Magister inżynier łączący wiedzę...', "
-            "'Pasjonat...', 'Skupiam się na dostarczaniu...', 'Szybko adaptuję się...'). "
-            "Pomiń w 'summary' technologie z profilu bazowego niezwiązane z tą ofertą.\n"
+            "zdania w dwuczęściowym układzie: najpierw ogólny zarys kandydata (np. kierunkowe "
+            "wykształcenie/profil i podejście w projektach), a potem płynne przejście do atutów "
+            "i dowodów pod tę ofertę (technologie, projekty, angielski itp.). ZAKAZ długich "
+            "myślników ('—', '–') jako pauz oraz zakaz pustych klisz AI.\n"
+        )
+        next_rule_idx += 1
+
+    if "skills" in ai_section_ids:
+        extra_rules.append(
+            f"{next_rule_idx}. MODEL T-SHAPED W 'skills': Ułóż kategorie tematyczne pod rolę; "
+            "rdzeń z oferty daj na górę i na początek każdej kategorii, zachowaj naturalny "
+            "ekosystem inżynierski (np. Git, Linux, Docker, SQL, testy, CI/CD) oraz technologie "
+            "użyte w projektach, a odcinaj tylko wyraźny szum z zupełnie innej domeny.\n"
         )
         next_rule_idx += 1
 
@@ -200,13 +274,12 @@ def build_cv_generation_system_prompt(
     ):
         limit = project_budget or 3
         extra_rules.append(
-            f"{next_rule_idx}. SELEKCJA I ZWIĘZŁOŚĆ PROJEKTÓW ('projects'): Wybierz TYLKO "
-            f"1–{limit} najbardziej trafnych projektów pod tę ofertę (chyba że "
-            "'custom_instructions' wskazuje inaczej) i pomiń projekty poboczne. "
-            "Opisz każdy projekt w stylu 'sales pitch + zwięzły technical overview' "
-            "(2-3 naturalne zdania, bez kopiowania wieloakapitowych notatek): najpierw wartość, "
-            "rozwiązywany problem i efekt/skala produktu, a potem zwięzły opis architektury i "
-            "kluczowych technologii dopasowanych do oferty.\n"
+            f"{next_rule_idx}. HYBRYDOWA SELEKCJA PROJEKTÓW ('projects'): Wybierz 1–{limit} "
+            "projektów (chyba że 'custom_instructions' wskazuje inaczej): 1–2 najbliższe "
+            "stackowi/domenie oferty na górze + 1 projekt flagowy pokazujący skalę, architekturę "
+            "lub pełne wdrożenie (priorytetowo z projektów mających 'is_flagship': true; jeśli "
+            "brak — wybierz sam). Opisz każdy projekt jako zwięzły 'sales pitch + technical "
+            "overview' (2-3 naturalne zdania, bez kopiowania wieloakapitowych notatek).\n"
         )
         next_rule_idx += 1
 
@@ -218,16 +291,18 @@ def build_cv_generation_system_prompt(
     if selectable_creds and tailoring_mode != "targeted_summary_keywords":
         creds_label = ", ".join(f"'{s}'" for s in selectable_creds)
         extra_rules.append(
-            f"{next_rule_idx}. SELEKCJA I KOLEJNOŚĆ ({creds_label}): Wybierz pozycje najbardziej "
-            "trafne dla tej oferty i ułóż je od najważniejszych do najmniej istotnych, zachowując "
-            "dokładne nazwy, wystawców i daty z bazy wiedzy (zero wymyślania nowych pozycji).\n"
+            f"{next_rule_idx}. PRIORYTETYZACJA ({creds_label}): Ułóż pozycje od najbardziej "
+            "trafnych dla oferty, zachowując również mocne wyróżniki z obszarów pokrewnych; "
+            "przycinaj dopiero oczywisty szum lub gdy lista jest długa. Zachowaj dokładne nazwy, "
+            "wystawców i daty z bazy wiedzy (zero wymyślania nowych pozycji).\n"
         )
         next_rule_idx += 1
 
     if "interests" in ai_section_ids and tailoring_mode != "targeted_summary_keywords":
         extra_rules.append(
             f"{next_rule_idx}. ZAINTERESOWANIA ('interests'): Zwracaj WYŁĄCZNIE zwięzłe tagi "
-            "tematyczne w liście 'items' (3–6 krótkich haseł, bez zdań opisowych).\n"
+            "tematyczne w liście 'items' (3–6 krótkich haseł, priorytetyzując najbliższe branży, "
+            "bez zdań opisowych).\n"
         )
         next_rule_idx += 1
 
@@ -301,6 +376,7 @@ def build_cv_generation_user_prompt(
     tailoring_mode: str,
     project_budget: int | None = None,
     context_window: int = 32768,
+    match_report: dict[str, Any] | None = None,
 ) -> str:
     """Build structured JSON-serialized user prompt ordered for implicit prompt caching."""
     if context_window <= 16384:
@@ -330,7 +406,7 @@ def build_cv_generation_user_prompt(
     ai_sections_json = json.dumps(ai_sections, ensure_ascii=False, indent=2)
     lang_label = "English (en)" if target_language == "en" else "Polski (pl)"
 
-    # Static prefix first (job offer + readonly candidate profile) for prompt caching
+    # Static prefix first (job offer + match report + readonly candidate profile) for caching
     parts: list[str] = [
         "=== CELOWANA OFERTA PRACY ===",
         f"Stanowisko docelowe: {role}",
@@ -340,6 +416,17 @@ def build_cv_generation_user_prompt(
         f"Wymagania i dane strukturalne oferty (JSON):\n{requirements_json}",
         f"Oczyszczony opis oferty:\n{cleaned_desc or '(brak opisu)'}",
     ]
+
+    match_report_json = _build_compact_match_report_context(match_report)
+    if match_report_json:
+        parts.append(
+            "\n=== ANALIZA DOPASOWANIA (POMOCNICZY KONTEKST STRATEGICZNY — "
+            "JEDYNYM ŹRÓDŁEM FAKTÓW POZOSTAJE BAZA WIEDZY) ===\n"
+            "Wykorzystaj poniższą analizę do doboru akcentów: wyeksponuj wymagania 'matched', "
+            "oprzyj wymagania 'partial' na realnych kompetencjach transferowalnych i NIGDY nie "
+            "dopisuj braków z 'missing_requirements'.\n"
+            f"{match_report_json}"
+        )
 
     if readonly_sections:
         readonly_json = json.dumps(readonly_sections, ensure_ascii=False, indent=2)
@@ -364,14 +451,17 @@ def build_cv_generation_user_prompt(
             "\n=== WYTYCZNE DLA SEKCJI PROJEKTÓW ('projects') ===\n"
             "Opisy wejściowe w bazie wiedzy to rozbudowane notatki robocze, "
             "NIE kopiuj ich w całości.\n"
-            f"- Wybierz TYLKO do {limit} najbardziej trafnych projektów pod tę ofertę "
-            "(odrzuć projekty poboczne i niezwiązane).\n"
+            f"- Wybierz do {limit} projektów w modelu hybrydowym: 1-2 najbliższe stackowi/domenie "
+            "oferty na górze + 1 projekt flagowy pokazujący skalę, architekturę lub pełne "
+            "wdrożenie (priorytetowo z projektów mających 'is_flagship': true; jeśli żaden nie "
+            "jest oznaczony, wybierz projekt flagowy samodzielnie).\n"
             "- Napisz pole 'description' każdego projektu jako zwięzły sales pitch połączony "
             "z technical overview (2-3 naturalne zdania): zacznij od tego, co projekt robi, "
             "jaki problem rozwiązuje i jaką ma skalę lub efekt, a potem krótko opisz kluczową "
-            "architekturę i rozwiązania techniczne pasujące do oferty.\n"
+            "architekturę i rozwiązania techniczne pasujące do oferty lub kompetencje "
+            "transferowalne.\n"
             "- Zostaw 3-6 kluczowych technologii faktycznie użytych w projekcie "
-            "i pasujących do wymagań oferty."
+            "(priorytetyzując pasujące do oferty i rdzeń projektu)."
         )
 
     parts.append(f"\n=== SEKCJE DO DOSTOSOWANIA I ZWRÓCENIA W JSON ===\n{ai_sections_json}")
@@ -400,9 +490,9 @@ def build_page_compression_prompts(
         f"1. JĘZYK: Zachowaj ściśle język {lang_label}.\n"
         "2. ZERO HALUCYNACJI: Nie zmieniaj firm, stanowisk, dat, nazw projektów ani nie "
         "dodawaj żadnych nowych faktów czy technologii.\n"
-        "3. ZACHOWAJ SŁOWA KLUCZOWE ATS: Usuwaj zbędne słowa, powtórzenia i przydługie wstępy, "
-        "skracając najdłuższe opisy i punkty o ok. 20–30%, ale zachowaj konkretne technologie "
-        "i mierzalne efekty kluczowe dla stanowiska.\n"
+        "3. ZACHOWAJ SŁOWA KLUCZOWE ATS I RDZEŃ T-SHAPED: Usuwaj zbędne słowa, powtórzenia i "
+        "przydługie wstępy, skracając najdłuższe opisy i punkty o ok. 20–30%, ale zachowaj "
+        "konkretne technologie, ekosystem bazowy i mierzalne efekty kluczowe dla stanowiska.\n"
         f"4. Zwróć WYŁĄCZNIE sekcje o ID [{', '.join(ai_ids)}] w formacie JSON:\n"
         '{"job_title": string | null, "sections": [...]}'
     )
@@ -431,6 +521,7 @@ def build_block_refinement_prompts(
     instruction: str,
     item_index: int | None = None,
     conversation_history: list[dict[str, str]] | None = None,
+    match_report: dict[str, Any] | None = None,
 ) -> tuple[str, str]:
     """Build language-aware, cache-friendly prompts for inline single-block refinement."""
     lang_key = "en" if target_language == "en" else "pl"
@@ -449,22 +540,44 @@ def build_block_refinement_prompts(
     rule_idx = 6 if item_index is not None else 5
     if target_type == "summary":
         section_specific_rule = (
-            f"{rule_idx}. ZASADY DLA 'summary': Napisz 2-3 naturalne, konkretne zdania "
-            "wprost pod kluczowe zadania z oferty. Nie używaj długich myślników ('—' ani '–') jako "
-            "pauz, unikaj szablonowych otwarć ('Student studiów...', 'Magister inżynier łączący "
-            "wiedzę...') i pomiń niepowiązane z ofertą technologie.\n"
+            f"{rule_idx}. ZASADY DLA 'summary': Napisz 2-3 naturalne, konkretne zdania w "
+            "dwuczęściowym układzie: najpierw krótki ogólny zarys kandydata (np. kierunkowe "
+            "wykształcenie/profil i podejście w projektach), a potem płynne przejście do atutów "
+            "pod ofertę (technologie, dowody z projektów, angielski). Nie używaj długich "
+            "myślników ('—' ani '–') jako pauz ani pustych klisz AI.\n"
+        )
+    elif target_type == "skills":
+        section_specific_rule = (
+            f"{rule_idx}. ZASADY DLA 'skills' (MODEL T-SHAPED): Ułóż kategorie tematyczne pod "
+            "rolę; technologie kluczowe dla oferty umieść na początku, zachowaj naturalny "
+            "ekosystem inżynierski (Git, Linux, Docker, SQL, testy, CI/CD) oraz stack użyty w "
+            "projektach w CV, a wycinaj wyłącznie oczywisty szum z innej domeny.\n"
         )
     elif target_type == "projects":
         section_specific_rule = (
-            f"{rule_idx}. ZASADY DLA 'projects': Opisuj projekty jako zwięzły sales pitch "
-            "połączony z technical overview (najpierw wartość produktu, rozwiązywany problem "
-            "i skala/efekt, a następnie krótki konkret architektoniczny pod ofertę), w pełni "
-            "respektując długość i akcenty wskazane w instrukcji kandydata.\n"
+            f"{rule_idx}. ZASADY DLA 'projects': Stosuj hybrydowe podejście (najbliższe ofercie "
+            "na górze + 1 projekt flagowy, priorytetowo oznaczony 'is_flagship': true). Opisuj "
+            "projekty jako zwięzły sales pitch połączony z technical overview (najpierw wartość "
+            "produktu, problem i skala/efekt, potem krótki konkret architektoniczny i kompetencje "
+            "transferowalne), respektując instrukcję kandydata.\n"
+        )
+    elif target_type == "experience":
+        section_specific_rule = (
+            f"{rule_idx}. ZASADY DLA 'experience': Zachowaj autentyczny obraz roli, ale wysuń na "
+            "przód wspólne fundamenty inżynierskie i kompetencje transferowalne zbieżne z ofertą "
+            "(bez wymyślania brakujących technologii).\n"
+        )
+    elif target_type in ("certificates", "trainings", "achievements"):
+        section_specific_rule = (
+            f"{rule_idx}. ZASADY DLA '{target_type}': Priorytetyzuj wpisy najbliższe ofercie na "
+            "górze, zachowując mocne wyróżniki z obszarów pokrewnych (przycinaj dopiero wyraźny "
+            "szum lub przy długiej liście).\n"
         )
 
     system_prompt = (
         "Jesteś starszym rekruterem technicznym IT i redaktorem CV ATS. "
-        "Udoskonal pojedynczą sekcję CV zgodnie z instrukcją kandydata i wymaganiami oferty.\n\n"
+        "Udoskonal pojedynczą sekcję CV zgodnie z instrukcją kandydata i wymaganiami oferty "
+        "w naturalnym modelu T-shaped (bez sztucznej wycinanki 1:1).\n\n"
         "KRYTYCZNE ZASADY:\n"
         f"1. JĘZYK WYJŚCIA SEKCJI: Cała treść pola 'block' MUSI być ściśle w języku: {lang_label} "
         "(nawet jeśli instrukcja kandydata zawiera pojedyncze angielskie/polskie słowa).\n"
@@ -485,7 +598,7 @@ def build_block_refinement_prompts(
         "}"
     )
 
-    # Cache-friendly static prefix: job offer + candidate knowledge base
+    # Cache-friendly static prefix: job offer + match report + candidate knowledge base
     job_structured_json = json.dumps(job_structured, ensure_ascii=False, indent=2)
     parts: list[str] = [
         "=== OFERTA PRACY ===",
@@ -493,10 +606,21 @@ def build_block_refinement_prompts(
         f"Firma: {job_company}",
         f"Wymagania strukturalne (JSON):\n{job_structured_json}",
         f"Opis oferty:\n{job_desc or '(brak opisu)'}",
-        "\n=== BAZA WIEDZY KANDYDATA (ŹRÓDŁO FAKTÓW) ===",
-        f"Kandydat: {cand_name}",
-        json.dumps(cand_sections, ensure_ascii=False, indent=2),
     ]
+
+    match_report_json = _build_compact_match_report_context(match_report)
+    if match_report_json:
+        parts.append(
+            f"\n=== ANALIZA DOPASOWANIA (POMOCNICZY KONTEKST STRATEGICZNY) ===\n{match_report_json}"
+        )
+
+    parts.extend(
+        [
+            "\n=== BAZA WIEDZY KANDYDATA (ŹRÓDŁO FAKTÓW) ===",
+            f"Kandydat: {cand_name}",
+            json.dumps(cand_sections, ensure_ascii=False, indent=2),
+        ]
+    )
 
     if other_cv_sections:
         parts.append(
@@ -553,6 +677,17 @@ def build_visual_audit_prompts(
     system_prompt = (
         "Jesteś wymagającym starszym rekruterem technicznym IT i Hiring Managerem. "
         f"{pdf_note}\n\n"
+        "FILOZOFIA OCENY (MODEL T-SHAPED — BEZ SZTUCZNEJ WYCINANKI 1:1):\n"
+        "- Dobrze skrojone CV łączy mocny rdzeń pod ofertę (na górze 'skills', 'projects' i "
+        "w 'summary') z naturalnym ekosystemem inżynierskim (np. Git, Docker, Linux, SQL, testy, "
+        "CI/CD) oraz maksymalnie jednym projektem flagowym pokazującym skalę i architekturę "
+        "(nawet jeśli jego stack jest częściowo inny). NIE traktuj takiego zaplecza ani projektu "
+        "flagowego jako błędu „niezwiązanego z ofertą”.\n"
+        "- Zwracaj natomiast uwagę na realne problemy: sztuczne lustrzane upychanie słów "
+        "kluczowych, zbyt puste lub mało wiarygodne sekcje, oczywisty szum z zupełnie innej "
+        "domeny, brudny nagłówek 'job_title' (np. dopiski f/m/x, Remote, B2B), klisze AI w "
+        "'summary' (zamiast konkretnego zarysu profilu i płynnego przejścia do atutów pod ofertę) "
+        "oraz słabe wyeksponowanie kompetencji transferowalnych.\n\n"
         "ZASADY AUDYTU:\n"
         "1. Wszystkie teksty oceny (overall_verdict, strengths, issues) pisz po POLSKU.\n"
         "2. Wskaż 2–4 realne mocne strony ('strengths') oraz 2–6 konkretnych, priorytetyzowanych "

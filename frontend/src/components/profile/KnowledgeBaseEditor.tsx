@@ -24,6 +24,7 @@ import {
   Heart,
   X,
   RefreshCw,
+  Star,
 } from "lucide-react";
 import { api, ApiError } from "../../lib/api";
 import { SUGGESTED_LANGUAGE_LEVELS } from "../../lib/constants";
@@ -923,6 +924,7 @@ export const KnowledgeBaseEditor: React.FC = () => {
               end_date: "present",
               description: "Opis architektury i celu projektu",
               technologies: ["React", "TypeScript"],
+              is_flagship: false,
             },
           ];
           return {
@@ -2232,14 +2234,50 @@ export const KnowledgeBaseEditor: React.FC = () => {
                       className="font-semibold text-base text-slate-900 dark:text-neutral-100 bg-transparent border-b border-dashed border-transparent hover:border-brand-300 dark:hover:border-brand-700 focus:border-brand-500 focus:border-solid outline-none focus:outline-none py-0.5 w-full transition-colors placeholder:text-slate-400 dark:placeholder:text-neutral-500 placeholder:font-normal"
                     />
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => removeProjectItem(idx)}
-                    className="text-slate-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 p-1 shrink-0 cursor-pointer"
-                    title="Usuń projekt"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateProjectItem(idx, "is_flagship", !proj.is_flagship)
+                      }
+                      aria-pressed={Boolean(proj.is_flagship)}
+                      aria-label={
+                        proj.is_flagship
+                          ? "Usuń oznaczenie projektu flagowego"
+                          : "Oznacz jako projekt flagowy"
+                      }
+                      title={
+                        proj.is_flagship
+                          ? "Projekt flagowy — AI priorytetowo rozważa go na slot flagowy w CV"
+                          : "Oznacz jako projekt flagowy (AI uwzględni go w CV jako pokaz skali i architektury)"
+                      }
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border transition-colors outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60 cursor-pointer ${
+                        proj.is_flagship
+                          ? "bg-amber-50 text-amber-700 border-amber-200/90 hover:bg-amber-100/80 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30 dark:hover:bg-amber-500/25"
+                          : "bg-stone-100/80 text-slate-600 border-slate-200/80 hover:text-amber-700 hover:bg-amber-50/70 hover:border-amber-200/70 dark:bg-neutral-800 dark:text-neutral-400 dark:border-transparent dark:hover:bg-neutral-700/80 dark:hover:text-amber-300"
+                      }`}
+                    >
+                      <Star
+                        className={`h-3.5 w-3.5 transition-colors ${
+                          proj.is_flagship
+                            ? "fill-amber-400 text-amber-500 dark:fill-amber-400 dark:text-amber-300"
+                            : "fill-transparent"
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span className="hidden sm:inline">
+                        {proj.is_flagship ? "Projekt flagowy" : "Flagowy"}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => removeProjectItem(idx)}
+                      className="text-slate-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 p-1 shrink-0 cursor-pointer"
+                      title="Usuń projekt"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

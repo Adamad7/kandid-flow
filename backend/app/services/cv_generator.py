@@ -281,6 +281,58 @@ def _skill_matches_job(skill: str, job_keywords_lower: list[str]) -> bool:
     return False
 
 
+_JOB_TITLE_NOISE_PARENS_RE = re.compile(
+    r"\s*[\(\[]\s*(?:"
+    r"(?:f|m|k|w|d|x)\s*/\s*(?:f|m|k|w|d|x)(?:\s*/\s*(?:f|m|k|w|d|x))?"
+    r"|all\s+genders?"
+    r"|she\s*/\s*he(?:\s*/\s*they)?"
+    r"|(?:100%\s*|fully\s+)?remote|zdalnie|praca\s+zdalna"
+    r"|hybrid|hybryda|hybrydowo|on[-\s]?site|stacjonarnie"
+    r"|b2b|uop|uz|b2b\s*/\s*uop|uop\s*/\s*b2b"
+    r"|full[-\s]?time|part[-\s]?time"
+    r")(?:\s*[,/|&]\s*(?:"
+    r"(?:f|m|k|w|d|x)\s*/\s*(?:f|m|k|w|d|x)(?:\s*/\s*(?:f|m|k|w|d|x))?"
+    r"|all\s+genders?"
+    r"|(?:100%\s*|fully\s+)?remote|zdalnie|praca\s+zdalna"
+    r"|hybrid|hybryda|hybrydowo|on[-\s]?site|stacjonarnie"
+    r"|b2b|uop|uz|full[-\s]?time|part[-\s]?time"
+    r"))*\s*[\)\]]",
+    re.IGNORECASE,
+)
+
+_JOB_TITLE_TRAILING_NOISE_RE = re.compile(
+    r"(?:\s*(?:[-–—|/,]|\s+)\s*(?:"
+    r"(?:f|m|k|w|d|x)\s*/\s*(?:f|m|k|w|d|x)(?:\s*/\s*(?:f|m|k|w|d|x))?"
+    r"|all\s+genders?"
+    r"|(?:100%\s*|fully\s+)?remote|zdalnie|praca\s+zdalna"
+    r"|hybrid|hybryda|hybrydowo|on[-\s]?site|stacjonarnie"
+    r"|b2b\s*/\s*uop|uop\s*/\s*b2b|b2b|uop"
+    r"|full[-\s]?time|part[-\s]?time"
+    r"))+\s*$",
+    re.IGNORECASE,
+)
+
+
+def _clean_job_title(raw_title: str | None) -> str | None:
+    """Strip recruitment noise tags (f/m/x, Remote, B2B, etc.) while keeping the core role."""
+    if not raw_title or not isinstance(raw_title, str):
+        return None
+    original = re.sub(r"\s+", " ", raw_title).strip()
+    if not original:
+        return None
+
+    cleaned = original
+    for _ in range(3):
+        next_val = _JOB_TITLE_NOISE_PARENS_RE.sub("", cleaned)
+        next_val = _JOB_TITLE_TRAILING_NOISE_RE.sub("", next_val)
+        next_val = re.sub(r"\s+", " ", next_val).strip(" -–—|/,:")
+        if next_val == cleaned:
+            break
+        cleaned = next_val
+
+    return cleaned or original
+
+
 def _is_project_pinned(project: dict[str, Any], custom_instructions: str | None) -> bool:
     """Return True when a project's name (>= 3 chars) is explicitly mentioned in instructions."""
     if not custom_instructions or not custom_instructions.strip():
@@ -289,6 +341,71 @@ def _is_project_pinned(project: dict[str, Any], custom_instructions: str | None)
     if len(project_name) < 3:
         return False
     return project_name.lower() in custom_instructions.lower()
+
+
+def _is_project_flagship(project: dict[str, Any]) -> bool:
+    """Return True when the candidate explicitly marked a project as flagship."""
+    return bool(project.get("is_flagship"))
+
+
+def _select_hybrid_projects(
+    candidates: list[dict[str, Any]],
+    *,
+    max_projects: int | None,
+    high_keywords: list[str],
+    medium_keywords: list[str],
+    job_context_lower: str,
+    custom_instructions: str | None,
+    preserve_order_bonus: bool = False,
+) -> list[dict[str, Any]]:
+    """Select top job-relevant projects while protecting 1 flagship slot when budget allows."""
+    if not candidates:
+        return []
+
+    limit = max_projects if max_projects is not None else len(candidates)
+    if limit <= 0:
+        return []
+
+    pinned_items = [item for item in candidates if _is_project_pinned(item, custom_instructions)]
+    kept_pinned = pinned_items[:limit]
+    remaining_slots = max(0, limit - len(kept_pinned))
+    if remaining_slots == 0:
+        return kept_pinned
+
+    non_pinned_indexed = [
+        (idx, item)
+        for idx, item in enumerate(candidates)
+        if not _is_project_pinned(item, custom_instructions)
+    ]
+    ranked = sorted(
+        non_pinned_indexed,
+        key=lambda pair: (
+            _score_project_relevance(
+                pair[1],
+                high_keywords,
+                medium_keywords,
+                job_context_lower,
+                custom_instructions,
+            )
+            + (max(0.0, 2.0 - pair[0] * 0.25) if preserve_order_bonus else 0.0)
+        ),
+        reverse=True,
+    )
+
+    top_slice = [item for _, item in ranked[:remaining_slots]]
+    has_flagship_selected = any(_is_project_flagship(p) for p in kept_pinned) or any(
+        _is_project_flagship(p) for p in top_slice
+    )
+
+    if remaining_slots >= 2 and not has_flagship_selected:
+        best_flagship = next(
+            (item for _, item in ranked[remaining_slots:] if _is_project_flagship(item)),
+            None,
+        )
+        if best_flagship is not None:
+            top_slice = top_slice[: remaining_slots - 1] + [best_flagship]
+
+    return kept_pinned + top_slice
 
 
 def _resolve_project_budget(
@@ -1160,48 +1277,28 @@ def _ground_projects(
             grounded_projects = pinned_to_prepend + grounded_projects
 
     if max_projects is not None and len(grounded_projects) > max_projects:
-        pinned_items = [
-            item for item in grounded_projects if _is_project_pinned(item, custom_instructions)
-        ]
-        non_pinned_indexed = [
-            (idx, item)
-            for idx, item in enumerate(grounded_projects)
-            if not _is_project_pinned(item, custom_instructions)
-        ]
-        kept_pinned = pinned_items[:max_projects]
-        remaining_slots = max(0, max_projects - len(kept_pinned))
-        ranked_non_pinned = sorted(
-            non_pinned_indexed,
-            key=lambda pair: (
-                _score_project_relevance(
-                    pair[1],
-                    high_keywords,
-                    medium_keywords,
-                    job_context_lower,
-                    custom_instructions,
-                )
-                + max(0.0, 2.0 - pair[0] * 0.25)
-            ),
-            reverse=True,
+        grounded_projects = _select_hybrid_projects(
+            grounded_projects,
+            max_projects=max_projects,
+            high_keywords=high_keywords,
+            medium_keywords=medium_keywords,
+            job_context_lower=job_context_lower,
+            custom_instructions=custom_instructions,
+            preserve_order_bonus=True,
         )
-        chosen_non_pinned = [item for _, item in ranked_non_pinned[:remaining_slots]]
-        grounded_projects = kept_pinned + chosen_non_pinned
 
     if not grounded_projects and base_items:
         if fallback_flag is not None:
             fallback_flag.append(True)
-        ranked_base = sorted(
+        selected_base = _select_hybrid_projects(
             base_items,
-            key=lambda item: _score_project_relevance(
-                item,
-                high_keywords,
-                medium_keywords,
-                job_context_lower,
-                custom_instructions,
-            ),
-            reverse=True,
+            max_projects=max_projects,
+            high_keywords=high_keywords,
+            medium_keywords=medium_keywords,
+            job_context_lower=job_context_lower,
+            custom_instructions=custom_instructions,
+            preserve_order_bonus=False,
         )
-        selected_base = ranked_base[: max_projects or len(ranked_base)]
         grounded_projects = []
         for base_item in selected_base:
             fallback_proj = copy.deepcopy(base_item)
@@ -1635,11 +1732,11 @@ class CVGeneratorService:
         """Deterministic tailoring fallback without fabricating skills or appending sections."""
         result = copy.deepcopy(baseline)
         if not result.get("job_title") and job.role_title:
-            result["job_title"] = job.role_title
+            result["job_title"] = _clean_job_title(job.role_title)
 
         sections = result.get("sections", [])
         company = job.company_name or "Pracodawca"
-        role = job.role_title or "Specjalista"
+        role = _clean_job_title(job.role_title) or "Specjalista"
         lang = "en" if result.get("language") == "en" else "pl"
         mode_map = section_mode_map or {}
 
@@ -1691,18 +1788,15 @@ class CVGeneratorService:
                 proj_items = [
                     copy.deepcopy(x) for x in (sec.get("items") or []) if isinstance(x, dict)
                 ]
-                proj_items.sort(
-                    key=lambda item: _score_project_relevance(
-                        item,
-                        high_keywords,
-                        medium_keywords,
-                        job_context_lower,
-                        custom_instructions,
-                    ),
-                    reverse=True,
+                proj_items = _select_hybrid_projects(
+                    proj_items,
+                    max_projects=max_projects,
+                    high_keywords=high_keywords,
+                    medium_keywords=medium_keywords,
+                    job_context_lower=job_context_lower,
+                    custom_instructions=custom_instructions,
+                    preserve_order_bonus=False,
                 )
-                if max_projects is not None:
-                    proj_items = proj_items[:max_projects]
                 for proj in proj_items:
                     proj["description"] = _condense_project_description(
                         str(proj.get("description") or "")
@@ -2075,6 +2169,7 @@ class CVGeneratorService:
                 tailoring_mode=request.tailoring_mode,
                 project_budget=project_budget,
                 context_window=effective_ctx,
+                match_report=job.match_report if isinstance(job.match_report, dict) else None,
             )
             try:
                 llm_res = await llm_client.generate_json(
@@ -2129,9 +2224,11 @@ class CVGeneratorService:
 
         llm_job_title = tailored_data.get("job_title")
         if not used_fallback and isinstance(llm_job_title, str) and llm_job_title.strip():
-            resolved_job_title = llm_job_title.strip()
+            resolved_job_title = _clean_job_title(llm_job_title)
         else:
-            resolved_job_title = baseline_payload.get("job_title") or job.role_title
+            resolved_job_title = baseline_payload.get("job_title") or _clean_job_title(
+                job.role_title
+            )
 
         tailored_data["full_name"] = full_name
         tailored_data["job_title"] = resolved_job_title
@@ -2165,7 +2262,9 @@ class CVGeneratorService:
                 source_label=source_label,
             )
             fallback_copy["full_name"] = full_name
-            fallback_copy["job_title"] = baseline_payload.get("job_title") or job.role_title
+            fallback_copy["job_title"] = baseline_payload.get("job_title") or _clean_job_title(
+                job.role_title
+            )
             fallback_copy["contact_info"] = contact_info
             fallback_copy["language"] = request.language
             if "styling" in baseline_payload:
@@ -2461,6 +2560,7 @@ class CVGeneratorService:
             instruction=instruction,
             item_index=valid_item_index,
             conversation_history=history_dicts,
+            match_report=job.match_report if job and isinstance(job.match_report, dict) else None,
         )
 
         original_block = copy.deepcopy(target_block)

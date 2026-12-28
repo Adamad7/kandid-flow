@@ -2758,6 +2758,24 @@ class CandidateParser:
     ) -> CandidateProfile:
         """Persist sanitized candidate data in replace or merge mode."""
         if mode == "replace":
+            existing_flagship_names: set[str] = set()
+            for existing_sec in candidate.sections or []:
+                if isinstance(existing_sec, dict) and existing_sec.get("type") == "projects":
+                    for existing_proj in existing_sec.get("items") or []:
+                        if isinstance(existing_proj, dict) and existing_proj.get("is_flagship"):
+                            proj_name = str(existing_proj.get("name") or "").strip().lower()
+                            if proj_name:
+                                existing_flagship_names.add(proj_name)
+
+            if existing_flagship_names:
+                for new_sec in sanitized_sections:
+                    if isinstance(new_sec, dict) and new_sec.get("type") == "projects":
+                        for new_proj in new_sec.get("items") or []:
+                            if isinstance(new_proj, dict):
+                                proj_name = str(new_proj.get("name") or "").strip().lower()
+                                if proj_name in existing_flagship_names:
+                                    new_proj["is_flagship"] = True
+
             if raw_name and str(raw_name).strip():
                 candidate.full_name = str(raw_name).strip()
 
