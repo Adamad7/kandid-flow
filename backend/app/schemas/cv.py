@@ -11,6 +11,30 @@ from app.schemas.candidate import CandidateContactInfo, CandidateSectionBlock
 
 TailoringModeType = Literal["targeted_summary_keywords", "full"]
 
+CVSectionFallbackReason = Literal[
+    "llm_error",
+    "missing_from_llm",
+    "empty_or_invalid_output",
+    "validation_error",
+]
+
+
+class CVSectionFallbackWarning(BaseModel):
+    """Structured warning describing an AI-requested section filled from baseline data."""
+
+    section_id: str = Field(..., description="Identifier of the affected CV section")
+    section_title: str = Field(..., description="Human-readable title of the affected section")
+    reason: CVSectionFallbackReason = Field(
+        ..., description="Machine-readable reason why AI generation fell back to baseline"
+    )
+    message: str = Field(
+        ...,
+        description="Polish user-facing explanation of what fell back and was used instead",
+    )
+
+    model_config = ConfigDict(extra="ignore")
+
+
 HEX_COLOR_REGEX = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
 
 
@@ -389,9 +413,20 @@ class CVVersionRead(CVVersionBase):
     """Schema for retrieving a saved CV version."""
 
     id: UUID = Field(..., description="Unique CV version identifier")
+    generation_warnings: list[CVSectionFallbackWarning] = Field(
+        default_factory=list,
+        description="Warnings for AI-requested sections filled from knowledge base or preset",
+    )
     created_at: datetime = Field(..., description="Creation timestamp")
 
     model_config = ConfigDict(from_attributes=True)
+
+    @field_validator("generation_warnings", mode="before")
+    @classmethod
+    def normalize_generation_warnings(cls, v: object) -> object:
+        if v is None:
+            return []
+        return v
 
 
 class CVVersionWithJobRead(CVVersionRead):

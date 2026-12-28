@@ -549,6 +549,19 @@ export interface CVSectionConfig {
   mode: SectionGenerationMode;
 }
 
+export type CVSectionFallbackReason =
+  | "llm_error"
+  | "missing_from_llm"
+  | "empty_or_invalid_output"
+  | "validation_error";
+
+export interface CVSectionFallbackWarning {
+  section_id: string;
+  section_title: string;
+  reason: CVSectionFallbackReason;
+  message: string;
+}
+
 export interface CVGenerateRequest {
   job_offer_id: string; // UUID
   sections?: CVSectionConfig[];
@@ -587,6 +600,7 @@ export interface CVVersionUpdate {
 
 export interface CVVersionRead extends CVVersionBase {
   id: string; // UUID
+  generation_warnings?: CVSectionFallbackWarning[];
   created_at: string; // ISO 8601
 }
 

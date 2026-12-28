@@ -253,12 +253,12 @@ async def test_cv_refine_block_with_provider_and_grounding(
     assert captured_kwargs.get("enable_thinking") is False
 
     system_prompt = captured_kwargs.get("system_prompt", "")
-    assert "ATS Resume Editor" in system_prompt
-    assert "Candidate Knowledge Base" in system_prompt
+    assert "redaktorem CV ATS" in system_prompt
+    assert "Baza Wiedzy Kandydata" in system_prompt
 
     user_prompt = captured_kwargs.get("user_prompt", "")
-    assert "=== TARGET JOB OFFER ===" in user_prompt
-    assert "=== CANDIDATE KNOWLEDGE BASE (GROUND TRUTH) ===" in user_prompt
+    assert "=== OFERTA PRACY ===" in user_prompt
+    assert "=== BAZA WIEDZY KANDYDATA (ŹRÓDŁO FAKTÓW) ===" in user_prompt
     assert "=== CURRENT CV SECTION BLOCK TO REFINE ===" in user_prompt
     assert "=== CANDIDATE INSTRUCTION ===" in user_prompt
     assert "Podkreśl doświadczenie w chmurze" in user_prompt

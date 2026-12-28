@@ -41,6 +41,8 @@ from app.schemas.cv import (
     CVGenerateRequest,
     CVLayoutSchema,
     CVRefineTurn,
+    CVSectionFallbackReason,
+    CVSectionFallbackWarning,
     CVVisualAuditLLMOutput,
     CVVisualAuditRequest,
     CVVisualAuditResponse,
@@ -500,12 +502,119 @@ def _ground_project_technologies(
     return grounded[:PROJECT_MAX_TECHNOLOGIES]
 
 
+def _sanitize_summary_text(text: str) -> str:
+    """Remove em-dashes and en-dashes from summary prose without harming punctuation."""
+    cleaned = re.sub(r"\s+", " ", text or "").strip()
+    if not cleaned:
+        return cleaned
+
+    # Numeric or short alphanumeric ranges (e.g. "2–3", "2021–2026", "B2–C1") -> ASCII hyphen
+    cleaned = re.sub(r"(?<=[0-9A-Za-z])[\u2013\u2014](?=[0-9A-Za-z])", "-", cleaned)
+
+    # Leading long dashes -> strip
+    cleaned = re.sub(r"^[\u2013\u2014]+\s*", "", cleaned)
+
+    # Long dashes immediately after punctuation -> single space
+    cleaned = re.sub(r"([.,;:!?])\s*[\u2013\u2014]+\s*", r"\1 ", cleaned)
+
+    # Remaining long dashes used as parenthetical / clause pauses -> comma + space
+    cleaned = re.sub(r"\s*[\u2013\u2014]+\s*", ", ", cleaned)
+
+    # Clean accidental doubled punctuation or stray spaces before punctuation
+    cleaned = re.sub(r"\s+([.,;:!?])", r"\1", cleaned)
+    cleaned = re.sub(r"([.,;:])\s*,", r"\1", cleaned)
+    cleaned = re.sub(r",{2,}", ",", cleaned)
+    cleaned = re.sub(r"\s{2,}", " ", cleaned).strip()
+    return cleaned
+
+
+def _build_section_fallback_warning(
+    sec_id: str,
+    sec_title: str,
+    reason: CVSectionFallbackReason,
+    source_label: str = "bazy wiedzy",
+) -> CVSectionFallbackWarning:
+    """Create a structured Polish user-facing warning for a section filled from baseline."""
+    display_title = sec_title.strip() or sec_id
+    if reason == "llm_error":
+        message = (
+            f"Model AI nie zwrócił odpowiedzi dla sekcji „{display_title}”. "
+            f"W zastępstwie użyto danych z {source_label}."
+        )
+    elif reason == "validation_error":
+        message = (
+            f"Wygenerowana struktura sekcji „{display_title}” nie przeszła walidacji. "
+            f"W zastępstwie użyto danych z {source_label}."
+        )
+    elif reason == "missing_from_llm":
+        message = (
+            f"Model AI pominął sekcję „{display_title}” w odpowiedzi. "
+            f"W zastępstwie użyto danych z {source_label}."
+        )
+    else:
+        message = (
+            f"Model AI zwrócił pustą lub niepoprawną treść dla sekcji „{display_title}”. "
+            f"W zastępstwie użyto danych z {source_label}."
+        )
+    return CVSectionFallbackWarning(
+        section_id=sec_id,
+        section_title=display_title,
+        reason=reason,
+        message=message,
+    )
+
+
+def _match_baseline_item_index(
+    cand_text: str,
+    base_items: list[dict[str, Any]],
+    key_field: str,
+    used_indices: set[int],
+) -> int | None:
+    """Match an AI-returned list entry to an unused baseline item by exact or token overlap."""
+    cand_lower = cand_text.strip().lower()
+    if not cand_lower:
+        return None
+
+    # Pass 1: exact case-insensitive match
+    for b_idx, base_item in enumerate(base_items):
+        if b_idx in used_indices:
+            continue
+        if str(base_item.get(key_field) or "").strip().lower() == cand_lower:
+            return b_idx
+
+    # Pass 2: substring or >=50% alphanumeric token overlap
+    if len(cand_lower) >= 3:
+        cand_tokens = set(re.findall(r"[a-z0-9ąćęłńóśźż]{3,}", cand_lower))
+        for b_idx, base_item in enumerate(base_items):
+            if b_idx in used_indices:
+                continue
+            base_lower = str(base_item.get(key_field) or "").strip().lower()
+            if not base_lower:
+                continue
+            if (
+                len(base_lower) >= 4
+                and len(cand_lower) >= 4
+                and (cand_lower in base_lower or base_lower in cand_lower)
+            ):
+                return b_idx
+            base_tokens = set(re.findall(r"[a-z0-9ąćęłńóśźż]{3,}", base_lower))
+            if cand_tokens and base_tokens:
+                overlap = cand_tokens & base_tokens
+                threshold = max(1, (min(len(cand_tokens), len(base_tokens)) + 1) // 2)
+                if len(overlap) >= threshold:
+                    return b_idx
+
+    return None
+
+
 def _ground_summary_or_clause(
     base_sec: dict[str, Any],
     matching_tailored: dict[str, Any],
     sec_type: str,
     company: str,
     target_language: str,
+    *,
+    fallback_flag: list[bool] | None = None,
 ) -> dict[str, Any]:
     """Sanitize summary or clause block with non-empty content fallback."""
     sec_id = str(base_sec.get("id") or sec_type)
@@ -516,11 +625,16 @@ def _ground_summary_or_clause(
     )
     content = raw_content.strip() if isinstance(raw_content, str) else ""
     if not content:
+        if fallback_flag is not None:
+            fallback_flag.append(True)
         if sec_type == "clause":
             content = _localized_gdpr_clause(company, target_language)
         else:
             base_content = base_sec.get("content") or base_sec.get("text") or ""
             content = base_content.strip() if isinstance(base_content, str) else ""
+
+    if sec_type == "summary" and content:
+        content = _sanitize_summary_text(content)
 
     title = _localize_section_title(
         matching_tailored.get("title") or base_sec.get("title"),
@@ -662,6 +776,7 @@ def _ground_skills(
     target_language: str,
     *,
     all_baseline_sections: list[dict[str, Any]] | None = None,
+    fallback_flag: list[bool] | None = None,
 ) -> dict[str, Any]:
     """Normalize, deduplicate, and factually ground skills against candidate profile evidence."""
     raw_items = matching_tailored.get("items")
@@ -725,7 +840,10 @@ def _ground_skills(
                     normalized_items.append({"category": cat, "skills": clean_skills})
 
     if not normalized_items:
-        normalized_items = copy.deepcopy(base_sec.get("items") or [])
+        base_items = base_sec.get("items") or []
+        if base_items and fallback_flag is not None:
+            fallback_flag.append(True)
+        normalized_items = copy.deepcopy(base_items)
 
     title = _localize_section_title(
         matching_tailored.get("title") or base_sec.get("title"),
@@ -745,6 +863,8 @@ def _ground_experience(
     matching_tailored: dict[str, Any],
     target_company: str,
     target_language: str,
+    *,
+    fallback_flag: list[bool] | None = None,
 ) -> dict[str, Any]:
     """Ground experience entries against baseline without multi-role collisions."""
     base_items = [x for x in (base_sec.get("items") or []) if isinstance(x, dict)]
@@ -829,6 +949,9 @@ def _ground_experience(
 
         grounded_items.append(grounded_item)
 
+    if base_items and not used_tailored_indices and fallback_flag is not None:
+        fallback_flag.append(True)
+
     title = _localize_section_title(
         matching_tailored.get("title") or base_sec.get("title"),
         "experience",
@@ -850,6 +973,7 @@ def _ground_projects(
     custom_instructions: str | None = None,
     job: JobOffer | None = None,
     max_projects: int | None = None,
+    fallback_flag: list[bool] | None = None,
 ) -> dict[str, Any]:
     """Ground selected projects against baseline, enforce pinning, cap, and conciseness."""
     base_items = [x for x in (base_sec.get("items") or []) if isinstance(x, dict)]
@@ -972,6 +1096,8 @@ def _ground_projects(
         grounded_projects = kept_pinned + chosen_non_pinned
 
     if not grounded_projects and base_items:
+        if fallback_flag is not None:
+            fallback_flag.append(True)
         ranked_base = sorted(
             base_items,
             key=lambda item: _score_project_relevance(
@@ -1052,37 +1178,66 @@ def _ground_certificates(
     base_sec: dict[str, Any],
     matching_tailored: dict[str, Any],
     target_language: str,
+    *,
+    fallback_flag: list[bool] | None = None,
 ) -> dict[str, Any]:
-    """Preserve factual certificates; allow name/issuer translation in EN."""
+    """Ground AI-selected and reordered certificates against baseline without hallucinations."""
     base_items = [x for x in (base_sec.get("items") or []) if isinstance(x, dict)]
-    t_items = matching_tailored.get("items")
+    raw_t_items = matching_tailored.get("items")
+    t_items = (
+        [x for x in raw_t_items if isinstance(x, dict)] if isinstance(raw_t_items, list) else []
+    )
     title = _localize_section_title(
         matching_tailored.get("title") or base_sec.get("title"),
         "certificates",
         target_language,
     )
 
-    if target_language == "en" and isinstance(t_items, list) and t_items:
-        grounded_certs: list[dict[str, Any]] = []
-        for idx, base_item in enumerate(base_items):
-            item = copy.deepcopy(base_item)
-            matched_t = t_items[idx] if idx < len(t_items) else None
-            if isinstance(matched_t, dict):
-                for field in ("name", "issuer"):
-                    val = matched_t.get(field)
-                    if isinstance(val, str) and val.strip():
-                        item[field] = val.strip()
-            grounded_certs.append(item)
-        return {
-            "id": str(base_sec.get("id") or "certificates"),
-            "type": "certificates",
-            "title": title,
-            "items": grounded_certs,
-        }
+    used_base_indices: set[int] = set()
+    grounded_certs: list[dict[str, Any]] = []
 
-    result = copy.deepcopy(base_sec)
-    result["title"] = title
-    return result
+    for cand in t_items:
+        cand_name = str(cand.get("name") or "").strip()
+        matched_idx = _match_baseline_item_index(cand_name, base_items, "name", used_base_indices)
+
+        # Fallback match for translated EN certificate titles by (issuer, issue_date)
+        if matched_idx is None and target_language == "en":
+            cand_issuer = str(cand.get("issuer") or "").strip().lower()
+            cand_date = str(cand.get("issue_date") or "").strip().lower()
+            if cand_issuer and cand_date:
+                for b_idx, base_item in enumerate(base_items):
+                    if b_idx in used_base_indices:
+                        continue
+                    if (
+                        str(base_item.get("issuer") or "").strip().lower() == cand_issuer
+                        and str(base_item.get("issue_date") or "").strip().lower() == cand_date
+                    ):
+                        matched_idx = b_idx
+                        break
+
+        if matched_idx is None:
+            continue
+
+        used_base_indices.add(matched_idx)
+        item = copy.deepcopy(base_items[matched_idx])
+        if target_language == "en":
+            for field in ("name", "issuer"):
+                val = cand.get(field)
+                if isinstance(val, str) and val.strip():
+                    item[field] = val.strip()
+        grounded_certs.append(item)
+
+    if not grounded_certs and base_items:
+        if fallback_flag is not None:
+            fallback_flag.append(True)
+        grounded_certs = copy.deepcopy(base_items)
+
+    return {
+        "id": str(base_sec.get("id") or "certificates"),
+        "type": "certificates",
+        "title": title,
+        "items": grounded_certs,
+    }
 
 
 def _ground_languages(
@@ -1127,37 +1282,60 @@ def _ground_trainings_or_achievements(
     matching_tailored: dict[str, Any],
     sec_type: str,
     target_language: str,
+    *,
+    fallback_flag: list[bool] | None = None,
 ) -> dict[str, Any]:
-    """Ground trainings/achievements against baseline items; allow refined description."""
+    """Ground AI-selected and reordered trainings/achievements against baseline items."""
     key_field = "name" if sec_type == "trainings" else "title"
+    secondary_field = "organizer" if sec_type == "trainings" else "issuer"
     base_items = [x for x in (base_sec.get("items") or []) if isinstance(x, dict)]
-    t_items = [x for x in (matching_tailored.get("items") or []) if isinstance(x, dict)]
-    used_indices: set[int] = set()
+    raw_t_items = matching_tailored.get("items")
+    t_items = (
+        [x for x in raw_t_items if isinstance(x, dict)] if isinstance(raw_t_items, list) else []
+    )
+    used_base_indices: set[int] = set()
     grounded_items: list[dict[str, Any]] = []
 
-    for idx, base_item in enumerate(base_items):
-        item = copy.deepcopy(base_item)
-        base_key = str(base_item.get(key_field) or "").strip().lower()
-        matched_idx: int | None = None
+    for cand in t_items:
+        cand_key = str(cand.get(key_field) or "").strip()
+        matched_idx = _match_baseline_item_index(cand_key, base_items, key_field, used_base_indices)
 
-        if base_key:
-            for t_idx, cand in enumerate(t_items):
-                if t_idx in used_indices:
-                    continue
-                if str(cand.get(key_field) or "").strip().lower() == base_key:
-                    matched_idx = t_idx
-                    break
+        # Fallback match for translated EN titles by (organizer/issuer, date)
+        if matched_idx is None and target_language == "en":
+            cand_sec_val = str(cand.get(secondary_field) or "").strip().lower()
+            cand_date = str(cand.get("date") or "").strip().lower()
+            if cand_sec_val and cand_date:
+                for b_idx, base_item in enumerate(base_items):
+                    if b_idx in used_base_indices:
+                        continue
+                    if (
+                        str(base_item.get(secondary_field) or "").strip().lower() == cand_sec_val
+                        and str(base_item.get("date") or "").strip().lower() == cand_date
+                    ):
+                        matched_idx = b_idx
+                        break
 
-        if matched_idx is None and idx < len(t_items) and idx not in used_indices:
-            matched_idx = idx
+        if matched_idx is None:
+            continue
 
-        if matched_idx is not None:
-            used_indices.add(matched_idx)
-            cand_desc = t_items[matched_idx].get("description")
-            if isinstance(cand_desc, str) and cand_desc.strip():
-                item["description"] = cand_desc.strip()
+        used_base_indices.add(matched_idx)
+        item = copy.deepcopy(base_items[matched_idx])
+        if target_language == "en":
+            for field in (key_field, secondary_field):
+                val = cand.get(field)
+                if isinstance(val, str) and val.strip():
+                    item[field] = val.strip()
+
+        cand_desc = cand.get("description")
+        if isinstance(cand_desc, str) and cand_desc.strip():
+            item["description"] = cand_desc.strip()
 
         grounded_items.append(item)
+
+    if not grounded_items and base_items:
+        if fallback_flag is not None:
+            fallback_flag.append(True)
+        grounded_items = copy.deepcopy(base_items)
 
     title = _localize_section_title(
         matching_tailored.get("title") or base_sec.get("title"),
@@ -1176,6 +1354,8 @@ def _ground_interests(
     base_sec: dict[str, Any],
     matching_tailored: dict[str, Any],
     target_language: str,
+    *,
+    fallback_flag: list[bool] | None = None,
 ) -> dict[str, Any]:
     """Normalize interests block ensuring concise list[str] items only."""
     raw_items = matching_tailored.get("items")
@@ -1184,10 +1364,13 @@ def _ground_interests(
             str(x).strip() for x in raw_items if isinstance(x, str | int | float) and str(x).strip()
         ]
     else:
-        clean_items = copy.deepcopy(base_sec.get("items") or [])
+        clean_items = []
 
     if not clean_items:
-        clean_items = copy.deepcopy(base_sec.get("items") or [])
+        base_items = base_sec.get("items") or []
+        if base_items and fallback_flag is not None:
+            fallback_flag.append(True)
+        clean_items = copy.deepcopy(base_items)
 
     title = _localize_section_title(
         matching_tailored.get("title") or base_sec.get("title"),
@@ -1206,6 +1389,8 @@ def _ground_custom(
     base_sec: dict[str, Any],
     matching_tailored: dict[str, Any],
     target_language: str,
+    *,
+    fallback_flag: list[bool] | None = None,
 ) -> dict[str, Any]:
     """Normalize custom section block, falling back to baseline if malformed."""
     sec_id = str(base_sec.get("id") or "custom")
@@ -1222,6 +1407,8 @@ def _ground_custom(
     elif isinstance(raw_content, str):
         content = raw_content.strip() or None
     else:
+        if fallback_flag is not None:
+            fallback_flag.append(True)
         return copy.deepcopy(base_sec)
 
     raw_items = matching_tailored.get("items")
@@ -1232,9 +1419,13 @@ def _ground_custom(
             str(x).strip() for x in raw_items if isinstance(x, str | int | float) and str(x).strip()
         ]
     else:
+        if fallback_flag is not None:
+            fallback_flag.append(True)
         return copy.deepcopy(base_sec)
 
     if content is None and not items and (base_sec.get("content") or base_sec.get("items")):
+        if fallback_flag is not None:
+            fallback_flag.append(True)
         return copy.deepcopy(base_sec)
 
     return {
@@ -1448,8 +1639,10 @@ class CVGeneratorService:
         target_language: str = "pl",
         custom_instructions: str | None = None,
         max_projects: int | None = None,
+        warnings_out: list[CVSectionFallbackWarning] | None = None,
+        source_label: str = "bazy wiedzy",
     ) -> list[dict[str, Any]]:
-        """Ground tailored sections in baseline factual data to eliminate hallucinations."""
+        """Ground tailored sections in baseline factual data and collect fallback warnings."""
         sanitized_sections: list[dict[str, Any]] = []
         company = job.company_name or "Pracodawca"
         mode_map = section_mode_map or {}
@@ -1471,6 +1664,8 @@ class CVGeneratorService:
                 sanitized_sections.append(copy.deepcopy(base_sec))
                 continue
 
+            display_title = _localize_section_title(base_sec.get("title"), sec_type, "pl")
+
             matching_tailored: dict[str, Any] | None = None
             for t_sec in tailored_sections:
                 if isinstance(t_sec, dict) and str(t_sec.get("id") or t_sec.get("type")) == sec_id:
@@ -1478,6 +1673,15 @@ class CVGeneratorService:
                     break
 
             if not matching_tailored:
+                if warnings_out is not None:
+                    warnings_out.append(
+                        _build_section_fallback_warning(
+                            sec_id,
+                            display_title,
+                            "missing_from_llm",
+                            source_label,
+                        )
+                    )
                 if sec_type == "projects":
                     sanitized_sections.append(
                         _ground_projects(
@@ -1498,10 +1702,16 @@ class CVGeneratorService:
                 sanitized_sections.append(fallback_sec)
                 continue
 
+            fallback_flag: list[bool] = []
             if sec_type in ("summary", "clause"):
                 sanitized_sections.append(
                     _ground_summary_or_clause(
-                        base_sec, matching_tailored, sec_type, company, target_language
+                        base_sec,
+                        matching_tailored,
+                        sec_type,
+                        company,
+                        target_language,
+                        fallback_flag=fallback_flag,
                     )
                 )
             elif sec_type == "skills":
@@ -1511,11 +1721,18 @@ class CVGeneratorService:
                         matching_tailored,
                         target_language,
                         all_baseline_sections=baseline_sections,
+                        fallback_flag=fallback_flag,
                     )
                 )
             elif sec_type == "experience":
                 sanitized_sections.append(
-                    _ground_experience(base_sec, matching_tailored, company, target_language)
+                    _ground_experience(
+                        base_sec,
+                        matching_tailored,
+                        company,
+                        target_language,
+                        fallback_flag=fallback_flag,
+                    )
                 )
             elif sec_type == "projects":
                 sanitized_sections.append(
@@ -1526,6 +1743,7 @@ class CVGeneratorService:
                         custom_instructions=custom_instructions,
                         job=job,
                         max_projects=max_projects,
+                        fallback_flag=fallback_flag,
                     )
                 )
             elif sec_type == "education":
@@ -1534,7 +1752,12 @@ class CVGeneratorService:
                 )
             elif sec_type == "certificates":
                 sanitized_sections.append(
-                    _ground_certificates(base_sec, matching_tailored, target_language)
+                    _ground_certificates(
+                        base_sec,
+                        matching_tailored,
+                        target_language,
+                        fallback_flag=fallback_flag,
+                    )
                 )
             elif sec_type == "languages":
                 sanitized_sections.append(
@@ -1543,16 +1766,40 @@ class CVGeneratorService:
             elif sec_type in ("trainings", "achievements"):
                 sanitized_sections.append(
                     _ground_trainings_or_achievements(
-                        base_sec, matching_tailored, sec_type, target_language
+                        base_sec,
+                        matching_tailored,
+                        sec_type,
+                        target_language,
+                        fallback_flag=fallback_flag,
                     )
                 )
             elif sec_type == "interests":
                 sanitized_sections.append(
-                    _ground_interests(base_sec, matching_tailored, target_language)
+                    _ground_interests(
+                        base_sec,
+                        matching_tailored,
+                        target_language,
+                        fallback_flag=fallback_flag,
+                    )
                 )
             else:
                 sanitized_sections.append(
-                    _ground_custom(base_sec, matching_tailored, target_language)
+                    _ground_custom(
+                        base_sec,
+                        matching_tailored,
+                        target_language,
+                        fallback_flag=fallback_flag,
+                    )
+                )
+
+            if fallback_flag and warnings_out is not None:
+                warnings_out.append(
+                    _build_section_fallback_warning(
+                        sec_id,
+                        display_title,
+                        "empty_or_invalid_output",
+                        source_label,
+                    )
                 )
 
         return sanitized_sections
@@ -1703,7 +1950,9 @@ class CVGeneratorService:
         )
 
         # 5. Invoke LLM when AI sections are present, with resilient deterministic fallback
+        source_label = "presetu bazowego" if request.preset_id else "bazy wiedzy"
         used_fallback = False
+        used_fallback_reason: CVSectionFallbackReason | None = None
         tailored_data: dict[str, Any]
         dynamic_schema = _build_dynamic_cv_generation_schema(ai_sections)
         effective_ctx = await llm_client.get_effective_context_window(
@@ -1755,6 +2004,7 @@ class CVGeneratorService:
                         job.id,
                     )
                     used_fallback = True
+                    used_fallback_reason = "llm_error"
                     tailored_data = copy.deepcopy(deterministic_fallback)
                 else:
                     tailored_data = copy.deepcopy(llm_res)
@@ -1765,11 +2015,13 @@ class CVGeneratorService:
                     llm_err,
                 )
                 used_fallback = True
+                used_fallback_reason = "llm_error"
                 tailored_data = copy.deepcopy(deterministic_fallback)
         else:
             tailored_data = copy.deepcopy(deterministic_fallback)
 
         # 6. Programmatic Grounding Guardrail & pre-commit Pydantic validation
+        section_warnings: list[CVSectionFallbackWarning] = []
         tailored_data["sections"] = self._sanitize_and_ground_tailored_sections(
             active_sections,
             tailored_data.get("sections", []),
@@ -1779,6 +2031,8 @@ class CVGeneratorService:
             target_language=request.language,
             custom_instructions=request.custom_instructions,
             max_projects=project_budget,
+            warnings_out=None if used_fallback else section_warnings,
+            source_label=source_label,
         )
 
         llm_job_title = tailored_data.get("job_title")
@@ -1804,6 +2058,8 @@ class CVGeneratorService:
                 val_err,
             )
             used_fallback = True
+            used_fallback_reason = "validation_error"
+            section_warnings = []
             fallback_copy = copy.deepcopy(deterministic_fallback)
             fallback_copy["sections"] = self._sanitize_and_ground_tailored_sections(
                 active_sections,
@@ -1814,6 +2070,7 @@ class CVGeneratorService:
                 target_language=request.language,
                 custom_instructions=request.custom_instructions,
                 max_projects=project_budget,
+                source_label=source_label,
             )
             fallback_copy["full_name"] = full_name
             fallback_copy["job_title"] = baseline_payload.get("job_title") or job.role_title
@@ -1822,6 +2079,24 @@ class CVGeneratorService:
             if "styling" in baseline_payload:
                 fallback_copy["styling"] = baseline_payload["styling"]
             validated_layout = CVLayoutSchema.model_validate(fallback_copy)
+
+        if used_fallback and ai_sections:
+            fallback_reason = used_fallback_reason or "llm_error"
+            generation_warnings: list[CVSectionFallbackWarning] = [
+                _build_section_fallback_warning(
+                    str(sec.get("id") or sec.get("type") or ""),
+                    _localize_section_title(
+                        sec.get("title"),
+                        str(sec.get("type") or sec.get("id") or ""),
+                        "pl",
+                    ),
+                    fallback_reason,
+                    source_label,
+                )
+                for sec in ai_sections
+            ]
+        else:
+            generation_warnings = section_warnings
 
         # 6b. Typst Page-Budget Feedback Loop (optional 1-pass compression)
         page_count = self._compile_page_count(validated_layout)
@@ -1917,6 +2192,10 @@ class CVGeneratorService:
             summary_parts.append(f'Instrukcja: "{snippet}"')
         if used_fallback:
             summary_parts.append("[Tryb awaryjny — bez AI]")
+        elif generation_warnings:
+            summary_parts.append(
+                f"[Częściowy fallback: {len(generation_warnings)} sekcji z {source_label}]"
+            )
         change_summary = " | ".join(summary_parts)
 
         cv_version = CVVersion(
@@ -1926,6 +2205,7 @@ class CVGeneratorService:
             is_active=True,
             language=request.language,
             layout_schema=layout_dump,
+            generation_warnings=[w.model_dump(mode="json") for w in generation_warnings],
             change_summary=change_summary,
         )
 
@@ -2180,7 +2460,15 @@ class CVGeneratorService:
                 original_block,
                 *(sec for sec in cand_sections if isinstance(sec, dict)),
             ]
-            if target_type == "skills":
+            if target_type == "summary":
+                candidate_block = _ground_summary_or_clause(
+                    original_block,
+                    candidate_block,
+                    "summary",
+                    job_company,
+                    target_language,
+                )
+            elif target_type == "skills":
                 candidate_block = _ground_skills(
                     original_block,
                     candidate_block,
@@ -2228,8 +2516,45 @@ class CVGeneratorService:
                     original_block, candidate_block, target_language
                 )
             elif target_type == "certificates":
+                merged_cert_base = copy.deepcopy(original_block)
+                if kb_matching_base and isinstance(kb_matching_base.get("items"), list):
+                    existing_certs = {
+                        str(c.get("name") or "").strip().lower()
+                        for c in (merged_cert_base.get("items") or [])
+                        if isinstance(c, dict)
+                    }
+                    extra_certs = [
+                        copy.deepcopy(c)
+                        for c in kb_matching_base["items"]
+                        if isinstance(c, dict)
+                        and str(c.get("name") or "").strip().lower() not in existing_certs
+                    ]
+                    merged_cert_base["items"] = (
+                        list(merged_cert_base.get("items") or []) + extra_certs
+                    )
                 candidate_block = _ground_certificates(
-                    original_block, candidate_block, target_language
+                    merged_cert_base, candidate_block, target_language
+                )
+            elif target_type in ("trainings", "achievements"):
+                key_field = "name" if target_type == "trainings" else "title"
+                merged_entry_base = copy.deepcopy(original_block)
+                if kb_matching_base and isinstance(kb_matching_base.get("items"), list):
+                    existing_keys = {
+                        str(e.get(key_field) or "").strip().lower()
+                        for e in (merged_entry_base.get("items") or [])
+                        if isinstance(e, dict)
+                    }
+                    extra_entries = [
+                        copy.deepcopy(e)
+                        for e in kb_matching_base["items"]
+                        if isinstance(e, dict)
+                        and str(e.get(key_field) or "").strip().lower() not in existing_keys
+                    ]
+                    merged_entry_base["items"] = (
+                        list(merged_entry_base.get("items") or []) + extra_entries
+                    )
+                candidate_block = _ground_trainings_or_achievements(
+                    merged_entry_base, candidate_block, target_type, target_language
                 )
             elif target_type == "languages":
                 candidate_block = _ground_languages(
@@ -2264,6 +2589,15 @@ class CVGeneratorService:
             cv_version.layout_schema = layout
             cv_version.change_summary = f"Refined block '{block_id}'"
             flag_modified(cv_version, "layout_schema")
+            if isinstance(cv_version.generation_warnings, list) and cv_version.generation_warnings:
+                remaining_warnings = [
+                    w
+                    for w in cv_version.generation_warnings
+                    if not (isinstance(w, dict) and str(w.get("section_id") or "") == block_id)
+                ]
+                if len(remaining_warnings) != len(cv_version.generation_warnings):
+                    cv_version.generation_warnings = remaining_warnings
+                    flag_modified(cv_version, "generation_warnings")
             await db.commit()
             await db.refresh(cv_version)
             applied = True

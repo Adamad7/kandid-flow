@@ -89,7 +89,9 @@ export const JobCVEditor: React.FC<JobCVEditorProps> = ({
     async (layoutSchema: CVLayoutSchema) => {
       const updateData: CVVersionUpdate = {
         layout_schema: layoutSchema,
-        change_summary: `Zmiany w wersji v${currentVersion.version_number}`,
+        change_summary:
+          currentVersion.change_summary ||
+          `Zmiany w wersji v${currentVersion.version_number}`,
       };
 
       const updated = await api.cv.updateVersion(currentVersion.id, updateData);
@@ -99,7 +101,11 @@ export const JobCVEditor: React.FC<JobCVEditorProps> = ({
       );
       return true;
     },
-    [currentVersion.id, currentVersion.version_number]
+    [
+      currentVersion.id,
+      currentVersion.version_number,
+      currentVersion.change_summary,
+    ]
   );
 
   const handleRefineBlock = useCallback(
@@ -234,6 +240,7 @@ export const JobCVEditor: React.FC<JobCVEditorProps> = ({
         onSave={handleSave}
         onRefineBlock={handleRefineBlock}
         onRunVisualAudit={handleRunVisualAudit}
+        generationWarnings={currentVersion.generation_warnings ?? []}
       />
 
       <Modal

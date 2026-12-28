@@ -18,6 +18,7 @@ import {
   Save,
   Check,
   AlertCircle,
+  AlertTriangle,
   FileText,
   Palette,
   Plus,
@@ -36,6 +37,7 @@ import type {
   CVLayoutSchema,
   CVRefineBlockResponse,
   CVRefineTurn,
+  CVSectionFallbackWarning,
   CVVisualAuditResponse,
   CandidateContactInfo,
   SummarySectionBlock,
@@ -159,6 +161,8 @@ export interface CVEditorProps {
   ) => Promise<CVRefineBlockResponse>;
   /** Optional multimodal PDF recruiter audit handler */
   onRunVisualAudit?: (layoutSchema: CVLayoutSchema) => Promise<CVVisualAuditResponse>;
+  /** Optional list of AI sections that fell back to baseline knowledge base or preset */
+  generationWarnings?: CVSectionFallbackWarning[];
   /** Allow removing any section, not just custom ones (default: true) */
   allowRemoveAnySection?: boolean;
   /** Optional async candidate identity prefill (applied once if user hasn't edited header yet) */
@@ -184,10 +188,12 @@ export const CVEditor: React.FC<CVEditorProps> = ({
   onSave,
   onRefineBlock,
   onRunVisualAudit,
+  generationWarnings = [],
   allowRemoveAnySection = true,
   prefillCandidate,
 }) => {
   const toast = useToast();
+  const [isFallbackAlertDismissed, setIsFallbackAlertDismissed] = useState(false);
 
   // Core Layout Schema State
   const [layoutSchema, setLayoutSchema] = useState<CVLayoutSchema>(() =>
@@ -1370,6 +1376,83 @@ export const CVEditor: React.FC<CVEditorProps> = ({
             />
           ) : (
             <>
+              {/* AI Generation Fallback Warning Alert */}
+              {generationWarnings.length > 0 && !isFallbackAlertDismissed && (
+                <div
+                  role="alert"
+                  className="rounded-2xl border border-amber-200/90 dark:border-transparent bg-amber-50/95 dark:bg-amber-950/35 p-5 space-y-3 text-amber-950 dark:text-amber-100 transition-colors"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                      <div className="space-y-0.5 min-w-0">
+                        <h3 className="text-xs font-bold text-amber-950 dark:text-amber-100">
+                          {generationWarnings.every(
+                            (w) =>
+                              w.reason === "llm_error" ||
+                              w.reason === "validation_error"
+                          )
+                            ? "Model AI nie wygenerował wybranych sekcji CV"
+                            : "Część sekcji nie została wygenerowana przez AI"}
+                        </h3>
+                        <p className="text-[11px] leading-relaxed text-amber-800 dark:text-amber-200/85">
+                          Dla poniższych sekcji w zastępstwie użyto danych z bazy wiedzy
+                          lub presetu bazowego. Możesz je teraz poprawić ręcznie albo
+                          dogenerować z AI.
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setIsFallbackAlertDismissed(true)}
+                      aria-label="Zamknij ostrzeżenie"
+                      title="Zamknij ostrzeżenie"
+                      className="p-1 rounded-lg text-amber-700 hover:text-amber-950 hover:bg-amber-200/60 dark:text-amber-300 dark:hover:text-amber-100 dark:hover:bg-amber-900/50 transition-colors shrink-0 cursor-pointer outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/40"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+
+                  <ul className="divide-y divide-amber-200/70 dark:divide-amber-800/40 border-t border-amber-200/70 dark:border-amber-800/40">
+                    {generationWarnings.map((warning) => {
+                      const matchingSection = layoutSchema.sections.find(
+                        (s) => s.id === warning.section_id
+                      );
+                      const canQuickRefine =
+                        Boolean(onRefineBlock) &&
+                        Boolean(matchingSection) &&
+                        matchingSection?.type !== "clause";
+
+                      return (
+                        <li
+                          key={warning.section_id}
+                          className="py-2.5 first:pt-2.5 last:pb-0 flex flex-wrap items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <div className="text-xs font-semibold text-amber-950 dark:text-amber-100">
+                              {warning.section_title}
+                            </div>
+                            <p className="text-[11px] leading-snug text-amber-800/95 dark:text-amber-200/80">
+                              {warning.message}
+                            </p>
+                          </div>
+                          {canQuickRefine && (
+                            <button
+                              type="button"
+                              onClick={() => openRefineModal(warning.section_id)}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-white border border-amber-300/80 text-amber-900 hover:bg-amber-100/80 dark:bg-amber-900/50 dark:border-transparent dark:text-amber-100 dark:hover:bg-amber-800/70 transition-colors shrink-0 cursor-pointer outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
+                            >
+                              <Sparkles className="h-3.5 w-3.5 text-amber-600 dark:text-amber-300 shrink-0" />
+                              <span>Wygeneruj z AI</span>
+                            </button>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+
               {/* Candidate Full Name and Contact Info (Memoized) */}
               <CVHeaderCard
                 fullName={layoutSchema.full_name}

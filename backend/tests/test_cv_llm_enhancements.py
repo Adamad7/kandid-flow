@@ -12,9 +12,17 @@ from httpx import AsyncClient
 from app.models.job import JobOffer
 from app.services.cv_generator import (
     _build_dynamic_cv_generation_schema,
+    _ground_certificates,
     _ground_skills,
+    _ground_summary_or_clause,
+    _ground_trainings_or_achievements,
+    _sanitize_summary_text,
 )
-from app.services.cv_prompts import build_cv_generation_user_prompt
+from app.services.cv_prompts import (
+    build_block_refinement_prompts,
+    build_cv_generation_system_prompt,
+    build_cv_generation_user_prompt,
+)
 
 
 def test_dynamic_cv_generation_schema_has_no_defs_or_refs_and_omits_match_report() -> None:
@@ -418,3 +426,314 @@ async def test_preview_section_only_renders_only_target_section_without_header(
     assert "<svg" in svg
     assert "kf-target:header:full_name" not in svg
     assert "kf-target:section-title:" not in svg
+
+
+def test_summary_prompt_rules_and_dash_sanitization() -> None:
+    """Prompts enforce anti-slop/no-em-dash summary rules and sanitizer removes long dashes."""
+    sys_pl = build_cv_generation_system_prompt(
+        None,
+        target_language="pl",
+        ai_section_ids=["summary", "certificates", "trainings"],
+        tailoring_mode="full",
+    )
+    assert "ZAKAZ DŁUGICH MYŚLNIKÓW" in sys_pl
+    assert "Słabo (summary)" in sys_pl
+    assert "Dobrze (summary)" in sys_pl
+    assert "SELEKCJA I KOLEJNOŚĆ ('certificates', 'trainings')" in sys_pl
+
+    # Even with a custom system prompt, technical contract enforces summary rules
+    sys_custom = build_cv_generation_system_prompt(
+        "Własny prompt testowy.",
+        target_language="en",
+        ai_section_ids=["summary"],
+        tailoring_mode="full",
+    )
+    assert "JAKOŚĆ SEKCJI 'summary'" in sys_custom
+    assert "Weak (summary)" in sys_custom
+
+    ref_sys, _ = build_block_refinement_prompts(
+        target_language="pl",
+        job_role="Trainee AI Engineer",
+        job_company="AXA",
+        job_structured={},
+        job_desc="Python FastAPI",
+        cand_name="Jan Kowalski",
+        cand_sections=[],
+        other_cv_sections=[],
+        target_block={"id": "summary", "type": "summary", "title": "O mnie", "content": "Test"},
+        instruction="Popraw",
+    )
+    assert "długich myślników" in ref_sys.lower()
+
+    sanitized = _sanitize_summary_text(
+        "Buduję narzędzia w Pythonie — z walidacją Pydantic – w 2–3 krokach."
+    )
+    assert "\u2014" not in sanitized
+    assert "\u2013" not in sanitized
+    assert "2-3" in sanitized
+    assert sanitized == "Buduję narzędzia w Pythonie, z walidacją Pydantic, w 2-3 krokach."
+
+    fb_flag: list[bool] = []
+    grounded = _ground_summary_or_clause(
+        {"id": "summary", "type": "summary", "title": "O mnie", "content": "Bazowy opis"},
+        {"id": "summary", "type": "summary", "title": "O mnie", "content": "   "},
+        "summary",
+        "AXA",
+        "pl",
+        fallback_flag=fb_flag,
+    )
+    assert grounded["content"] == "Bazowy opis"
+    assert fb_flag == [True]
+
+
+def test_ground_certificates_reorders_filters_and_rejects_hallucinations() -> None:
+    """_ground_certificates keeps AI selection and order in PL/EN while rejecting hallucinations."""
+    base_sec: dict[str, Any] = {
+        "id": "certificates",
+        "type": "certificates",
+        "title": "Certyfikaty",
+        "items": [
+            {"name": "CCNA Introduction", "issuer": "Cisco", "issue_date": "2020-06"},
+            {"name": "Umiejętności Jutra AI 3.0", "issuer": "Google", "issue_date": "2026-06"},
+            {"name": "LanguageCert C2", "issuer": "LanguageCert", "issue_date": "2022-11"},
+        ],
+    }
+    tailored: dict[str, Any] = {
+        "id": "certificates",
+        "type": "certificates",
+        "title": "Certyfikaty",
+        "items": [
+            {"name": "Umiejętności Jutra AI 3.0", "issuer": "Google", "issue_date": "2026-06"},
+            {"name": "Fake AWS Architect", "issuer": "AWS", "issue_date": "2026-01"},
+            {"name": "LanguageCert C2", "issuer": "LanguageCert", "issue_date": "2022-11"},
+        ],
+    }
+    fb_ok: list[bool] = []
+    grounded = _ground_certificates(base_sec, tailored, "pl", fallback_flag=fb_ok)
+    assert [c["name"] for c in grounded["items"]] == [
+        "Umiejętności Jutra AI 3.0",
+        "LanguageCert C2",
+    ]
+    assert fb_ok == []
+
+    # When LLM returns only hallucinated items, fall back to baseline and signal fallback_flag
+    fb_empty: list[bool] = []
+    grounded_fb = _ground_certificates(
+        base_sec,
+        {"id": "certificates", "items": [{"name": "Wymyślony certyfikat", "issuer": "X"}]},
+        "pl",
+        fallback_flag=fb_empty,
+    )
+    assert len(grounded_fb["items"]) == 3
+    assert fb_empty == [True]
+
+
+def test_ground_trainings_and_achievements_reorders_filters_and_preserves_descriptions() -> None:
+    """_ground_trainings_or_achievements respects AI order & subset and signals fallback."""
+    base_trainings: dict[str, Any] = {
+        "id": "trainings",
+        "type": "trainings",
+        "title": "Szkolenia",
+        "items": [
+            {"name": "Bezpieczeństwo Windows", "organizer": "CYBER_MIL", "date": "2024-12"},
+            {
+                "name": "Warsztaty: Bielik w architekturach RAG",
+                "organizer": "Community",
+                "date": "2026-04",
+                "description": "",
+            },
+        ],
+    }
+    tailored_trainings: dict[str, Any] = {
+        "id": "trainings",
+        "type": "trainings",
+        "title": "Szkolenia",
+        "items": [
+            {
+                "name": "Warsztaty: Bielik w architekturach RAG",
+                "organizer": "Community",
+                "date": "2026-04",
+                "description": "Praktyczne budowanie pipeline RAG z polskim modelem LLM.",
+            },
+            {"name": "Wymyślony kurs ML", "organizer": "FakeOrg", "date": "2025-01"},
+        ],
+    }
+    fb_ok: list[bool] = []
+    grounded = _ground_trainings_or_achievements(
+        base_trainings, tailored_trainings, "trainings", "pl", fallback_flag=fb_ok
+    )
+    assert len(grounded["items"]) == 1
+    assert grounded["items"][0]["name"] == "Warsztaty: Bielik w architekturach RAG"
+    assert grounded["items"][0]["description"].startswith("Praktyczne budowanie")
+    assert fb_ok == []
+
+    fb_empty: list[bool] = []
+    grounded_fb = _ground_trainings_or_achievements(
+        base_trainings, {"id": "trainings", "items": []}, "trainings", "pl", fallback_flag=fb_empty
+    )
+    assert len(grounded_fb["items"]) == 2
+    assert fb_empty == [True]
+
+
+@pytest.mark.asyncio
+async def test_generate_cv_reports_partial_and_full_fallback_warnings_and_clears_on_refine(
+    async_client: AsyncClient,
+    sample_job_offer: JobOffer,
+) -> None:
+    """POST /api/v1/cv/generate records partial/full fallback warnings and clears on refine."""
+    job = sample_job_offer
+
+    preset_res = await async_client.post(
+        "/api/v1/presets",
+        json={
+            "title": "Fallback Test Preset",
+            "language": "pl",
+            "layout_schema": {
+                "language": "pl",
+                "sections": [
+                    {
+                        "id": "summary",
+                        "type": "summary",
+                        "title": "O mnie",
+                        "content": "Bazowe podsumowanie kandydata.",
+                    },
+                    {
+                        "id": "skills",
+                        "type": "skills",
+                        "title": "Umiejętności",
+                        "items": [{"category": "Backend", "skills": ["Python", "FastAPI"]}],
+                    },
+                    {
+                        "id": "certificates",
+                        "type": "certificates",
+                        "title": "Certyfikaty",
+                        "items": [
+                            {
+                                "name": "Umiejętności Jutra AI 3.0",
+                                "issuer": "Google",
+                                "issue_date": "2026-06",
+                            }
+                        ],
+                    },
+                    {
+                        "id": "education",
+                        "type": "education",
+                        "title": "Edukacja",
+                        "items": [
+                            {
+                                "institution": "Politechnika",
+                                "degree": "Inż.",
+                                "field_of_study": "Informatyka",
+                            }
+                        ],
+                    },
+                ],
+            },
+        },
+    )
+    assert preset_res.status_code == 201
+    preset_id = preset_res.json()["id"]
+
+    try:
+        # 1. Partial fallback: em-dash summary, missing skills, hallucinated certificates
+        partial_llm_output = {
+            "job_title": "Trainee AI Engineer",
+            "sections": [
+                {
+                    "id": "summary",
+                    "type": "summary",
+                    "title": "O mnie",
+                    "content": "Tworzę narzędzia w Pythonie — wspieram automatyzację AI.",
+                },
+                {
+                    "id": "certificates",
+                    "type": "certificates",
+                    "title": "Certyfikaty",
+                    "items": [{"name": "Wymyślony Certyfikat", "issuer": "Fake"}],
+                },
+            ],
+        }
+        with patch(
+            "app.services.cv_generator.llm_client.generate_json",
+            AsyncMock(return_value=partial_llm_output),
+        ):
+            gen_partial = await async_client.post(
+                "/api/v1/cv/generate",
+                json={
+                    "job_offer_id": str(job.id),
+                    "preset_id": preset_id,
+                    "language": "pl",
+                    "sections": [
+                        {"id": "summary", "mode": "ai"},
+                        {"id": "skills", "mode": "ai"},
+                        {"id": "certificates", "mode": "ai"},
+                        {"id": "education", "mode": "raw"},
+                    ],
+                },
+            )
+
+        assert gen_partial.status_code == 201
+        v1 = gen_partial.json()
+        summary_sec = next(s for s in v1["layout_schema"]["sections"] if s["id"] == "summary")
+        assert "\u2014" not in summary_sec["content"]
+        assert "Pythonie, wspieram automatyzację AI." in summary_sec["content"]
+
+        warnings_by_id = {w["section_id"]: w for w in v1["generation_warnings"]}
+        assert set(warnings_by_id.keys()) == {"skills", "certificates"}
+        assert warnings_by_id["skills"]["reason"] == "missing_from_llm"
+        assert warnings_by_id["certificates"]["reason"] == "empty_or_invalid_output"
+        assert "presetu bazowego" in warnings_by_id["skills"]["message"]
+
+        # Persisted in DB
+        get_v1 = await async_client.get(f"/api/v1/cv/{v1['id']}")
+        assert get_v1.status_code == 200
+        assert len(get_v1.json()["generation_warnings"]) == 2
+
+        # Refining 'skills' clears only the 'skills' warning
+        refine_output = {
+            "change_explanation": "Uporządkowano umiejętności pod ofertę.",
+            "block": {
+                "id": "skills",
+                "type": "skills",
+                "title": "Umiejętności",
+                "items": [{"category": "Backend", "skills": ["Python", "FastAPI"]}],
+            },
+        }
+        with patch(
+            "app.services.cv_generator.llm_client.generate_json",
+            AsyncMock(return_value=refine_output),
+        ):
+            ref_res = await async_client.post(
+                f"/api/v1/cv/{v1['id']}/refine-block",
+                json={"block_id": "skills", "instruction": "Uporządkuj pod Python i FastAPI"},
+            )
+        assert ref_res.status_code == 200
+        remaining = ref_res.json()["version"]["generation_warnings"]
+        assert [w["section_id"] for w in remaining] == ["certificates"]
+
+        # 2. Full LLM error fallback: warns for every AI section, excludes raw section
+        with patch(
+            "app.services.cv_generator.llm_client.generate_json",
+            AsyncMock(side_effect=RuntimeError("LLM timeout")),
+        ):
+            gen_full_fb = await async_client.post(
+                "/api/v1/cv/generate",
+                json={
+                    "job_offer_id": str(job.id),
+                    "preset_id": preset_id,
+                    "language": "pl",
+                    "sections": [
+                        {"id": "summary", "mode": "ai"},
+                        {"id": "skills", "mode": "ai"},
+                        {"id": "education", "mode": "raw"},
+                    ],
+                },
+            )
+        assert gen_full_fb.status_code == 201
+        v2 = gen_full_fb.json()
+        v2_warnings = {w["section_id"]: w for w in v2["generation_warnings"]}
+        assert set(v2_warnings.keys()) == {"summary", "skills"}
+        assert "education" not in v2_warnings
+        assert all(w["reason"] == "llm_error" for w in v2_warnings.values())
+    finally:
+        await async_client.delete(f"/api/v1/presets/{preset_id}")

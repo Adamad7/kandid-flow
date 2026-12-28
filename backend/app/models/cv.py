@@ -66,6 +66,12 @@ class CVVersion(Base):
         default=dict,
         server_default=text("'{}'::jsonb"),
     )
+    generation_warnings: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=list,
+        server_default=text("'[]'::jsonb"),
+    )
     change_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

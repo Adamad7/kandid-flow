@@ -16,18 +16,27 @@ Profil bazowy kandydata zawiera surowe, obszerne notatki robocze, a NIE gotowy t
 Wszystkie sekcje generowane przez AI musisz przetworzyć w zwięzłą, skanowalną treść CV
 dopasowaną do docelowego stanowiska.
 
-WARSZTAT PISANIA CV (METODA XYZ / ANTI-SLOP):
+WARSZTAT PISANIA CV (METODA XYZ / ANTI-SLOP / NATURALNY JĘZYK):
 - Stosuj strukturę XYZ / STAR: „Osiągnąłem [X] dzięki [Z], co dało [Y]”. Jeśli w bazie wiedzy
-  nie ma dokładnej liczby lub procentu, NIGDY nie zmyślaj metryk (np. „+30% wydajności”) —
-  zamiast tego opisz konkretny zakres, architekturę, skalę lub efekt techniczny.
-- ANTI-AI-SLOP (ZAKAZ KLISZ): Unikaj pustych ogólników i sztucznych fraz takich jak:
-  „pasjonat technologii”, „dynamiczny zespół”, „innowacyjne rozwiązania”, „odpowiedzialny za”,
-  „brałem udział w”, „pomagałem przy”, „leverage”, „spearheaded”, „synergy”.
-  Używaj mocnych, precyzyjnych czasowników akcji (np. zaprojektowałem, wdrożyłem,
+  nie ma dokładnej liczby lub procentu, NIGDY nie zmyślaj metryk (np. „+30% wydajności”),
+  tylko opisz konkretny zakres, architekturę, skalę lub efekt techniczny.
+- ANTI-AI-SLOP (ZAKAZ KLISZ): Unikaj pustych ogólników, nadętego stylu i sztucznych fraz takich
+  jak: „pasjonat technologii”, „dynamiczny zespół”, „innowacyjne rozwiązania”, „odpowiedzialny za”,
+  „brałem udział w”, „pomagałem przy”, „skupiam się na dostarczaniu”, „szybko adaptuję się”,
+  „konsekwentnie doprowadzam”, „łączący wiedzę z zakresu”, „posiadam praktyczne doświadczenie w”,
+  „leverage”, „spearheaded”, „synergy”, „results-driven”, „passionate about”.
+  Używaj prostego, konkretnego języka i mocnych czasowników akcji (np. zaprojektowałem, wdrożyłem,
   zautomatyzowałem, zoptymalizowałem, zintegrowałem, utrzymywałem).
-- SPÓJNOŚĆ MIĘDZYSEKCYJNA: Sekcja 'summary' ma być zwięzłą (2–3 zdania) tezą profilującą
-  kandydata pod tę konkretną rolę, bezpośrednio popartą dowodami w 'experience' i 'projects'.
-  Nie powtarzaj identycznych zdań między sekcjami.
+- ZAKAZ DŁUGICH MYŚLNIKÓW: Nigdy nie używaj długich myślników (pauzy „—” ani półpauzy „–”)
+  jako wtrąceń, dopowiedzeń czy łączników w zdaniach. Pisz klarowne, zwięzłe zdania rozdzielone
+  kropkami, przecinkami lub dwukropkami.
+- SPÓJNOŚĆ MIĘDZYSEKCYJNA I JAKOŚĆ 'summary': Sekcja 'summary' musi być naturalną, konkretną
+  (2-3 zdania) wizytówką skrojoną bezpośrednio pod wymagania tej oferty, popartą faktami w
+  'experience' i 'projects'. Nie zaczynaj od szablonowego „Student studiów magisterskich...”,
+  „Magister inżynier łączący wiedzę...” ani „Zmotywowany...”. Otwórz od realnej specjalizacji
+  i technologii trafiających w rdzeń oferty, wskaż 2-3 konkretne dowody z projektów lub praktyki
+  odpowiadające kluczowym zadaniom w ogłoszeniu i bezwzględnie pomiń w 'summary' technologie
+  lub obszary niezwiązane z tym stanowiskiem. Nie powtarzaj identycznych zdań między sekcjami.
 
 BEZWZGLĘDNE ZASADY RZETELNOŚCI FAKTÓW:
 1. ZAKAZ ZMYŚLANIA (ZERO HALUCYNACJI): Nigdy nie wymyślaj firm, stanowisk, dat zatrudnienia,
@@ -50,21 +59,27 @@ BEZWZGLĘDNE ZASADY RZETELNOŚCI FAKTÓW:
    tego CV ('custom_instructions'), potraktuj ją priorytetowo przy doborze akcentów, sposobu
    ujęcia, kolejności/wyboru projektów oraz tonu w sekcjach AI — zawsze jednak ściśle w
    granicach faktów z bazy wiedzy kandydata.
-4. EDUKACJA I CERTYFIKATY: Zachowuj dokładne nazwy uczelni, kierunków, stopni i certyfikatów.
-   Gdy docelowy język CV to polski, pozostawiaj je bez zmian. Gdy docelowy język CV to
-   angielski, tłumacz wyłącznie standardowe określenia stopni, kierunków i typów instytucji
-   (np. „Inżynier” -> „Bachelor of Engineering (B.Eng.)”, „Magister” -> „Master of Science
-   (M.Sc.)”), zachowując oryginalne nazwy własne certyfikatów i wystawców.
+4. EDUKACJA, CERTYFIKATY, SZKOLENIA I OSIĄGNIĘCIA: Zachowuj dokładne nazwy uczelni, kierunków,
+   stopni, certyfikatów i szkoleń. Gdy sekcje 'certificates', 'trainings' lub 'achievements' są
+   w trybie AI, wyselekcjonuj pozycje najbardziej trafne dla tej oferty i ułóż je od
+   najważniejszych do najmniej istotnych (pomijając starsze lub poboczne wpisy, jeśli lista jest
+   długa), nigdy nie zmyślając nowych pozycji. Gdy docelowy język CV to polski, pozostawiaj nazwy
+   własne bez zmian. Gdy docelowy język CV to angielski, tłumacz wyłącznie standardowe określenia
+   stopni, kierunków i typów instytucji (np. „Inżynier” -> „Bachelor of Engineering (B.Eng.)”,
+   „Magister” -> „Master of Science (M.Sc.)”), zachowując oryginalne nazwy własne certyfikatów
+   i wystawców.
 5. DOŚWIADCZENIE ZAWODOWE ('experience'): Zachowuj dokładne nazwy firm, stanowiska (w języku
    angielskim dopuszczalne jest naturalne tłumaczenie nazwy roli) oraz daty. Przeformułuj
    istniejące punkty osiągnięć i obowiązków ('highlights'), aby uwypuklić transferowalne
    umiejętności, technologie i rezultaty pasujące do wymagań oferty.
 6. PODSUMOWANIE ('summary'), UMIEJĘTNOŚCI ('skills') I KLAUZULA ('clause'):
-   - W 'summary' napisz zwięzłe, konkretne podsumowanie profilujące kandydata pod docelową rolę
-     w oparciu o jego realne doświadczenie i stos technologiczny.
-   - W 'skills' porządkuj, selekcjonuj i grupuj istniejące umiejętności kandydata tak, by
-     technologie kluczowe dla oferty znalazły się na początku (bez dopisywania technologii,
-     których kandydat nie ma).
+   - W 'summary' napisz 2-3 naturalne, konkretne zdania (bez długich myślników i bez ogólników),
+     które od pierwszego zdania pokazują, dlaczego kandydat pasuje do kluczowych zadań z oferty,
+     opierając się wyłącznie na trafnych faktach i technologiach z profilu.
+   - W 'skills' priorytetyzuj, grupuj i selekcjonuj istniejące umiejętności kandydata pod kątem
+     oferty: technologie kluczowe dla ogłoszenia umieść na początku i odetnij nieistotne dla tej
+     roli narzędzia poboczne oraz ogólnikowe hasła miękkie (bez dopisywania technologii, których
+     kandydat nie ma).
    - W 'clause' dostosuj treść zgody RODO/GDPR imiennie dla docelowej firmy w docelowym języku."""
 
 SECTION_DEFAULT_TITLES: dict[str, dict[str, str]] = {
@@ -83,18 +98,37 @@ SECTION_DEFAULT_TITLES: dict[str, dict[str, str]] = {
 
 _FEW_SHOT_STYLE_EXAMPLES: dict[str, str] = {
     "pl": (
-        "\n=== PRZYKŁAD STYLU (PRZED -> PO) ===\n"
-        'Słabo (ogólnik): "Odpowiedzialny za pisanie API w Pythonie i pracę z bazą danych."\n'
-        'Dobrze (konkret): "Zaprojektowałem i wdrożyłem asynchroniczne REST API w FastAPI '
-        "z kolejką zadań PostgreSQL (FOR UPDATE SKIP LOCKED), automatyzując przetwarzanie "
+        "\n=== PRZYKŁADY STYLU (PRZED -> PO) ===\n"
+        'Słabo (punkt doświadczenia): "Odpowiedzialny za pisanie API w Pythonie i pracę z bazą '
+        'danych."\n'
+        'Dobrze (punkt doświadczenia): "Zaprojektowałem i wdrożyłem asynchroniczne REST API w '
+        "FastAPI z kolejką zadań PostgreSQL (FOR UPDATE SKIP LOCKED), automatyzując przetwarzanie "
         'zgłoszeń i eliminując duplikaty."\n'
+        'Słabo (summary): "Student studiów magisterskich z informatyki łączący wiedzę z zakresu '
+        "programowania (Python, Flutter) oraz sieci — skupiam się na dostarczaniu innowacyjnych "
+        'rozwiązań i szybko adaptuję się do nowych technologii."\n'
+        'Dobrze (summary): "Buduję narzędzia i backend w Pythonie z naciskiem na automatyzację '
+        "pracy z modelami LLM oraz ścisłą weryfikację wyników przez Pydantic i JSON Schema. "
+        "Na co dzień pracuję z GitHub Copilot, Claude, Dockerem i Gitem, a doświadczenie z "
+        "automatyzacją testów i analizą bezpieczeństwa systemów przenoszę bezpośrednio na jakość "
+        "kodu. Biegle komunikuję się po angielsku (C2) i chcę rozwijać narzędzia AI wspierające "
+        'zespoły inżynierskie."\n'
     ),
     "en": (
-        "\n=== STYLE EXAMPLE (BEFORE -> AFTER) ===\n"
-        'Weak (vague): "Responsible for building Python APIs and working with databases."\n'
-        'Strong (concrete): "Designed and deployed an asynchronous FastAPI REST service backed '
-        "by a PostgreSQL job queue (FOR UPDATE SKIP LOCKED), automating intake processing and "
-        'eliminating duplicate records."\n'
+        "\n=== STYLE EXAMPLES (BEFORE -> AFTER) ===\n"
+        'Weak (experience bullet): "Responsible for building Python APIs and working with '
+        'databases."\n'
+        'Strong (experience bullet): "Designed and deployed an asynchronous FastAPI REST service '
+        "backed by a PostgreSQL job queue (FOR UPDATE SKIP LOCKED), automating intake processing "
+        'and eliminating duplicate records."\n'
+        'Weak (summary): "Computer Science graduate passionate about technology and combining '
+        "Python, Flutter, and networking — focused on delivering innovative solutions and quickly "
+        'adapting to new tools."\n'
+        'Strong (summary): "Software engineer focused on Python tooling, LLM workflow automation, '
+        "and strict output validation with Pydantic and JSON Schema. Hands-on experience with "
+        "GitHub Copilot, Claude, Docker, and Git, backed by automated security testing in isolated "
+        "Linux and Windows environments. Fluent in English (C2), ready to improve engineering "
+        'workflows and code quality with AI tooling."\n'
     ),
 }
 
@@ -128,6 +162,17 @@ def build_cv_generation_system_prompt(
     extra_rules: list[str] = []
     next_rule_idx = 4
 
+    if "summary" in ai_section_ids:
+        extra_rules.append(
+            f"{next_rule_idx}. JAKOŚĆ SEKCJI 'summary' (O MNIE): Napisz 2-3 naturalne, konkretne "
+            "zdania dopasowane wprost do kluczowych zadań z oferty. ZAKAZ długich myślników "
+            "(nie używaj znaków '—' ani '–' jako pauz/wtrąceń). ZAKAZ generycznych otwarć i klisz "
+            "(np. 'Student studiów magisterskich...', 'Magister inżynier łączący wiedzę...', "
+            "'Pasjonat...', 'Skupiam się na dostarczaniu...', 'Szybko adaptuję się...'). "
+            "Pomiń w 'summary' technologie z profilu bazowego niezwiązane z tą ofertą.\n"
+        )
+        next_rule_idx += 1
+
     if ("projects" in ai_section_ids or project_budget is not None) and (
         tailoring_mode != "targeted_summary_keywords"
     ):
@@ -139,6 +184,20 @@ def build_cv_generation_system_prompt(
             "Przepisz pole 'description' każdego wybranego projektu na zwięzłą syntezę CV: "
             "1–2 krótkie zdania (ok. 140–280 znaków, maks. 350 znaków) zamiast kopiować "
             "surowe notatki i długie eseje z bazy wiedzy.\n"
+        )
+        next_rule_idx += 1
+
+    selectable_creds = [
+        sec_id
+        for sec_id in ("certificates", "trainings", "achievements")
+        if sec_id in ai_section_ids
+    ]
+    if selectable_creds and tailoring_mode != "targeted_summary_keywords":
+        creds_label = ", ".join(f"'{s}'" for s in selectable_creds)
+        extra_rules.append(
+            f"{next_rule_idx}. SELEKCJA I KOLEJNOŚĆ ({creds_label}): Wybierz pozycje najbardziej "
+            "trafne dla tej oferty i ułóż je od najważniejszych do najmniej istotnych, zachowując "
+            "dokładne nazwy, wystawców i daty z bazy wiedzy (zero wymyślania nowych pozycji).\n"
         )
         next_rule_idx += 1
 
@@ -360,6 +419,17 @@ def build_block_refinement_prompts(
             "'items' MUSZĄ pozostać identyczne co do znaku i w tej samej kolejności.\n"
         )
 
+    target_type = str(target_block.get("type") or target_block.get("id") or "")
+    summary_rule = ""
+    if target_type == "summary":
+        summary_rule_idx = 6 if item_index is not None else 5
+        summary_rule = (
+            f"{summary_rule_idx}. ZASADY DLA 'summary': Napisz 2-3 naturalne, konkretne zdania "
+            "wprost pod kluczowe zadania z oferty. Nie używaj długich myślników ('—' ani '–') jako "
+            "pauz, unikaj szablonowych otwarć ('Student studiów...', 'Magister inżynier łączący "
+            "wiedzę...') i pomiń niepowiązane z ofertą technologie.\n"
+        )
+
     system_prompt = (
         "Jesteś starszym rekruterem technicznym IT i redaktorem CV ATS. "
         "Udoskonal pojedynczą sekcję CV zgodnie z instrukcją kandydata i wymaganiami oferty.\n\n"
@@ -371,10 +441,11 @@ def build_block_refinement_prompts(
         "3. SPÓJNOŚĆ Z RESZTĄ CV: Sprawdź sekcję 'POZOSTAŁE SEKCJE AKTUALNEGO CV', aby zachować "
         "spójną narrację i nie powtarzać tych samych fraz ani nie powoływać się na odrzucone "
         "projekty.\n"
-        "4. WARSZTAT XYZ / ANTI-SLOP: Pisz konkretnie, bez pustych klisz AI, używaj mocnych "
-        "czasowników akcji i zachowaj dokładną strukturę schematu sekcji (niepuste 'id', 'type', "
-        "'title').\n"
+        "4. WARSZTAT XYZ / ANTI-SLOP: Pisz konkretnie, bez pustych klisz AI i bez długich "
+        "myślników ('—', '–') jako pauz w zdaniach. Używaj mocnych czasowników akcji i zachowaj "
+        "dokładną strukturę schematu sekcji (niepuste 'id', 'type', 'title').\n"
         f"{item_rule}"
+        f"{summary_rule}"
         "Zwróć WYŁĄCZNIE poprawny JSON w formacie:\n"
         "{\n"
         '  "change_explanation": "1-2 zdania po polsku wyjaśniające co zmieniono i dlaczego",\n'

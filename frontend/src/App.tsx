@@ -329,6 +329,14 @@ export const App: React.FC = () => {
   ) => {
     setIsCVGeneratorOpen(false);
     setIsDetailsOpen(false);
+    if (version.generation_warnings && version.generation_warnings.length > 0) {
+      const sectionNames = version.generation_warnings
+        .map((w) => w.section_title)
+        .join(", ");
+      toast.warning(
+        `Nie udało się wygenerować przez AI: ${sectionNames}. W zastępstwie użyto danych z bazy wiedzy.`
+      );
+    }
     // Switch to Split-View CV Editor!
     setEditingCVBackLabel("Wróć do ofert");
     setEditingCVVersion(version);
