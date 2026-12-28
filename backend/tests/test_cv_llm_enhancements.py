@@ -12,6 +12,7 @@ from httpx import AsyncClient
 from app.models.job import JobOffer
 from app.services.cv_generator import (
     _build_dynamic_cv_generation_schema,
+    _condense_project_description,
     _ground_certificates,
     _ground_skills,
     _ground_summary_or_clause,
@@ -484,6 +485,57 @@ def test_summary_prompt_rules_and_dash_sanitization() -> None:
     )
     assert grounded["content"] == "Bazowy opis"
     assert fb_flag == [True]
+
+
+def test_project_sales_pitch_prompts_and_abbreviation_safe_condensation() -> None:
+    """Project prompts use sales pitch + technical overview (no hard char cap) and safe fallback."""
+    sys_pl = build_cv_generation_system_prompt(
+        None,
+        target_language="pl",
+        ai_section_ids=["projects"],
+        tailoring_mode="full",
+        project_budget=3,
+    )
+    assert "sales pitch" in sys_pl.lower()
+    assert "technical overview" in sys_pl.lower()
+    assert "maks. 350 znaków" not in sys_pl
+    assert "Dobrze (projekt" in sys_pl
+
+    sys_en = build_cv_generation_system_prompt(
+        None,
+        target_language="en",
+        ai_section_ids=["projects"],
+        tailoring_mode="full",
+        project_budget=3,
+    )
+    assert "Strong (project" in sys_en
+
+    ref_sys, _ = build_block_refinement_prompts(
+        target_language="pl",
+        job_role="Trainee AI Engineer",
+        job_company="AXA",
+        job_structured={},
+        job_desc="Python FastAPI",
+        cand_name="Jan Kowalski",
+        cand_sections=[],
+        other_cv_sections=[],
+        target_block={"id": "projects", "type": "projects", "title": "Projekty", "items": []},
+        instruction="Rozbuduj opis projektu",
+    )
+    assert "sales pitch" in ref_sys.lower()
+    assert "technical overview" in ref_sys.lower()
+
+    # Fallback condensation must never break mid-sentence on "(m.in." or leave unclosed parens
+    text_with_abbrev = (
+        "Zbudowałem aplikację mobilno-chmurową (ponad 700 użytkowników) ułatwiającą dostęp do "
+        "planów zajęć. Aplikacja zastępuje przestarzałe plany z systemu OptiCamp dla wielu "
+        "wydziałów (m.in. WEiI, WM, WB) oraz dostarcza powiadomienia. "
+        + ("Dodatkowe szczegóły wdrożenia i konfiguracji środowiska testowego w chmurze. " * 6)
+    )
+    condensed = _condense_project_description(text_with_abbrev, max_chars=320)
+    assert "(m.in." not in condensed or "(m.in. WEiI, WM, WB)" in condensed
+    assert condensed.count("(") == condensed.count(")")
+    assert condensed.endswith(".")
 
 
 def test_ground_certificates_reorders_filters_and_rejects_hallucinations() -> None:

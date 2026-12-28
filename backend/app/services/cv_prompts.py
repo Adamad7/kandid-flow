@@ -42,17 +42,24 @@ BEZWZGLĘDNE ZASADY RZETELNOŚCI FAKTÓW:
 1. ZAKAZ ZMYŚLANIA (ZERO HALUCYNACJI): Nigdy nie wymyślaj firm, stanowisk, dat zatrudnienia,
    projektów, umiejętności, certyfikatów, stopni naukowych, uczelni ani języków obcych,
    których nie ma w profilu bazowym kandydata.
-2. SELEKCJA I ZWIĘZŁOŚĆ PROJEKTÓW ('projects'):
+2. SELEKCJA I OPIS PROJEKTÓW ('projects' — SALES PITCH + TECHNICAL OVERVIEW):
    - Wybieraj WYŁĄCZNIE projekty najbardziej powiązane z wymaganiami tej konkretnej oferty pracy
-     (zwykle 2–3 projekty, gdy kandydat ma doświadczenie zawodowe, lub 3–4 projekty, gdy
-     projekty stanowią główną sekcję; bezlitośnie pomijaj projekty luźno powiązane lub poboczne
-     — nigdy nie kopiuj całej listy z profilu bazowego).
+     (zwykle 2-3 projekty, gdy kandydat ma doświadczenie zawodowe, lub 3-4 projekty, gdy
+     projekty stanowią główną sekcję; bezlitośnie pomijaj projekty luźno powiązane lub poboczne,
+     nigdy nie kopiuj całej listy z profilu bazowego).
    - Uszereguj wybrane projekty od najbardziej do najmniej trafnego dla danej oferty.
-   - Przepisz pole 'description' każdego projektu jako zwięzłą syntezę do CV: 1–2 krótkie
-     zdania (ok. 140–280 znaków, maks. ~350 znaków) opisujące problem/architekturę oraz
-     kluczowe technologie lub mierzalny efekt dopasowany do oferty. Surowo zabrania się
-     kopiowania długich opisów i wieloakapitowych esejów z bazy wiedzy.
-   - Ogranicz 'technologies' projektu do 3–6 najważniejszych technologii faktycznie użytych
+   - Przepisz pole 'description' każdego wybranego projektu w strukturze „sales pitch + zwięzły
+     technical overview” (2-3 naturalne, konkretne zdania, bez sztywnego limitu znaków, ale
+     zwięźle i czytelnie — nigdy nie kopiuj surowych wieloakapitowych notatek z bazy wiedzy):
+     * Najpierw (sales pitch): jasno pokaż, co to za produkt lub narzędzie, jaki realny problem
+       rozwiązuje, dla kogo powstało oraz jaki ma wymierny efekt lub skalę (np. liczba
+       użytkowników, zautomatyzowany proces, konkretny wynik testów), tak aby wartość projektu
+       była od razu zrozumiała dla rekrutera i Hiring Managera.
+     * Następnie (technical overview): krótko opisz kluczowe podejście architektoniczne,
+       ważne decyzje inżynierskie i najważniejsze technologie pasujące do wymagań oferty,
+       zamiast robić suchą wyliczankę wszystkich użytych bibliotek (od tego jest pole
+       'technologies').
+   - Ogranicz 'technologies' projektu do 3-6 najważniejszych technologii faktycznie użytych
      w tym projekcie (priorytetyzując te pokrywające się z wymaganiami oferty).
    - Nigdy nie fabrykuj nowych projektów ani technologii nieobecnych w danym projekcie.
 3. PRIORYTET INSTRUKCJI KANDYDATA DLA TEGO CV: Jeżeli kandydat podał krótką instrukcję dla
@@ -113,6 +120,14 @@ _FEW_SHOT_STYLE_EXAMPLES: dict[str, str] = {
         "automatyzacją testów i analizą bezpieczeństwa systemów przenoszę bezpośrednio na jakość "
         "kodu. Biegle komunikuję się po angielsku (C2) i chcę rozwijać narzędzia AI wspierające "
         'zespoły inżynierskie."\n'
+        'Słabo (projekt — sam suchy opis techniczny): "Aplikacja w Pythonie i FastAPI z bazą '
+        "PostgreSQL, schematami Pydantic i kolejką zadań używająca modeli LLM oraz rozszerzenia "
+        'Manifest V3."\n'
+        'Dobrze (projekt — sales pitch + technical overview): "Aplikacja automatyzująca proces '
+        "poszukiwania pracy: od zbierania ogłoszeń jednym kliknięciem i śledzenia rekrutacji "
+        "po dopasowywanie CV pod konkretną ofertę. Pod spodem integruje lokalne i chmurowe modele "
+        "LLM z twardą walidacją wyników przez Pydantic i JSON Schema, co eliminuje halucynacje i "
+        'zapewnia spójność generowanych dokumentów."\n'
     ),
     "en": (
         "\n=== STYLE EXAMPLES (BEFORE -> AFTER) ===\n"
@@ -129,6 +144,13 @@ _FEW_SHOT_STYLE_EXAMPLES: dict[str, str] = {
         "GitHub Copilot, Claude, Docker, and Git, backed by automated security testing in isolated "
         "Linux and Windows environments. Fluent in English (C2), ready to improve engineering "
         'workflows and code quality with AI tooling."\n'
+        'Weak (project — dry architecture dump): "Python and FastAPI app with PostgreSQL, '
+        'Pydantic schemas, task queue, LLM calls, and a Manifest V3 browser extension."\n'
+        'Strong (project — sales pitch + technical overview): "End-to-end job search automation '
+        "platform that captures postings in one click, tracks interview stages, and tailors CVs "
+        "to specific roles. Under the hood, it orchestrates local and cloud LLMs behind strict "
+        "Pydantic and JSON Schema validation to prevent hallucinations and keep generated resumes "
+        'consistent."\n'
     ),
 }
 
@@ -181,9 +203,10 @@ def build_cv_generation_system_prompt(
             f"{next_rule_idx}. SELEKCJA I ZWIĘZŁOŚĆ PROJEKTÓW ('projects'): Wybierz TYLKO "
             f"1–{limit} najbardziej trafnych projektów pod tę ofertę (chyba że "
             "'custom_instructions' wskazuje inaczej) i pomiń projekty poboczne. "
-            "Przepisz pole 'description' każdego wybranego projektu na zwięzłą syntezę CV: "
-            "1–2 krótkie zdania (ok. 140–280 znaków, maks. 350 znaków) zamiast kopiować "
-            "surowe notatki i długie eseje z bazy wiedzy.\n"
+            "Opisz każdy projekt w stylu 'sales pitch + zwięzły technical overview' "
+            "(2-3 naturalne zdania, bez kopiowania wieloakapitowych notatek): najpierw wartość, "
+            "rozwiązywany problem i efekt/skala produktu, a potem zwięzły opis architektury i "
+            "kluczowych technologii dopasowanych do oferty.\n"
         )
         next_rule_idx += 1
 
@@ -339,13 +362,15 @@ def build_cv_generation_user_prompt(
         limit = project_budget or 3
         parts.append(
             "\n=== WYTYCZNE DLA SEKCJI PROJEKTÓW ('projects') ===\n"
-            "Opisy wejściowe w bazie wiedzy to rozbudowane notatki robocze — "
+            "Opisy wejściowe w bazie wiedzy to rozbudowane notatki robocze, "
             "NIE kopiuj ich w całości.\n"
             f"- Wybierz TYLKO do {limit} najbardziej trafnych projektów pod tę ofertę "
             "(odrzuć projekty poboczne i niezwiązane).\n"
-            "- Przepisz pole 'description' każdego wybranego projektu jako 1–2 zwięzłe "
-            "zdania (ok. 140–280 znaków, maks. 350 znaków; zero długich esejów).\n"
-            "- Zostaw 3–6 kluczowych technologii faktycznie użytych w projekcie "
+            "- Napisz pole 'description' każdego projektu jako zwięzły sales pitch połączony "
+            "z technical overview (2-3 naturalne zdania): zacznij od tego, co projekt robi, "
+            "jaki problem rozwiązuje i jaką ma skalę lub efekt, a potem krótko opisz kluczową "
+            "architekturę i rozwiązania techniczne pasujące do oferty.\n"
+            "- Zostaw 3-6 kluczowych technologii faktycznie użytych w projekcie "
             "i pasujących do wymagań oferty."
         )
 
@@ -420,14 +445,21 @@ def build_block_refinement_prompts(
         )
 
     target_type = str(target_block.get("type") or target_block.get("id") or "")
-    summary_rule = ""
+    section_specific_rule = ""
+    rule_idx = 6 if item_index is not None else 5
     if target_type == "summary":
-        summary_rule_idx = 6 if item_index is not None else 5
-        summary_rule = (
-            f"{summary_rule_idx}. ZASADY DLA 'summary': Napisz 2-3 naturalne, konkretne zdania "
+        section_specific_rule = (
+            f"{rule_idx}. ZASADY DLA 'summary': Napisz 2-3 naturalne, konkretne zdania "
             "wprost pod kluczowe zadania z oferty. Nie używaj długich myślników ('—' ani '–') jako "
             "pauz, unikaj szablonowych otwarć ('Student studiów...', 'Magister inżynier łączący "
             "wiedzę...') i pomiń niepowiązane z ofertą technologie.\n"
+        )
+    elif target_type == "projects":
+        section_specific_rule = (
+            f"{rule_idx}. ZASADY DLA 'projects': Opisuj projekty jako zwięzły sales pitch "
+            "połączony z technical overview (najpierw wartość produktu, rozwiązywany problem "
+            "i skala/efekt, a następnie krótki konkret architektoniczny pod ofertę), w pełni "
+            "respektując długość i akcenty wskazane w instrukcji kandydata.\n"
         )
 
     system_prompt = (
@@ -445,7 +477,7 @@ def build_block_refinement_prompts(
         "myślników ('—', '–') jako pauz w zdaniach. Używaj mocnych czasowników akcji i zachowaj "
         "dokładną strukturę schematu sekcji (niepuste 'id', 'type', 'title').\n"
         f"{item_rule}"
-        f"{summary_rule}"
+        f"{section_specific_rule}"
         "Zwróć WYŁĄCZNIE poprawny JSON w formacie:\n"
         "{\n"
         '  "change_explanation": "1-2 zdania po polsku wyjaśniające co zmieniono i dlaczego",\n'

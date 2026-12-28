@@ -1398,32 +1398,45 @@ async def test_anti_essay_description_condensation_and_concise_preservation(
     sample_job_offer: JobOffer,
     monkeypatch: pytest.MonkeyPatch,
 ):
-    """Verify 900-char essays condense cleanly <= 380 chars; concise stays verbatim."""
-    from app.services.cv_generator import PROJECT_DESC_HARD_MAX_CHARS
+    """Verify AI project descriptions are not hard-truncated while fallbacks condense cleanly."""
+    from app.services.cv_generator import FALLBACK_PROJECT_DESC_MAX_CHARS
 
-    essay_900 = (
+    ai_rich_desc = (
+        "Zbudowałem i opublikowałem w Google Play aplikację mobilno-chmurową (ponad 700 "
+        "użytkowników), ułatwiającą studentom i wykładowcom Politechniki Lubelskiej dostęp "
+        "do planów zajęć, nawigację po kampusie oraz śledzenie toku studiów. Aplikacja "
+        "zastępuje przestarzałe plany z systemu OptiCamp dla wielu wydziałów (m.in. WEiI, "
+        "WM, WB). Warstwa backendowa w Pythonie i Firebase Cloud Functions automatycznie "
+        "synchronizuje harmonogramy i udostępnia je przez zwalidowane REST API."
+    )
+    assert len(ai_rich_desc) > 450
+
+    raw_fallback_essay = (
         "Platforma analityczna przetwarzająca strumienie danych w czasie rzeczywistym za pomocą "
-        "FastAPI oraz PostgreSQL z partycjonowaniem czasowym i kolejkami Redis dla dużej skali. "
-        "Zespół wdrożył automatyczne testy integracyjne, monitorowanie Prometheus i Grafana, "
-        "konteneryzację Docker oraz pełne wdrożenie w klastrze Kubernetes na produkcji w chmurze. "
+        "FastAPI oraz PostgreSQL z partycjonowaniem czasowym (m.in. indeksy BRIN i kolejki Redis) "
+        "dla dużej skali. Zespół wdrożył automatyczne testy integracyjne, monitorowanie "
+        "Prometheus i Grafana, konteneryzację Docker oraz pełne wdrożenie w klastrze Kubernetes "
+        "na produkcji w chmurze. "
         + ("Dodatkowy akapit opisujący szczegóły utrzymania i dokumentacji dla zespołu. " * 7)
     )
-    assert len(essay_900) > 850
+    assert len(raw_fallback_essay) > 850
 
     single_mega_sentence = (
         "Rozbudowany system rozproszony do przetwarzania zdarzeń finansowych w czasie "
         "rzeczywistym wykorzystujący architekturę mikroserwisową w języku Python, framework "
         "FastAPI, bazę danych PostgreSQL z replikacją, kolejkowanie zadań w Redis i Celery, "
         "konteneryzację Docker oraz orkiestrację w klastrze Kubernetes wraz z pełnym "
-        "monitoringiem metryk Prometheus, alertami Grafana i automatycznym skalowaniem "
-        "usług w chmurze produkcyjnej"
+        "monitoringiem metryk Prometheus, alertami Grafana, automatycznym skalowaniem usług, "
+        "audytem bezpieczeństwa i pełnym raportowaniem compliance dla zespołów finansowych "
+        "w wielu regionach chmury produkcyjnej (m.in. Europa Zachodnia i Centralna"
     )
-    assert len(single_mega_sentence) > 380
+    assert len(single_mega_sentence) > FALLBACK_PROJECT_DESC_MAX_CHARS
 
     concise_desc = "Zwięzłe API w Python i FastAPI z bazą PostgreSQL."
 
     async def mock_essay_llm(**kwargs: Any) -> Any:
-        # Omit PinnedEssayProj so pinning fallback must condense its raw baseline essay too
+        # Omit PinnedEssayProj so pinning fallback must condense its raw baseline essay,
+        # and return empty description for MegaSentenceProj to exercise raw fallback condensation
         return {
             "job_title": "Senior Python Engineer",
             "sections": [
@@ -1434,12 +1447,12 @@ async def test_anti_essay_description_condensation_and_concise_preservation(
                     "items": [
                         {
                             "name": "EssayLLMProj",
-                            "description": essay_900,
+                            "description": ai_rich_desc,
                             "technologies": ["Python", "FastAPI"],
                         },
                         {
                             "name": "MegaSentenceProj",
-                            "description": single_mega_sentence,
+                            "description": "",
                             "technologies": ["Python", "Docker"],
                         },
                         {
@@ -1472,7 +1485,7 @@ async def test_anti_essay_description_condensation_and_concise_preservation(
                         },
                         {
                             "name": "MegaSentenceProj",
-                            "description": "Base.",
+                            "description": single_mega_sentence,
                             "technologies": ["Python", "Docker"],
                         },
                         {
@@ -1482,7 +1495,7 @@ async def test_anti_essay_description_condensation_and_concise_preservation(
                         },
                         {
                             "name": "PinnedEssayProj",
-                            "description": essay_900,
+                            "description": raw_fallback_essay,
                             "technologies": ["Python", "PostgreSQL"],
                         },
                     ],
@@ -1506,23 +1519,20 @@ async def test_anti_essay_description_condensation_and_concise_preservation(
         assert gen_res.status_code == 201
         items = {p["name"]: p for p in gen_res.json()["layout_schema"]["sections"][0]["items"]}
 
-        for name in ("PinnedEssayProj", "EssayLLMProj", "MegaSentenceProj"):
-            desc = items[name]["description"]
-            assert len(desc) <= PROJECT_DESC_HARD_MAX_CHARS
-            assert "\n" not in desc
-
-        # Sentence boundary condensation ends with period for multi-sentence essays
-        assert items["EssayLLMProj"]["description"].endswith(".")
-        assert items["PinnedEssayProj"]["description"].endswith(".")
-
-        # Single mega-sentence cuts cleanly at word boundary + ellipsis (no mid-word cut)
-        mega_out = items["MegaSentenceProj"]["description"]
-        assert mega_out.endswith("…")
-        last_word = mega_out[:-1].split()[-1]
-        assert f" {last_word} " in f" {single_mega_sentence} "
-
-        # Concise description preserved verbatim
+        # AI-generated descriptions are preserved in full (no hard 380-char cutoff)
+        assert items["EssayLLMProj"]["description"] == ai_rich_desc
         assert items["ConciseProj"]["description"] == concise_desc
+
+        # Raw baseline fallbacks condense cleanly without breaking on abbreviations or parens
+        pinned_desc = items["PinnedEssayProj"]["description"]
+        assert len(pinned_desc) <= FALLBACK_PROJECT_DESC_MAX_CHARS
+        assert pinned_desc.endswith(".")
+        assert "(m.in. indeksy BRIN i kolejki Redis)" in pinned_desc
+
+        mega_out = items["MegaSentenceProj"]["description"]
+        assert len(mega_out) <= FALLBACK_PROJECT_DESC_MAX_CHARS
+        assert mega_out.endswith("…")
+        assert mega_out.count("(") == mega_out.count(")")
     finally:
         await async_client.delete(f"/api/v1/presets/{preset_id}")
 

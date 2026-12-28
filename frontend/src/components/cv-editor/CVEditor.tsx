@@ -110,9 +110,9 @@ const QUICK_ACTIONS_BY_SECTION: Record<string, string[]> = {
     "Uwypuklij technologie i odpowiedzialności z oferty pracy",
   ],
   projects: [
-    "Skróć opis do 1–2 zwięzłych, konkretnych zdań",
+    "Opisz jako sales pitch + zwięzły technical overview (wartość i architektura)",
     "Podkreśl architekturę i technologie pasujące do oferty",
-    "Wskaż konkretny problem techniczny i rezultat projektu",
+    "Skondensuj opis i usuń zbędne detale implementacyjne",
   ],
   default: [
     "Skróć i uczyń bardziej zwięzłym",

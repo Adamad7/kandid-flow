@@ -66,8 +66,50 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_MAX_PROJECTS_WITH_EXPERIENCE = 3
 DEFAULT_MAX_PROJECTS_WITHOUT_EXPERIENCE = 4
-PROJECT_DESC_HARD_MAX_CHARS = 380
+FALLBACK_PROJECT_DESC_MAX_CHARS = 550
+PROJECT_DESC_HARD_MAX_CHARS = FALLBACK_PROJECT_DESC_MAX_CHARS
 PROJECT_MAX_TECHNOLOGIES = 6
+
+_NON_SENTENCE_END_ABBREVIATIONS: frozenset[str] = frozenset(
+    {
+        "m.in",
+        "np",
+        "tzw",
+        "ok",
+        "itd",
+        "itp",
+        "tj",
+        "tzn",
+        "dr",
+        "hab",
+        "inż",
+        "mgr",
+        "prof",
+        "ul",
+        "al",
+        "nr",
+        "r",
+        "w",
+        "s",
+        "str",
+        "tys",
+        "mln",
+        "mld",
+        "godz",
+        "min",
+        "sek",
+        "e.g",
+        "i.e",
+        "etc",
+        "vs",
+        "approx",
+        "fig",
+        "no",
+        "inc",
+        "ltd",
+        "corp",
+    }
+)
 
 _PROJECT_COUNT_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(
@@ -407,17 +449,60 @@ def _score_project_relevance(
     return score
 
 
+def _split_sentences_safely(text: str) -> list[str]:
+    """Split text into sentences without breaking on abbreviations or unclosed parentheses."""
+    sentences: list[str] = []
+    paren_depth = 0
+    bracket_depth = 0
+    start = 0
+    n = len(text)
+
+    for idx, ch in enumerate(text):
+        if ch == "(":
+            paren_depth += 1
+        elif ch == ")" and paren_depth > 0:
+            paren_depth -= 1
+        elif ch == "[":
+            bracket_depth += 1
+        elif ch == "]" and bracket_depth > 0:
+            bracket_depth -= 1
+        elif ch in ".!?" and paren_depth == 0 and bracket_depth == 0:
+            next_idx = idx + 1
+            if next_idx < n and text[next_idx].isspace():
+                if ch == ".":
+                    token_match = re.search(
+                        r"([A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż]+(?:\.[A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż]+)*)$",
+                        text[start:idx],
+                    )
+                    if (
+                        token_match
+                        and token_match.group(1).lower() in _NON_SENTENCE_END_ABBREVIATIONS
+                    ):
+                        continue
+                chunk = text[start:next_idx].strip()
+                if chunk:
+                    sentences.append(chunk)
+                start = next_idx
+                while start < n and text[start].isspace():
+                    start += 1
+
+    tail = text[start:].strip()
+    if tail:
+        sentences.append(tail)
+    return sentences
+
+
 def _condense_project_description(
     text: str,
     *,
-    max_chars: int = PROJECT_DESC_HARD_MAX_CHARS,
+    max_chars: int = FALLBACK_PROJECT_DESC_MAX_CHARS,
 ) -> str:
-    """Condense overly long project essay descriptions cleanly at sentence or word boundaries."""
+    """Condense raw fallback baseline essays cleanly without splitting abbreviations or parens."""
     cleaned = re.sub(r"\s+", " ", text or "").strip()
     if len(cleaned) <= max_chars:
         return cleaned
 
-    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", cleaned) if s.strip()]
+    sentences = _split_sentences_safely(cleaned)
     selected: list[str] = []
     for sent in sentences[:3]:
         candidate = f"{' '.join(selected)} {sent}".strip() if selected else sent
@@ -432,15 +517,22 @@ def _condense_project_description(
     prefix = cleaned[:limit]
     if limit < len(cleaned) and cleaned[limit].isspace():
         truncated = prefix.rstrip(" ,;:")
-        if truncated:
-            return f"{truncated}…"
-
-    min_keep = max_chars // 2
-    best_cut = max(prefix.rfind(";"), prefix.rfind(","), prefix.rfind(" "))
-    if best_cut >= min_keep or best_cut > 0:
-        truncated = prefix[:best_cut].rstrip(" ,;:")
     else:
-        truncated = prefix.rstrip(" ,;:")
+        min_keep = max_chars // 2
+        best_cut = max(prefix.rfind(";"), prefix.rfind(","), prefix.rfind(" "))
+        if best_cut >= min_keep or best_cut > 0:
+            truncated = prefix[:best_cut].rstrip(" ,;:")
+        else:
+            truncated = prefix.rstrip(" ,;:")
+
+    # Strip any trailing unclosed parenthesis/bracket fragment so output never ends mid-clause
+    for open_ch, close_ch in (("(", ")"), ("[", "]")):
+        last_open = truncated.rfind(open_ch)
+        if last_open != -1 and truncated.rfind(close_ch) < last_open:
+            before_open = truncated[:last_open].rstrip(" ,;:-–—")
+            if before_open:
+                truncated = before_open
+
     if not truncated:
         truncated = prefix.rstrip()
     return f"{truncated}…"
@@ -1029,7 +1121,7 @@ def _ground_projects(
 
             cand_desc = candidate_t.get("description")
             if isinstance(cand_desc, str) and cand_desc.strip():
-                grounded_proj["description"] = _condense_project_description(cand_desc.strip())
+                grounded_proj["description"] = re.sub(r"\s+", " ", cand_desc).strip()
             else:
                 grounded_proj["description"] = _condense_project_description(
                     str(grounded_proj.get("description") or "")
