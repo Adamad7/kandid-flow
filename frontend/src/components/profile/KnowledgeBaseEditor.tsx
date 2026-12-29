@@ -1,238 +1,88 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  User,
-  Plus,
-  Trash2,
-  Check,
   AlertCircle,
-  Briefcase,
-  Code,
-  GraduationCap,
-  Award,
-  ShieldCheck,
-  FolderPlus,
-  Edit2,
-  Sparkles,
-  Cpu,
-  FolderGit2,
-  FileText,
-  FileCode,
-  RotateCcw,
-  Languages,
-  BookOpen,
-  Trophy,
-  Heart,
-  X,
+  Check,
+  MoreHorizontal,
   RefreshCw,
-  Star,
+  RotateCcw,
+  Sparkles,
+  Trash2,
 } from "lucide-react";
 import { api, ApiError } from "../../lib/api";
-import { SUGGESTED_LANGUAGE_LEVELS } from "../../lib/constants";
 import type {
+  AchievementsSectionBlock,
   CandidateContactInfo,
   CandidateProfileRead,
   CandidateProfileUpdate,
   CandidateSectionBlock,
-  CertificateItem,
-  EducationItem,
-  ExperienceItem,
-  ProjectItem,
-  LanguageItem,
-  TrainingItem,
-  AchievementItem,
-  SkillsSectionBlock,
-  ExperienceSectionBlock,
-  ProjectsSectionBlock,
-  EducationSectionBlock,
   CertificatesSectionBlock,
-  LanguagesSectionBlock,
-  TrainingsSectionBlock,
-  AchievementsSectionBlock,
-  InterestsSectionBlock,
-  SummarySectionBlock,
   ClauseSectionBlock,
   CustomSectionBlock,
+  EducationSectionBlock,
+  ExperienceSectionBlock,
+  InterestsSectionBlock,
+  LanguagesSectionBlock,
+  ProjectsSectionBlock,
   SectionDefaultConfig,
   SectionGenerationMode,
+  SkillsSectionBlock,
+  SummarySectionBlock,
+  TrainingsSectionBlock,
 } from "../../types";
 import { Button } from "../ui/Button";
-import { Input } from "../ui/Input";
-import { Textarea } from "../ui/Textarea";
-import { DateInput } from "../ui/DateInput";
 import { Modal } from "../ui/Modal";
+import { toAnchorRect, useConfirm, useToast } from "../ui/FeedbackProvider";
 import { KnowledgeBaseAIModal } from "./KnowledgeBaseAIModal";
+import {
+  DEFAULT_SECTION_MODES,
+  STANDARD_SECTION_DEFAULTS,
+  STANDARD_SECTION_TYPES,
+  cloneData,
+  createDemoProfileDraft,
+  ensureStandardSections,
+  normalizeDefaultSections,
+  sanitizeSections,
+  type KBTabId,
+} from "./kbHelpers";
+import { KBSidebar, getSectionIconComponent } from "./KBSidebar";
+import { KBSectionModeSwitch } from "./KBSectionModeSwitch";
+import { KBContactSection } from "./sections/KBContactSection";
+import { KBDefaultsMatrixSection } from "./sections/KBDefaultsMatrixSection";
+import { KBSkillsSection } from "./sections/KBSkillsSection";
+import { KBLanguagesSection } from "./sections/KBLanguagesSection";
+import {
+  KBAchievementsSection,
+  KBCertificatesSection,
+  KBEducationSection,
+  KBExperienceSection,
+  KBProjectsSection,
+  KBTrainingsSection,
+} from "./sections/KBListSections";
+import {
+  KBClauseSection,
+  KBCustomSection,
+  KBInterestsSection,
+  KBSummarySection,
+} from "./sections/KBTextSections";
 
-export const STANDARD_SECTION_DEFAULTS: {
-  id: string;
-  type: CandidateSectionBlock["type"];
-  title: string;
-  createDefault: () => CandidateSectionBlock;
-}[] = [
-  {
-    id: "summary",
-    type: "summary",
-    title: "O mnie",
-    createDefault: () => ({ id: "summary", type: "summary", title: "O mnie", content: "" } as SummarySectionBlock),
-  },
-  {
-    id: "skills",
-    type: "skills",
-    title: "Umiejętności",
-    createDefault: () => ({ id: "skills", type: "skills", title: "Umiejętności", items: [] } as SkillsSectionBlock),
-  },
-  {
-    id: "experience",
-    type: "experience",
-    title: "Doświadczenie zawodowe",
-    createDefault: () => ({ id: "experience", type: "experience", title: "Doświadczenie zawodowe", items: [] } as ExperienceSectionBlock),
-  },
-  {
-    id: "projects",
-    type: "projects",
-    title: "Projekty",
-    createDefault: () => ({ id: "projects", type: "projects", title: "Projekty", items: [] } as ProjectsSectionBlock),
-  },
-  {
-    id: "education",
-    type: "education",
-    title: "Edukacja",
-    createDefault: () => ({ id: "education", type: "education", title: "Edukacja", items: [] } as EducationSectionBlock),
-  },
-  {
-    id: "certificates",
-    type: "certificates",
-    title: "Certyfikaty",
-    createDefault: () => ({ id: "certificates", type: "certificates", title: "Certyfikaty", items: [] } as CertificatesSectionBlock),
-  },
-  {
-    id: "languages",
-    type: "languages",
-    title: "Znajomość języków",
-    createDefault: () => ({ id: "languages", type: "languages", title: "Znajomość języków", items: [] } as LanguagesSectionBlock),
-  },
-  {
-    id: "trainings",
-    type: "trainings",
-    title: "Szkolenia",
-    createDefault: () => ({ id: "trainings", type: "trainings", title: "Szkolenia", items: [] } as TrainingsSectionBlock),
-  },
-  {
-    id: "achievements",
-    type: "achievements",
-    title: "Osiągnięcia",
-    createDefault: () => ({ id: "achievements", type: "achievements", title: "Osiągnięcia", items: [] } as AchievementsSectionBlock),
-  },
-  {
-    id: "interests",
-    type: "interests",
-    title: "Zainteresowania",
-    createDefault: () => ({ id: "interests", type: "interests", title: "Zainteresowania", items: [] } as InterestsSectionBlock),
-  },
-  {
-    id: "clause",
-    type: "clause",
-    title: "Klauzula RODO",
-    createDefault: () => ({ id: "clause", type: "clause", title: "Klauzula RODO", content: "" } as ClauseSectionBlock),
-  },
-];
-
-const STANDARD_SECTION_TYPES = [
-  "summary",
-  "skills",
-  "experience",
-  "projects",
-  "education",
-  "certificates",
-  "languages",
-  "trainings",
-  "achievements",
-  "interests",
-  "clause",
-  "pagebreak",
-];
-
-const DEFAULT_SECTION_MODES: SectionDefaultConfig[] = [
-  { id: "summary", mode: "ai" },
-  { id: "skills", mode: "ai" },
-  { id: "experience", mode: "ai" },
-  { id: "projects", mode: "ai" },
-  { id: "education", mode: "raw" },
-  { id: "certificates", mode: "raw" },
-  { id: "languages", mode: "raw" },
-  { id: "trainings", mode: "raw" },
-  { id: "achievements", mode: "ai" },
-  { id: "interests", mode: "raw" },
-  { id: "clause", mode: "ai" },
-];
-
-function cloneData<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value)) as T;
-}
-
-function normalizeDefaultSections(rawDefSecs: unknown): SectionDefaultConfig[] {
-  if (Array.isArray(rawDefSecs) && rawDefSecs.length > 0) {
-    return rawDefSecs.map((item: unknown) => {
-      if (typeof item === "string") {
-        return { id: item, mode: "ai" as SectionGenerationMode };
-      }
-      const obj = item as { id: string; mode?: SectionGenerationMode };
-      return { id: obj.id, mode: (obj.mode || "ai") as SectionGenerationMode };
-    });
-  }
-  return cloneData(DEFAULT_SECTION_MODES);
-}
-
-function sanitizeSection(sec: CandidateSectionBlock): CandidateSectionBlock {
-  if (sec.type === "experience") {
-    const expSec = sec as ExperienceSectionBlock;
-    return {
-      ...expSec,
-      items: (expSec.items || []).map((item) => ({
-        ...item,
-        highlights: (item.highlights || [])
-          .map((l) => l.trim())
-          .filter((l) => l.length > 0),
-      })),
-    };
-  }
-  if (
-    sec.type === "custom" ||
-    (!STANDARD_SECTION_TYPES.includes(sec.type) && sec.type !== "pagebreak")
-  ) {
-    const customSec = sec as CustomSectionBlock;
-    return {
-      ...customSec,
-      items: (customSec.items || [])
-        .map((i) => i.trim())
-        .filter((i) => i.length > 0),
-    };
-  }
-  return sec;
-}
-
-function sanitizeSections(secs: CandidateSectionBlock[]): CandidateSectionBlock[] {
-  return secs.map(sanitizeSection);
-}
-
-export const ensureStandardSections = (secs: CandidateSectionBlock[]): CandidateSectionBlock[] => {
-  const result: CandidateSectionBlock[] = [...secs];
-  for (const std of STANDARD_SECTION_DEFAULTS) {
-    const exists = result.some((s) => s.id === std.id || s.type === std.type);
-    if (!exists) {
-      result.push(std.createDefault());
-    }
-  }
-  return result;
-};
+export { STANDARD_SECTION_DEFAULTS, ensureStandardSections };
 
 export const KnowledgeBaseEditor: React.FC = () => {
+  const toast = useToast();
+  const confirm = useConfirm();
+
   const [profile, setProfile] = useState<CandidateProfileRead | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isUninitializedProfile, setIsUninitializedProfile] = useState(false);
 
+  // Active section tab in 2-column master-detail layout
+  const [activeTab, setActiveTab] = useState<KBTabId>("contact");
+
   // Auto-save status tracking
-  const [autoSaveStatus, setAutoSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [autoSaveStatus, setAutoSaveStatus] = useState<
+    "idle" | "saving" | "saved" | "error"
+  >("idle");
   const [autoSaveError, setAutoSaveError] = useState<string | null>(null);
   const autoSaveInFlightRef = useRef(false);
   const pendingAutoSaveRef = useRef(false);
@@ -248,151 +98,82 @@ export const KnowledgeBaseEditor: React.FC = () => {
     sections: [],
   });
 
-  // Per-section saving and success states
-  // Keys: "all", "contact", sectionId (e.g. "summary", "skills", custom ids...)
-  const [sectionErrors, setSectionErrors] = useState<Record<string, string>>({});
-
   // Original saved state snapshots for dirty-checking
   const [initialFullName, setInitialFullName] = useState("");
-  const [initialContactInfo, setInitialContactInfo] = useState<CandidateContactInfo>({});
-  const [initialDefaultSections, setInitialDefaultSections] = useState<SectionDefaultConfig[]>([]);
-  const [initialSections, setInitialSections] = useState<CandidateSectionBlock[]>([]);
+  const [initialContactInfo, setInitialContactInfo] =
+    useState<CandidateContactInfo>({});
+  const [initialDefaultSections, setInitialDefaultSections] = useState<
+    SectionDefaultConfig[]
+  >([]);
+  const [initialSections, setInitialSections] = useState<
+    CandidateSectionBlock[]
+  >([]);
 
   // Current Form State
   const [fullName, setFullName] = useState("");
   const [contactInfo, setContactInfo] = useState<CandidateContactInfo>({});
-  const [defaultSections, setDefaultSections] = useState<SectionDefaultConfig[]>(
-    cloneData(DEFAULT_SECTION_MODES)
-  );
+  const [defaultSections, setDefaultSections] = useState<
+    SectionDefaultConfig[]
+  >(() => cloneData(DEFAULT_SECTION_MODES));
   const [sections, setSections] = useState<CandidateSectionBlock[]>([]);
 
-  // Skills interactive management states
-  const [newSkillInputs, setNewSkillInputs] = useState<Record<number, string>>({});
-  const [skillDuplicateNotice, setSkillDuplicateNotice] = useState<Record<number, string>>({});
-  const [editingSkill, setEditingSkill] = useState<{
-    catIndex: number;
-    skillIndex: number;
-    value: string;
-  } | null>(null);
-  const [categoryToDelete, setCategoryToDelete] = useState<{
-    index: number;
-    name: string;
-  } | null>(null);
-
-  // Custom section deletion modal state
-  const [sectionToDelete, setSectionToDelete] = useState<{
-    id: string;
-    title: string;
-  } | null>(null);
-  const [isDeletingSection, setIsDeletingSection] = useState(false);
-  const [deleteSectionError, setDeleteSectionError] = useState<string | null>(null);
-
-  // Raw text states for comma-separated inputs (projects, interests)
-  const [projectTechsRaw, setProjectTechsRaw] = useState<Record<number, string>>({});
-  const [interestTagsRaw, setInterestTagsRaw] = useState<string>("");
+  // Header overflow menu ("⋯") state
+  const [isOverflowOpen, setIsOverflowOpen] = useState(false);
+  const overflowMenuRef = useRef<HTMLDivElement>(null);
 
   // Reset confirmation modal & AI modal state
   const [isResetModalOpen, setIsResetModalOpen] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
   const [resetError, setResetError] = useState<string | null>(null);
   const [isAIModalOpen, setIsAIModalOpen] = useState(false);
-  const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
+  const [isDeletingSection, setIsDeletingSection] = useState(false);
 
-  const timersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
-
-  const scheduleTimeout = useCallback((fn: () => void, delayMs: number) => {
-    const timerId = setTimeout(() => {
-      timersRef.current.delete(timerId);
-      fn();
-    }, delayMs);
-    timersRef.current.add(timerId);
-  }, []);
-
+  // Close overflow menu on outside click or Escape
   useEffect(() => {
-    const timers = timersRef.current;
-    return () => {
-      timers.forEach((timerId) => clearTimeout(timerId));
-      timers.clear();
+    if (!isOverflowOpen) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        overflowMenuRef.current &&
+        !overflowMenuRef.current.contains(event.target as Node)
+      ) {
+        setIsOverflowOpen(false);
+      }
     };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsOverflowOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isOverflowOpen]);
+
+  const applyProfileData = useCallback((data: CandidateProfileRead) => {
+    setProfile(data);
+    setLoadError(null);
+    setIsUninitializedProfile(false);
+
+    const fName = data.full_name || "";
+    const cInfo = data.contact_info || {};
+    const secs = ensureStandardSections(data.sections || []);
+    const defSecs = normalizeDefaultSections(data.default_sections);
+
+    setFullName(fName);
+    setContactInfo(cInfo);
+    setDefaultSections(defSecs);
+    setSections(secs);
+
+    setInitialFullName(fName);
+    setInitialContactInfo(cloneData(cInfo));
+    setInitialDefaultSections(cloneData(defSecs));
+    setInitialSections(cloneData(secs));
+    setAutoSaveStatus("saved");
+    setAutoSaveError(null);
   }, []);
-
-  const syncProjectTechsRaw = useCallback((pSec: ProjectsSectionBlock | undefined) => {
-    if (pSec?.items) {
-      const rawPMap: Record<number, string> = {};
-      pSec.items.forEach((proj, idx) => {
-        rawPMap[idx] = (proj.technologies || []).join(", ");
-      });
-      setProjectTechsRaw(rawPMap);
-    } else {
-      setProjectTechsRaw({});
-    }
-  }, []);
-
-  const syncInterestTagsRaw = useCallback((iSec: InterestsSectionBlock | undefined) => {
-    if (iSec?.items && Array.isArray(iSec.items)) {
-      setInterestTagsRaw(iSec.items.join(", "));
-    } else {
-      setInterestTagsRaw("");
-    }
-  }, []);
-
-  const applyProfileData = useCallback(
-    (data: CandidateProfileRead) => {
-      setProfile(data);
-      setLoadError(null);
-      setIsUninitializedProfile(false);
-      setSectionErrors({});
-
-      const fName = data.full_name || "";
-      const cInfo = data.contact_info || {};
-      const secs = ensureStandardSections(data.sections || []);
-      const defSecs = normalizeDefaultSections(data.default_sections);
-
-      setFullName(fName);
-      setContactInfo(cInfo);
-      setDefaultSections(defSecs);
-      setSections(secs);
-
-      syncProjectTechsRaw(
-        secs.find((s) => s.type === "projects") as ProjectsSectionBlock | undefined
-      );
-      syncInterestTagsRaw(
-        secs.find((s) => s.type === "interests") as InterestsSectionBlock | undefined
-      );
-
-      setInitialFullName(fName);
-      setInitialContactInfo(cloneData(cInfo));
-      setInitialDefaultSections(cloneData(defSecs));
-      setInitialSections(cloneData(secs));
-    },
-    [syncInterestTagsRaw, syncProjectTechsRaw]
-  );
-
-  const handleResetConfirm = async () => {
-    try {
-      setIsResetting(true);
-      setResetError(null);
-      const updated = await api.candidate.resetDefault();
-      applyProfileData(updated);
-      setIsResetModalOpen(false);
-      setFeedbackMessage("Przywrócono domyślne dane testowe kandydata (Jan Kowalski).");
-      scheduleTimeout(() => setFeedbackMessage(null), 5000);
-    } catch (err: unknown) {
-      setResetError(
-        err instanceof ApiError
-          ? err.detail
-          : "Wystąpił błąd podczas przywracania danych testowych."
-      );
-    } finally {
-      setIsResetting(false);
-    }
-  };
-
-  const handleAISuccess = (updated: CandidateProfileRead) => {
-    applyProfileData(updated);
-    setFeedbackMessage("Pomyślnie zaktualizowano bazę wiedzy przy użyciu AI!");
-    scheduleTimeout(() => setFeedbackMessage(null), 5000);
-  };
 
   const fetchProfile = useCallback(async () => {
     try {
@@ -403,108 +184,24 @@ export const KnowledgeBaseEditor: React.FC = () => {
     } catch (err: unknown) {
       if (err instanceof ApiError && err.status === 404) {
         setIsUninitializedProfile(true);
-        const fName = "Jan Kowalski";
-        const cInfo: CandidateContactInfo = {
-          email: "jan.kowalski@example.com",
-          phone: "+48 123 456 789",
-          location: "Warszawa, Polska",
-        };
-        const defSecs = cloneData(DEFAULT_SECTION_MODES);
-        const rawSecs: CandidateSectionBlock[] = [
-          {
-            id: "summary",
-            type: "summary",
-            title: "O mnie",
-            content: "Doświadczony inżynier oprogramowania zorientowany na wyniki.",
-          },
-          {
-            id: "skills",
-            type: "skills",
-            title: "Umiejętności",
-            items: [
-              { category: "Języki i Technologie", skills: ["TypeScript", "Python", "Go"] },
-              { category: "Frameworki", skills: ["React", "FastAPI", "Tailwind CSS"] },
-            ],
-          },
-          {
-            id: "experience",
-            type: "experience",
-            title: "Doświadczenie zawodowe",
-            items: [
-              {
-                position: "Senior Software Engineer",
-                company: "Tech Corp",
-                location: "Warszawa (Hybrydowo)",
-                start_date: "2021",
-                end_date: "present",
-                highlights: [
-                  "Projektowanie skalowalnych mikrousług w chmurze AWS",
-                  "Optymalizacja wydajności bazy danych PostgreSQL",
-                ],
-              },
-            ],
-          },
-          {
-            id: "projects",
-            type: "projects",
-            title: "Projekty",
-            items: [
-              {
-                name: "KandidFlow",
-                role: "Główny Architekt",
-                url: "https://github.com/example/kandid-flow",
-                start_date: "2024",
-                end_date: "present",
-                description: "Autonomiczna platforma do zarządzania procesem rekrutacji IT.",
-                technologies: ["React", "TypeScript", "FastAPI", "PostgreSQL"],
-              },
-            ],
-          },
-          {
-            id: "education",
-            type: "education",
-            title: "Edukacja",
-            items: [
-              {
-                institution: "Politechnika Warszawska",
-                degree: "Magister Inżynier",
-                field_of_study: "Informatyka",
-                start_date: "2015",
-                end_date: "2020",
-              },
-            ],
-          },
-          {
-            id: "clause",
-            type: "clause",
-            title: "Klauzula RODO",
-            content:
-              "Wyrażam zgodę na przetwarzanie moich danych osobowych dla potrzeb niezbędnych do realizacji procesu rekrutacji zgodnie z RODO.",
-          },
-        ];
-        const secs = ensureStandardSections(rawSecs);
+        const demo = createDemoProfileDraft();
+        setFullName(demo.fullName);
+        setContactInfo(demo.contactInfo);
+        setDefaultSections(demo.defaultSections);
+        setSections(demo.sections);
 
-        setFullName(fName);
-        setContactInfo(cInfo);
-        setDefaultSections(defSecs);
-        setSections(secs);
-
-        setProjectTechsRaw({
-          0: "React, TypeScript, FastAPI, PostgreSQL",
-        });
-        setInterestTagsRaw("");
-
-        setInitialFullName(fName);
-        setInitialContactInfo(cloneData(cInfo));
-        setInitialDefaultSections(cloneData(defSecs));
-        setInitialSections(cloneData(secs));
+        setInitialFullName(demo.fullName);
+        setInitialContactInfo(cloneData(demo.contactInfo));
+        setInitialDefaultSections(cloneData(demo.defaultSections));
+        setInitialSections(cloneData(demo.sections));
+        setAutoSaveStatus("idle");
       } else {
         setLoadError(
           err instanceof ApiError
             ? err.detail
             : err instanceof Error && err.message
-            ? err.message
-            : "Nie udało się połączyć z serwerem. Sprawdź, czy backend działa poprawnie."
+              ? err.message
+              : "Nie udało się połączyć z serwerem. Sprawdź, czy backend działa poprawnie."
         );
       }
     } finally {
@@ -513,11 +210,9 @@ export const KnowledgeBaseEditor: React.FC = () => {
   }, [applyProfileData]);
 
   useEffect(() => {
-    fetchProfile();
+    void fetchProfile();
   }, [fetchProfile]);
 
-
-  // Dirty check functions
   const isContactDirty =
     fullName !== initialFullName ||
     JSON.stringify(contactInfo) !== JSON.stringify(initialContactInfo);
@@ -574,7 +269,6 @@ export const KnowledgeBaseEditor: React.FC = () => {
       const updated = await api.candidate.update(payload);
       setProfile(updated);
       setIsUninitializedProfile(false);
-      // Update only initial snapshots so live typing is never overwritten
       setInitialFullName(trimmedName);
       setInitialContactInfo(sentContact);
       setInitialDefaultSections(sentDefaults);
@@ -628,704 +322,97 @@ export const KnowledgeBaseEditor: React.FC = () => {
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [isAnyDirty]);
 
-  const getSectionDefaultMode = (secId: string): SectionGenerationMode => {
-    const found = defaultSections.find((ds) => ds.id === secId);
-    if (found) return found.mode;
-    if (["summary", "skills", "experience", "projects", "achievements", "clause"].includes(secId)) {
-      return "ai";
+  const handleResetConfirm = async () => {
+    try {
+      setIsResetting(true);
+      setResetError(null);
+      const updated = await api.candidate.resetDefault();
+      applyProfileData(updated);
+      setIsResetModalOpen(false);
+      setActiveTab("contact");
+      toast.success(
+        "Przywrócono domyślne dane testowe kandydata (Jan Kowalski)."
+      );
+    } catch (err: unknown) {
+      setResetError(
+        err instanceof ApiError
+          ? err.detail
+          : "Wystąpił błąd podczas przywracania danych testowych."
+      );
+    } finally {
+      setIsResetting(false);
     }
-    return "raw";
   };
 
-  const handleSetDefaultSectionMode = (secId: string, mode: SectionGenerationMode) => {
-    setDefaultSections((prev) => {
-      const existing = prev.find((ds) => ds.id === secId);
-      if (existing) {
-        return prev.map((ds) => (ds.id === secId ? { ...ds, mode } : ds));
+  const handleAISuccess = (updated: CandidateProfileRead) => {
+    applyProfileData(updated);
+    toast.success("Zaktualizowano bazę wiedzy przy użyciu AI.");
+  };
+
+  const getSectionDefaultMode = useCallback(
+    (secId: string): SectionGenerationMode => {
+      const found = defaultSections.find((ds) => ds.id === secId);
+      if (found) return found.mode;
+      if (
+        [
+          "summary",
+          "skills",
+          "experience",
+          "projects",
+          "achievements",
+          "clause",
+        ].includes(secId)
+      ) {
+        return "ai";
       }
-      return [...prev, { id: secId, mode }];
-    });
-  };
+      return "raw";
+    },
+    [defaultSections]
+  );
 
-  // Section title modifier (generic for any section)
-  const updateSectionTitle = (secId: string, newTitle: string) => {
+  const handleSetDefaultSectionMode = useCallback(
+    (secId: string, mode: SectionGenerationMode) => {
+      setDefaultSections((prev) => {
+        const existing = prev.find((ds) => ds.id === secId);
+        if (existing) {
+          return prev.map((ds) => (ds.id === secId ? { ...ds, mode } : ds));
+        }
+        return [...prev, { id: secId, mode }];
+      });
+    },
+    []
+  );
+
+  const updateSectionTitle = useCallback((secId: string, newTitle: string) => {
     setSections((prev) =>
       prev.map((s) => (s.id === secId ? { ...s, title: newTitle } : s))
     );
-  };
+  }, []);
 
-  // Block Modifiers
-  const updateSummaryContent = (content: string) => {
-    setSections((prev) =>
-      prev.map((s) =>
-        s.id === "summary" || s.type === "summary" ? { ...s, content } : s
-      )
-    );
-  };
+  const updateSectionByType = useCallback(
+    <T extends CandidateSectionBlock>(
+      targetType: T["type"],
+      updater: (section: T) => T
+    ) => {
+      setSections((prev) =>
+        prev.map((s) => (s.type === targetType ? updater(s as T) : s))
+      );
+    },
+    []
+  );
 
-  const updateClauseContent = (content: string) => {
-    setSections((prev) =>
-      prev.map((s) =>
-        s.id === "clause" || s.type === "clause" ? { ...s, content } : s
-      )
-    );
-  };
+  const updateCustomSectionById = useCallback(
+    (secId: string, updater: (section: CustomSectionBlock) => CustomSectionBlock) => {
+      setSections((prev) =>
+        prev.map((s) =>
+          s.id === secId ? updater(s as CustomSectionBlock) : s
+        )
+      );
+    },
+    []
+  );
 
-  // Skills
-  const addSkillCategory = () => {
-    setSections((prev) =>
-      prev.map((sec) => {
-        if (sec.type === "skills") {
-          const s = sec as SkillsSectionBlock;
-          const nextItems = [...s.items, { category: "Nowa kategoria", skills: [] }];
-          return {
-            ...s,
-            items: nextItems,
-          };
-        }
-        return sec;
-      })
-    );
-  };
-
-  const removeSkillCategory = (catIndex: number) => {
-    setSections((prev) =>
-      prev.map((sec) => {
-        if (sec.type === "skills") {
-          const s = sec as SkillsSectionBlock;
-          const items = s.items.filter((_, idx) => idx !== catIndex);
-          return {
-            ...s,
-            items,
-          };
-        }
-        return sec;
-      })
-    );
-
-    setNewSkillInputs((prev) => {
-      const next: Record<number, string> = {};
-      Object.entries(prev).forEach(([key, val]) => {
-        const numKey = Number(key);
-        if (numKey < catIndex) {
-          next[numKey] = val;
-        } else if (numKey > catIndex) {
-          next[numKey - 1] = val;
-        }
-      });
-      return next;
-    });
-
-    setSkillDuplicateNotice((prev) => {
-      const next: Record<number, string> = {};
-      Object.entries(prev).forEach(([key, val]) => {
-        const numKey = Number(key);
-        if (numKey < catIndex) {
-          next[numKey] = val;
-        } else if (numKey > catIndex) {
-          next[numKey - 1] = val;
-        }
-      });
-      return next;
-    });
-
-    setEditingSkill((prev) => {
-      if (!prev) return null;
-      if (prev.catIndex === catIndex) return null;
-      if (prev.catIndex > catIndex) {
-        return { ...prev, catIndex: prev.catIndex - 1 };
-      }
-      return prev;
-    });
-  };
-
-  const updateSkillCategoryTitle = (catIndex: number, newCategoryName: string) => {
-    setSections((prev) =>
-      prev.map((sec) => {
-        if (sec.type === "skills") {
-          const s = sec as SkillsSectionBlock;
-          const items = [...s.items];
-          items[catIndex] = { ...items[catIndex], category: newCategoryName };
-          return { ...s, items };
-        }
-        return sec;
-      })
-    );
-  };
-
-  const addSkillToCategory = (catIndex: number, skillName: string): boolean => {
-    const trimmed = skillName.trim();
-    if (!trimmed) return false;
-
-    const currentSkillsSec = sections.find((sec) => sec.type === "skills") as
-      | SkillsSectionBlock
-      | undefined;
-    const currentCat = currentSkillsSec?.items[catIndex];
-    if (
-      currentCat?.skills?.some(
-        (existing) => existing.trim().toLowerCase() === trimmed.toLowerCase()
-      )
-    ) {
-      setSkillDuplicateNotice((prev) => ({
-        ...prev,
-        [catIndex]: `Umiejętność „${trimmed}” znajduje się już w tej kategorii.`,
-      }));
-      return false;
-    }
-
-    setSkillDuplicateNotice((prev) => {
-      const next = { ...prev };
-      delete next[catIndex];
-      return next;
-    });
-
-    setSections((prev) =>
-      prev.map((sec) => {
-        if (sec.type === "skills") {
-          const s = sec as SkillsSectionBlock;
-          const items = [...s.items];
-          const cat = items[catIndex];
-          if (!cat) return sec;
-          if (
-            (cat.skills || []).some(
-              (existing) => existing.trim().toLowerCase() === trimmed.toLowerCase()
-            )
-          ) {
-            return sec;
-          }
-          items[catIndex] = {
-            ...cat,
-            skills: [...(cat.skills || []), trimmed],
-          };
-          return { ...s, items };
-        }
-        return sec;
-      })
-    );
-    return true;
-  };
-
-  const removeSkillFromCategory = (catIndex: number, skillIndex: number) => {
-    setSections((prev) =>
-      prev.map((sec) => {
-        if (sec.type === "skills") {
-          const s = sec as SkillsSectionBlock;
-          const items = [...s.items];
-          const cat = items[catIndex];
-          if (!cat) return sec;
-          items[catIndex] = {
-            ...cat,
-            skills: (cat.skills || []).filter((_, idx) => idx !== skillIndex),
-          };
-          return { ...s, items };
-        }
-        return sec;
-      })
-    );
-  };
-
-  const updateSkillInCategory = (catIndex: number, skillIndex: number, newValue: string) => {
-    const trimmed = newValue.trim();
-    if (!trimmed) return;
-    setSections((prev) =>
-      prev.map((sec) => {
-        if (sec.type === "skills") {
-          const s = sec as SkillsSectionBlock;
-          const items = [...s.items];
-          const cat = items[catIndex];
-          if (!cat) return sec;
-          const skills = [...(cat.skills || [])];
-          skills[skillIndex] = trimmed;
-          items[catIndex] = { ...cat, skills };
-          return { ...s, items };
-        }
-        return sec;
-      })
-    );
-  };
-
-  // Experience
-  const addExperienceItem = () => {
-    setSections((prev) =>
-      prev.map((sec) => {
-        if (sec.type === "experience") {
-          const s = sec as ExperienceSectionBlock;
-          return {
-            ...s,
-            items: [
-              ...s.items,
-              {
-                position: "Stanowisko",
-                company: "Nazwa Firmy",
-                location: "Warszawa",
-                start_date: "2023",
-                end_date: "present",
-                highlights: ["Główny zakres obowiązków i osiągnięcia"],
-              },
-            ],
-          };
-        }
-        return sec;
-      })
-    );
-  };
-
-  const updateExperienceItem = (
-    index: number,
-    field: keyof ExperienceItem,
-    value: unknown
-  ) => {
-    setSections((prev) =>
-      prev.map((sec) => {
-        if (sec.type === "experience") {
-          const s = sec as ExperienceSectionBlock;
-          const items = [...s.items];
-          items[index] = { ...items[index], [field]: value };
-          return { ...s, items };
-        }
-        return sec;
-      })
-    );
-  };
-
-  const removeExperienceItem = (index: number) => {
-    setSections((prev) =>
-      prev.map((sec) => {
-        if (sec.type === "experience") {
-          const s = sec as ExperienceSectionBlock;
-          return {
-            ...s,
-            items: s.items.filter((_, idx) => idx !== index),
-          };
-        }
-        return sec;
-      })
-    );
-  };
-
-  // Projects
-  const addProjectItem = () => {
-    const currentProjectsSec = sections.find((sec) => sec.type === "projects") as
-      | ProjectsSectionBlock
-      | undefined;
-    const newIdx = currentProjectsSec ? currentProjectsSec.items.length : 0;
-
-    setSections((prev) =>
-      prev.map((sec) => {
-        if (sec.type === "projects") {
-          const s = sec as ProjectsSectionBlock;
-          const nextItems = [
-            ...s.items,
-            {
-              name: "Nazwa Projektu",
-              role: "Rola",
-              url: "",
-              start_date: "2024",
-              end_date: "present",
-              description: "Opis architektury i celu projektu",
-              technologies: ["React", "TypeScript"],
-              is_flagship: false,
-            },
-          ];
-          return {
-            ...s,
-            items: nextItems,
-          };
-        }
-        return sec;
-      })
-    );
-
-    setProjectTechsRaw((prev) => ({ ...prev, [newIdx]: "React, TypeScript" }));
-  };
-
-  const updateProjectItem = (
-    index: number,
-    field: keyof ProjectItem,
-    value: unknown
-  ) => {
-    setSections((prev) =>
-      prev.map((sec) => {
-        if (sec.type === "projects") {
-          const s = sec as ProjectsSectionBlock;
-          const items = [...s.items];
-          items[index] = { ...items[index], [field]: value };
-          return { ...s, items };
-        }
-        return sec;
-      })
-    );
-  };
-
-  const handleProjectTechsChange = (index: number, rawValue: string) => {
-    setProjectTechsRaw((prev) => ({ ...prev, [index]: rawValue }));
-
-    const technologies = rawValue
-      .split(",")
-      .map((t) => t.trim())
-      .filter(Boolean);
-
-    setSections((prev) =>
-      prev.map((sec) => {
-        if (sec.type === "projects") {
-          const s = sec as ProjectsSectionBlock;
-          const items = [...s.items];
-          items[index] = { ...items[index], technologies };
-          return { ...s, items };
-        }
-        return sec;
-      })
-    );
-  };
-
-  const removeProjectItem = (index: number) => {
-    const currentProjectsSec = sections.find((sec) => sec.type === "projects") as
-      | ProjectsSectionBlock
-      | undefined;
-    if (currentProjectsSec) {
-      const remaining = currentProjectsSec.items.filter((_, idx) => idx !== index);
-      const nextRaw: Record<number, string> = {};
-      remaining.forEach((proj, idx) => {
-        nextRaw[idx] = (proj.technologies || []).join(", ");
-      });
-      setProjectTechsRaw(nextRaw);
-    }
-
-    setSections((prev) =>
-      prev.map((sec) => {
-        if (sec.type === "projects") {
-          const s = sec as ProjectsSectionBlock;
-          return {
-            ...s,
-            items: s.items.filter((_, idx) => idx !== index),
-          };
-        }
-        return sec;
-      })
-    );
-  };
-
-  // Education
-  const addEducationItem = () => {
-    setSections((prev) =>
-      prev.map((sec) => {
-        if (sec.type === "education") {
-          const s = sec as EducationSectionBlock;
-          return {
-            ...s,
-            items: [
-              ...s.items,
-              {
-                institution: "Uczelnia / Szkoła",
-                degree: "Inżynier / Magister",
-                field_of_study: "Informatyka",
-                start_date: "2018",
-                end_date: "2022",
-              },
-            ],
-          };
-        }
-        return sec;
-      })
-    );
-  };
-
-  const updateEducationItem = (
-    index: number,
-    field: keyof EducationItem,
-    value: string
-  ) => {
-    setSections((prev) =>
-      prev.map((sec) => {
-        if (sec.type === "education") {
-          const s = sec as EducationSectionBlock;
-          const items = [...s.items];
-          items[index] = { ...items[index], [field]: value };
-          return { ...s, items };
-        }
-        return sec;
-      })
-    );
-  };
-
-  const removeEducationItem = (index: number) => {
-    setSections((prev) =>
-      prev.map((sec) => {
-        if (sec.type === "education") {
-          const s = sec as EducationSectionBlock;
-          return {
-            ...s,
-            items: s.items.filter((_, idx) => idx !== index),
-          };
-        }
-        return sec;
-      })
-    );
-  };
-
-  // Certificates
-  const addCertificateItem = () => {
-    setSections((prev) => {
-      const hasCerts = prev.some((s) => s.type === "certificates");
-      if (!hasCerts) {
-        return [
-          ...prev,
-          {
-            id: "certificates",
-            type: "certificates",
-            title: "Certyfikaty",
-            items: [
-              {
-                name: "Nowy certyfikat",
-                issuer: "Wydawca",
-                issue_date: "2024",
-              },
-            ],
-          } as CertificatesSectionBlock,
-        ];
-      }
-      return prev.map((sec) => {
-        if (sec.type === "certificates") {
-          const s = sec as CertificatesSectionBlock;
-          return {
-            ...s,
-            items: [
-              ...s.items,
-              {
-                name: "Nowy certyfikat",
-                issuer: "Wydawca",
-                issue_date: "2024",
-              },
-            ],
-          };
-        }
-        return sec;
-      });
-    });
-  };
-
-  const updateCertificateItem = (
-    index: number,
-    field: keyof CertificateItem,
-    value: string
-  ) => {
-    setSections((prev) =>
-      prev.map((sec) => {
-        if (sec.type === "certificates") {
-          const s = sec as CertificatesSectionBlock;
-          const items = [...s.items];
-          items[index] = { ...items[index], [field]: value };
-          return { ...s, items };
-        }
-        return sec;
-      })
-    );
-  };
-
-  const removeCertificateItem = (index: number) => {
-    setSections((prev) =>
-      prev.map((sec) => {
-        if (sec.type === "certificates") {
-          const s = sec as CertificatesSectionBlock;
-          return {
-            ...s,
-            items: s.items.filter((_, idx) => idx !== index),
-          };
-        }
-        return sec;
-      })
-    );
-  };
-
-  // Languages Handlers
-  const addLanguageItem = () => {
-    setSections((prev) =>
-      prev.map((sec) => {
-        if (sec.type === "languages") {
-          const s = sec as LanguagesSectionBlock;
-          return {
-            ...s,
-            items: [
-              ...(s.items || []),
-              {
-                name: "Nowy język",
-                level: "B2",
-              },
-            ],
-          };
-        }
-        return sec;
-      })
-    );
-  };
-
-  const updateLanguageItem = (
-    index: number,
-    field: keyof LanguageItem,
-    value: string
-  ) => {
-    setSections((prev) =>
-      prev.map((sec) => {
-        if (sec.type === "languages") {
-          const s = sec as LanguagesSectionBlock;
-          const items = [...(s.items || [])];
-          items[index] = { ...items[index], [field]: value };
-          return { ...s, items };
-        }
-        return sec;
-      })
-    );
-  };
-
-  const removeLanguageItem = (index: number) => {
-    setSections((prev) =>
-      prev.map((sec) => {
-        if (sec.type === "languages") {
-          const s = sec as LanguagesSectionBlock;
-          return {
-            ...s,
-            items: (s.items || []).filter((_, idx) => idx !== index),
-          };
-        }
-        return sec;
-      })
-    );
-  };
-
-  // Trainings Handlers
-  const addTrainingItem = () => {
-    setSections((prev) =>
-      prev.map((sec) => {
-        if (sec.type === "trainings") {
-          const s = sec as TrainingsSectionBlock;
-          return {
-            ...s,
-            items: [
-              ...(s.items || []),
-              {
-                name: "Nowe szkolenie",
-                organizer: "Organizator",
-                date: "2024",
-                description: "",
-              },
-            ],
-          };
-        }
-        return sec;
-      })
-    );
-  };
-
-  const updateTrainingItem = (
-    index: number,
-    field: keyof TrainingItem,
-    value: string
-  ) => {
-    setSections((prev) =>
-      prev.map((sec) => {
-        if (sec.type === "trainings") {
-          const s = sec as TrainingsSectionBlock;
-          const items = [...(s.items || [])];
-          items[index] = { ...items[index], [field]: value };
-          return { ...s, items };
-        }
-        return sec;
-      })
-    );
-  };
-
-  const removeTrainingItem = (index: number) => {
-    setSections((prev) =>
-      prev.map((sec) => {
-        if (sec.type === "trainings") {
-          const s = sec as TrainingsSectionBlock;
-          return {
-            ...s,
-            items: (s.items || []).filter((_, idx) => idx !== index),
-          };
-        }
-        return sec;
-      })
-    );
-  };
-
-  // Achievements Handlers
-  const addAchievementItem = () => {
-    setSections((prev) =>
-      prev.map((sec) => {
-        if (sec.type === "achievements") {
-          const s = sec as AchievementsSectionBlock;
-          return {
-            ...s,
-            items: [
-              ...(s.items || []),
-              {
-                title: "Nowe osiągnięcie",
-                issuer: "Instytucja / Konkurs",
-                date: "2024",
-                description: "",
-              },
-            ],
-          };
-        }
-        return sec;
-      })
-    );
-  };
-
-  const updateAchievementItem = (
-    index: number,
-    field: keyof AchievementItem,
-    value: string
-  ) => {
-    setSections((prev) =>
-      prev.map((sec) => {
-        if (sec.type === "achievements") {
-          const s = sec as AchievementsSectionBlock;
-          const items = [...(s.items || [])];
-          items[index] = { ...items[index], [field]: value };
-          return { ...s, items };
-        }
-        return sec;
-      })
-    );
-  };
-
-  const removeAchievementItem = (index: number) => {
-    setSections((prev) =>
-      prev.map((sec) => {
-        if (sec.type === "achievements") {
-          const s = sec as AchievementsSectionBlock;
-          return {
-            ...s,
-            items: (s.items || []).filter((_, idx) => idx !== index),
-          };
-        }
-        return sec;
-      })
-    );
-  };
-
-  // Interests Handlers
-  const handleInterestsTagsChange = (rawValue: string) => {
-    setInterestTagsRaw(rawValue);
-    const items = rawValue
-      .split(",")
-      .map((t) => t.trim())
-      .filter(Boolean);
-    setSections((prev) =>
-      prev.map((sec) => {
-        if (sec.type === "interests") {
-          const s = sec as InterestsSectionBlock;
-          return { ...s, items };
-        }
-        return sec;
-      })
-    );
-  };
-
-  // Custom Sections Handler
-  const addCustomSection = () => {
+  const handleAddCustomSection = () => {
     const newId = `custom_${Date.now()}`;
     const newSec: CustomSectionBlock = {
       id: newId,
@@ -1335,16 +422,25 @@ export const KnowledgeBaseEditor: React.FC = () => {
       items: [],
     };
     setSections((prev) => [...prev, newSec]);
+    setActiveTab(newId);
   };
 
-  const requestRemoveSection = (secId: string, secTitle: string) => {
-    setDeleteSectionError(null);
-    setSectionToDelete({ id: secId, title: secTitle || "Własna sekcja" });
-  };
+  const handleRemoveCustomSection = async (
+    secId: string,
+    secTitle: string,
+    anchorEl: HTMLElement | null
+  ) => {
+    const label = secTitle.trim() || "Własna sekcja";
+    const ok = await confirm({
+      title: "Usunąć własną sekcję?",
+      description: `Czy na pewno chcesz usunąć sekcję „${label}” wraz z jej zawartością z bazy wiedzy?`,
+      confirmLabel: "Usuń sekcję",
+      cancelLabel: "Anuluj",
+      variant: "destructive",
+      anchorRect: toAnchorRect(anchorEl),
+    });
+    if (!ok) return;
 
-  const handleConfirmDeleteSection = async () => {
-    if (!sectionToDelete) return;
-    const secId = sectionToDelete.id;
     const isPersisted =
       profile !== null &&
       (initialSections.some((s) => s.id === secId) ||
@@ -1353,21 +449,20 @@ export const KnowledgeBaseEditor: React.FC = () => {
     if (!isPersisted) {
       setSections((prev) => prev.filter((s) => s.id !== secId));
       setDefaultSections((prev) => prev.filter((ds) => ds.id !== secId));
-      setSectionToDelete(null);
+      setActiveTab("contact");
       return;
     }
 
     const effectiveName = initialFullName.trim() || fullName.trim();
     if (!effectiveName) {
-      setDeleteSectionError(
-        "Nie można zapisać usunięcia sekcji, ponieważ pole Imię i nazwisko jest puste."
+      toast.error(
+        "Nie można usunąć sekcji, ponieważ pole Imię i nazwisko jest puste."
       );
       return;
     }
 
     try {
       setIsDeletingSection(true);
-      setDeleteSectionError(null);
       const nextInitialSections = sanitizeSections(initialSections).filter(
         (s) => s.id !== secId
       );
@@ -1384,12 +479,13 @@ export const KnowledgeBaseEditor: React.FC = () => {
       setSections((prev) => prev.filter((s) => s.id !== secId));
       setInitialSections((prev) => prev.filter((s) => s.id !== secId));
       setDefaultSections((prev) => prev.filter((ds) => ds.id !== secId));
-      setInitialDefaultSections((prev) => prev.filter((ds) => ds.id !== secId));
-      setSectionToDelete(null);
-      setFeedbackMessage(`Usunięto sekcję „${sectionToDelete.title}”.`);
-      scheduleTimeout(() => setFeedbackMessage(null), 4000);
+      setInitialDefaultSections((prev) =>
+        prev.filter((ds) => ds.id !== secId)
+      );
+      setActiveTab("contact");
+      toast.success(`Usunięto sekcję „${label}”.`);
     } catch (err: unknown) {
-      setDeleteSectionError(
+      toast.error(
         err instanceof ApiError
           ? err.detail
           : "Nie udało się usunąć sekcji z bazy wiedzy."
@@ -1399,18 +495,149 @@ export const KnowledgeBaseEditor: React.FC = () => {
     }
   };
 
-  const updateCustomSectionContent = (secId: string, content: string) => {
-    setSections((prev) =>
-      prev.map((s) => (s.id === secId ? { ...s, content } : s))
-    );
-  };
+  // Pre-categorize standard and custom sections
+  const summarySection = (sections.find(
+    (s) => s.id === "summary" || s.type === "summary"
+  ) ||
+    STANDARD_SECTION_DEFAULTS.find(
+      (s) => s.id === "summary"
+    )!.createDefault()) as SummarySectionBlock;
+  const skillsSection = (sections.find(
+    (s) => s.type === "skills" || s.id === "skills"
+  ) ||
+    STANDARD_SECTION_DEFAULTS.find(
+      (s) => s.id === "skills"
+    )!.createDefault()) as SkillsSectionBlock;
+  const expSection = (sections.find(
+    (s) => s.type === "experience" || s.id === "experience"
+  ) ||
+    STANDARD_SECTION_DEFAULTS.find(
+      (s) => s.id === "experience"
+    )!.createDefault()) as ExperienceSectionBlock;
+  const projectsSection = (sections.find(
+    (s) => s.type === "projects" || s.id === "projects"
+  ) ||
+    STANDARD_SECTION_DEFAULTS.find(
+      (s) => s.id === "projects"
+    )!.createDefault()) as ProjectsSectionBlock;
+  const eduSection = (sections.find(
+    (s) => s.type === "education" || s.id === "education"
+  ) ||
+    STANDARD_SECTION_DEFAULTS.find(
+      (s) => s.id === "education"
+    )!.createDefault()) as EducationSectionBlock;
+  const certsSection = (sections.find(
+    (s) => s.type === "certificates" || s.id === "certificates"
+  ) ||
+    STANDARD_SECTION_DEFAULTS.find(
+      (s) => s.id === "certificates"
+    )!.createDefault()) as CertificatesSectionBlock;
+  const languagesSection = (sections.find(
+    (s) => s.type === "languages" || s.id === "languages"
+  ) ||
+    STANDARD_SECTION_DEFAULTS.find(
+      (s) => s.id === "languages"
+    )!.createDefault()) as LanguagesSectionBlock;
+  const trainingsSection = (sections.find(
+    (s) => s.type === "trainings" || s.id === "trainings"
+  ) ||
+    STANDARD_SECTION_DEFAULTS.find(
+      (s) => s.id === "trainings"
+    )!.createDefault()) as TrainingsSectionBlock;
+  const achievementsSection = (sections.find(
+    (s) => s.type === "achievements" || s.id === "achievements"
+  ) ||
+    STANDARD_SECTION_DEFAULTS.find(
+      (s) => s.id === "achievements"
+    )!.createDefault()) as AchievementsSectionBlock;
+  const interestsSection = (sections.find(
+    (s) => s.type === "interests" || s.id === "interests"
+  ) ||
+    STANDARD_SECTION_DEFAULTS.find(
+      (s) => s.id === "interests"
+    )!.createDefault()) as InterestsSectionBlock;
+  const clauseSection = (sections.find(
+    (s) => s.type === "clause" || s.id === "clause"
+  ) ||
+    STANDARD_SECTION_DEFAULTS.find(
+      (s) => s.id === "clause"
+    )!.createDefault()) as ClauseSectionBlock;
 
-  const updateCustomSectionItems = (secId: string, itemsText: string) => {
-    const items = itemsText.split("\n");
-    setSections((prev) =>
-      prev.map((s) => (s.id === secId ? { ...s, items } : s))
-    );
-  };
+  const customSections = useMemo(
+    () =>
+      sections.filter(
+        (s) =>
+          s.type !== "pagebreak" &&
+          (s.type === "custom" || !STANDARD_SECTION_TYPES.includes(s.type))
+      ) as CustomSectionBlock[],
+    [sections]
+  );
+
+  // Keep activeTab valid if a custom section disappears (e.g. after AI replace)
+  useEffect(() => {
+    if (
+      activeTab !== "contact" &&
+      activeTab !== "defaults" &&
+      !STANDARD_SECTION_DEFAULTS.some((std) => std.id === activeTab) &&
+      !customSections.some((cs) => cs.id === activeTab)
+    ) {
+      setActiveTab("contact");
+    }
+  }, [activeTab, customSections]);
+
+  const sectionTitles = useMemo<Record<string, string>>(
+    () => ({
+      summary: summarySection.title,
+      skills: skillsSection.title,
+      experience: expSection.title,
+      projects: projectsSection.title,
+      education: eduSection.title,
+      certificates: certsSection.title,
+      languages: languagesSection.title,
+      trainings: trainingsSection.title,
+      achievements: achievementsSection.title,
+      interests: interestsSection.title,
+      clause: clauseSection.title,
+    }),
+    [
+      summarySection.title,
+      skillsSection.title,
+      expSection.title,
+      projectsSection.title,
+      eduSection.title,
+      certsSection.title,
+      languagesSection.title,
+      trainingsSection.title,
+      achievementsSection.title,
+      interestsSection.title,
+      clauseSection.title,
+    ]
+  );
+
+  const sectionCounts = useMemo<Record<string, number>>(
+    () => ({
+      experience: (expSection.items || []).length,
+      projects: (projectsSection.items || []).length,
+      skills: (skillsSection.items || []).length,
+      education: (eduSection.items || []).length,
+      certificates: (certsSection.items || []).length,
+      languages: (languagesSection.items || []).length,
+      trainings: (trainingsSection.items || []).length,
+      achievements: (achievementsSection.items || []).length,
+      interests: (interestsSection.items || []).length,
+    }),
+    [
+      expSection.items,
+      projectsSection.items,
+      skillsSection.items,
+      eduSection.items,
+      certsSection.items,
+      languagesSection.items,
+      trainingsSection.items,
+      achievementsSection.items,
+      interestsSection.items,
+    ]
+  );
 
   if (isLoading) {
     return (
@@ -1441,7 +668,12 @@ export const KnowledgeBaseEditor: React.FC = () => {
             </p>
           </div>
           <div className="pt-2">
-            <Button type="button" variant="primary" onClick={fetchProfile} className="gap-2">
+            <Button
+              type="button"
+              variant="primary"
+              onClick={() => void fetchProfile()}
+              className="gap-2"
+            >
               <RefreshCw className="h-4 w-4" />
               Spróbuj ponownie
             </Button>
@@ -1451,1480 +683,438 @@ export const KnowledgeBaseEditor: React.FC = () => {
     );
   }
 
-  // Pre-categorize standard sections
-  const summarySection = (sections.find((s) => s.id === "summary" || s.type === "summary") ||
-    STANDARD_SECTION_DEFAULTS.find((s) => s.id === "summary")!.createDefault()) as SummarySectionBlock;
-  const skillsSection = (sections.find((s) => s.type === "skills" || s.id === "skills") ||
-    STANDARD_SECTION_DEFAULTS.find((s) => s.id === "skills")!.createDefault()) as SkillsSectionBlock;
-  const expSection = (sections.find((s) => s.type === "experience" || s.id === "experience") ||
-    STANDARD_SECTION_DEFAULTS.find((s) => s.id === "experience")!.createDefault()) as ExperienceSectionBlock;
-  const projectsSection = (sections.find((s) => s.type === "projects" || s.id === "projects") ||
-    STANDARD_SECTION_DEFAULTS.find((s) => s.id === "projects")!.createDefault()) as ProjectsSectionBlock;
-  const eduSection = (sections.find((s) => s.type === "education" || s.id === "education") ||
-    STANDARD_SECTION_DEFAULTS.find((s) => s.id === "education")!.createDefault()) as EducationSectionBlock;
-  const certsSection = (sections.find((s) => s.type === "certificates" || s.id === "certificates") ||
-    STANDARD_SECTION_DEFAULTS.find((s) => s.id === "certificates")!.createDefault()) as CertificatesSectionBlock;
-  const languagesSection = (sections.find((s) => s.type === "languages" || s.id === "languages") ||
-    STANDARD_SECTION_DEFAULTS.find((s) => s.id === "languages")!.createDefault()) as LanguagesSectionBlock;
-  const trainingsSection = (sections.find((s) => s.type === "trainings" || s.id === "trainings") ||
-    STANDARD_SECTION_DEFAULTS.find((s) => s.id === "trainings")!.createDefault()) as TrainingsSectionBlock;
-  const achievementsSection = (sections.find((s) => s.type === "achievements" || s.id === "achievements") ||
-    STANDARD_SECTION_DEFAULTS.find((s) => s.id === "achievements")!.createDefault()) as AchievementsSectionBlock;
-  const interestsSection = (sections.find((s) => s.type === "interests" || s.id === "interests") ||
-    STANDARD_SECTION_DEFAULTS.find((s) => s.id === "interests")!.createDefault()) as InterestsSectionBlock;
-  const clauseSection = (sections.find((s) => s.type === "clause" || s.id === "clause") ||
-    STANDARD_SECTION_DEFAULTS.find((s) => s.id === "clause")!.createDefault()) as ClauseSectionBlock;
-  const customSections = sections.filter(
-    (s) =>
-      s.type !== "pagebreak" &&
-      (s.type === "custom" || !STANDARD_SECTION_TYPES.includes(s.type))
-  ) as CustomSectionBlock[];
+  // Resolve active section metadata for right-hand workspace header
+  const activeCustomSection = customSections.find((cs) => cs.id === activeTab);
+  const activeStandardBlock =
+    activeTab === "summary"
+      ? summarySection
+      : activeTab === "skills"
+        ? skillsSection
+        : activeTab === "experience"
+          ? expSection
+          : activeTab === "projects"
+            ? projectsSection
+            : activeTab === "education"
+              ? eduSection
+              : activeTab === "certificates"
+                ? certsSection
+                : activeTab === "languages"
+                  ? languagesSection
+                  : activeTab === "trainings"
+                    ? trainingsSection
+                    : activeTab === "achievements"
+                      ? achievementsSection
+                      : activeTab === "interests"
+                        ? interestsSection
+                        : activeTab === "clause"
+                          ? clauseSection
+                          : null;
+
+  const activeEditableBlock = activeStandardBlock || activeCustomSection;
+  const ActiveIcon = getSectionIconComponent(activeTab);
+
+  const isSavingDisplay =
+    autoSaveStatus === "saving" || (isAnyDirty && autoSaveStatus !== "error");
+
+  const renderAutoSavePill = () => {
+    if (autoSaveStatus === "error") {
+      return (
+        <button
+          type="button"
+          onClick={() => void performAutoSave()}
+          title={autoSaveError || "Błąd zapisu automatycznego"}
+          className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 dark:bg-rose-950/60 dark:text-rose-300 dark:border-transparent dark:hover:bg-rose-900/60 transition-colors cursor-pointer whitespace-nowrap"
+        >
+          <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+          <span>Błąd zapisu — Ponów</span>
+        </button>
+      );
+    }
+
+    if (isSavingDisplay) {
+      return (
+        <span
+          role="status"
+          aria-live="polite"
+          className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full text-xs font-semibold bg-brand-50 text-brand-700 border border-brand-200/80 dark:bg-brand-500/15 dark:text-brand-300 dark:border-transparent whitespace-nowrap"
+        >
+          <RefreshCw className="h-3.5 w-3.5 animate-spin shrink-0" />
+          <span>Zapisywanie…</span>
+        </span>
+      );
+    }
+
+    if (isUninitializedProfile) {
+      return (
+        <span
+          role="status"
+          aria-live="polite"
+          className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full text-xs font-medium bg-stone-100 text-slate-600 border border-slate-200/80 dark:bg-neutral-800 dark:text-neutral-300 dark:border-transparent whitespace-nowrap"
+        >
+          <span>Wersja robocza</span>
+        </span>
+      );
+    }
+
+    return (
+      <span
+        role="status"
+        aria-live="polite"
+        className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full text-xs font-medium bg-stone-100/90 text-slate-600 border border-slate-200/80 dark:bg-neutral-900 dark:text-neutral-300 dark:border-transparent whitespace-nowrap"
+      >
+        <Check
+          className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0"
+          aria-hidden="true"
+        />
+        <span>Zapisano</span>
+      </span>
+    );
+  };
+
+  const renderActiveSectionBody = () => {
+    switch (activeTab) {
+      case "contact":
+        return (
+          <KBContactSection
+            fullName={fullName}
+            onChangeFullName={setFullName}
+            contactInfo={contactInfo}
+            onChangeContactInfo={setContactInfo}
+            nameError={
+              !fullName.trim() && autoSaveStatus === "error"
+                ? "Imię i nazwisko nie może być puste."
+                : undefined
+            }
+          />
+        );
+      case "defaults":
+        return (
+          <KBDefaultsMatrixSection
+            sectionTitles={sectionTitles}
+            customSections={customSections}
+            getSectionMode={getSectionDefaultMode}
+            onSetSectionMode={handleSetDefaultSectionMode}
+            onJumpToSection={setActiveTab}
+          />
+        );
+      case "summary":
+        return (
+          <KBSummarySection
+            content={summarySection.content}
+            onChange={(content) =>
+              updateSectionByType<SummarySectionBlock>("summary", (s) => ({
+                ...s,
+                content,
+              }))
+            }
+          />
+        );
+      case "skills":
+        return (
+          <KBSkillsSection
+            items={skillsSection.items || []}
+            onChange={(items) =>
+              updateSectionByType<SkillsSectionBlock>("skills", (s) => ({
+                ...s,
+                items,
+              }))
+            }
+          />
+        );
+      case "experience":
+        return (
+          <KBExperienceSection
+            items={expSection.items || []}
+            onChange={(items) =>
+              updateSectionByType<ExperienceSectionBlock>("experience", (s) => ({
+                ...s,
+                items,
+              }))
+            }
+          />
+        );
+      case "projects":
+        return (
+          <KBProjectsSection
+            items={projectsSection.items || []}
+            onChange={(items) =>
+              updateSectionByType<ProjectsSectionBlock>("projects", (s) => ({
+                ...s,
+                items,
+              }))
+            }
+          />
+        );
+      case "education":
+        return (
+          <KBEducationSection
+            items={eduSection.items || []}
+            onChange={(items) =>
+              updateSectionByType<EducationSectionBlock>("education", (s) => ({
+                ...s,
+                items,
+              }))
+            }
+          />
+        );
+      case "certificates":
+        return (
+          <KBCertificatesSection
+            items={certsSection.items || []}
+            onChange={(items) =>
+              updateSectionByType<CertificatesSectionBlock>(
+                "certificates",
+                (s) => ({ ...s, items })
+              )
+            }
+          />
+        );
+      case "languages":
+        return (
+          <KBLanguagesSection
+            items={languagesSection.items || []}
+            onChange={(items) =>
+              updateSectionByType<LanguagesSectionBlock>("languages", (s) => ({
+                ...s,
+                items,
+              }))
+            }
+          />
+        );
+      case "trainings":
+        return (
+          <KBTrainingsSection
+            items={trainingsSection.items || []}
+            onChange={(items) =>
+              updateSectionByType<TrainingsSectionBlock>("trainings", (s) => ({
+                ...s,
+                items,
+              }))
+            }
+          />
+        );
+      case "achievements":
+        return (
+          <KBAchievementsSection
+            items={achievementsSection.items || []}
+            onChange={(items) =>
+              updateSectionByType<AchievementsSectionBlock>(
+                "achievements",
+                (s) => ({ ...s, items })
+              )
+            }
+          />
+        );
+      case "interests":
+        return (
+          <KBInterestsSection
+            items={interestsSection.items || []}
+            onChange={(items) =>
+              updateSectionByType<InterestsSectionBlock>("interests", (s) => ({
+                ...s,
+                items,
+              }))
+            }
+          />
+        );
+      case "clause":
+        return (
+          <KBClauseSection
+            content={clauseSection.content || ""}
+            onChange={(content) =>
+              updateSectionByType<ClauseSectionBlock>("clause", (s) => ({
+                ...s,
+                content,
+              }))
+            }
+          />
+        );
+      default:
+        if (activeCustomSection) {
+          return (
+            <KBCustomSection
+              content={activeCustomSection.content || ""}
+              items={activeCustomSection.items || []}
+              onChangeContent={(content) =>
+                updateCustomSectionById(activeCustomSection.id, (s) => ({
+                  ...s,
+                  content,
+                }))
+              }
+              onChangeItems={(items) =>
+                updateCustomSectionById(activeCustomSection.id, (s) => ({
+                  ...s,
+                  items,
+                }))
+              }
+            />
+          );
+        }
+        return null;
+    }
+  };
 
   return (
-    <div className="max-w-4xl mx-auto space-y-8 pb-16">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-200 dark:border-neutral-800">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-neutral-100">
+    <div className="max-w-6xl mx-auto pb-12 space-y-5">
+      {/* Top Header Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-slate-200/80 dark:border-neutral-800/80">
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-neutral-100">
             Baza wiedzy o kandydacie
           </h1>
-          <p className="text-sm text-slate-500 dark:text-neutral-400 mt-1">
-            Główny zasób Twoich doświadczeń, umiejętności i projektów, z którego AI generuje i dopasowuje CV
+          <p className="text-xs sm:text-sm text-slate-500 dark:text-neutral-400 mt-0.5">
+            Główny zasób doświadczeń, umiejętności i projektów, z którego AI tworzy dopasowane CV
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <Button
-            variant="destructive"
-            onClick={() => {
-              setResetError(null);
-              setIsResetModalOpen(true);
-            }}
-            className="text-sm font-semibold bg-rose-600 hover:bg-rose-700 text-white rounded-xl shadow-none"
-          >
-            <RotateCcw className="h-4 w-4 mr-2" />
-            Przywróć dane testowe
-          </Button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {renderAutoSavePill()}
 
           <Button
-            variant="outline"
+            type="button"
+            variant="primary"
+            size="sm"
             onClick={() => setIsAIModalOpen(true)}
-            className="text-sm font-semibold border-2 border-brand-600 text-brand-600 hover:bg-brand-50 dark:border-brand-500 dark:text-brand-400 dark:hover:bg-neutral-800 rounded-xl shadow-none"
+            className="h-9 px-3.5 text-xs sm:text-sm rounded-xl"
           >
-            <Sparkles className="h-4 w-4 mr-2 text-brand-600 dark:text-brand-400" />
+            <Sparkles className="h-4 w-4" />
             Uzupełnij za pomocą AI
           </Button>
 
-          {autoSaveStatus === "saving" && (
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-600 dark:text-brand-400 bg-brand-50 dark:bg-brand-950/40 px-3 py-1.5 rounded-full border-2 border-brand-200 dark:border-brand-800 whitespace-nowrap">
-              <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-              Zapisywanie...
-            </span>
-          )}
-          {autoSaveStatus === "saved" && !isAnyDirty && (
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-1.5 rounded-full border-2 border-emerald-200 dark:border-emerald-800 whitespace-nowrap">
-              <Check className="h-3.5 w-3.5" />
-              Zapisano automatycznie
-            </span>
-          )}
-          {autoSaveStatus === "error" && (
-            <Button
-              size="sm"
-              variant="destructive"
-              onClick={() => void performAutoSave()}
-              className="text-xs h-8 px-3 font-semibold rounded-xl shadow-none whitespace-nowrap"
-              title={autoSaveError || "Błąd zapisu automatycznego"}
+          {/* Overflow Menu ("⋯") for low-frequency destructive actions */}
+          <div ref={overflowMenuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setIsOverflowOpen((prev) => !prev)}
+              aria-haspopup="menu"
+              aria-expanded={isOverflowOpen}
+              aria-label="Więcej opcji bazy wiedzy"
+              title="Więcej opcji"
+              className="h-9 w-9 inline-flex items-center justify-center rounded-xl border border-slate-200/90 dark:border-transparent bg-white dark:bg-neutral-900 text-slate-600 hover:text-slate-900 hover:bg-stone-100 dark:text-neutral-300 dark:hover:text-white dark:hover:bg-neutral-800 transition-colors cursor-pointer outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
             >
-              <AlertCircle className="h-3.5 w-3.5 mr-1.5" />
-              {autoSaveError || "Błąd zapisu"} — Ponów
-            </Button>
-          )}
+              <MoreHorizontal className="h-4 w-4" />
+            </button>
+
+            {isOverflowOpen && (
+              <div
+                role="menu"
+                aria-label="Dodatkowe akcje bazy wiedzy"
+                className="absolute right-0 mt-1.5 w-60 rounded-xl border border-slate-200/90 dark:border-transparent bg-white dark:bg-neutral-800 shadow-xl py-1.5 z-30"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setIsOverflowOpen(false);
+                    setResetError(null);
+                    setIsResetModalOpen(true);
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3.5 py-2 text-left text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50 transition-colors cursor-pointer outline-none focus:outline-none focus-visible:bg-rose-50 dark:focus-visible:bg-rose-950/50"
+                >
+                  <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+                  <span>Przywróć dane testowe</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
+      {/* Uninitialized Profile Banner */}
       {isUninitializedProfile && (
-        <div className="rounded-2xl bg-brand-50/70 border border-brand-200/80 p-4 text-sm text-brand-900 dark:bg-brand-950/40 dark:border-transparent dark:text-brand-200 flex items-center gap-3">
-          <AlertCircle className="h-5 w-5 text-brand-600 dark:text-brand-400 shrink-0" />
+        <div className="rounded-xl bg-brand-50/70 border border-brand-200/80 px-4 py-3 text-xs sm:text-sm text-brand-900 dark:bg-brand-950/40 dark:border-transparent dark:text-brand-200 flex items-center gap-3">
+          <AlertCircle className="h-4 w-4 text-brand-600 dark:text-brand-400 shrink-0" />
           <span>
-            Profil kandydata nie został jeszcze zapisany w bazie danych. Wypełnij swoje dane (w tym imię i nazwisko) lub użyj funkcji{" "}
-            <strong>Uzupełnij za pomocą AI</strong> — zmiany zapiszą się automatycznie.
+            Profil kandydata nie został jeszcze zapisany w bazie danych. Wypełnij
+            swoje dane lub użyj funkcji <strong>Uzupełnij za pomocą AI</strong>{" "}
+            — zmiany zapiszą się automatycznie.
           </span>
         </div>
       )}
 
-      {sectionErrors["all"] && (
-        <div className="rounded-2xl bg-rose-50 border-2 border-rose-200/80 p-4 text-sm text-rose-800 dark:bg-rose-950/40 dark:border-rose-900/60 dark:text-rose-300 flex items-center gap-2.5 shadow-none">
-          <AlertCircle className="h-5 w-5 text-rose-600 dark:text-rose-400 shrink-0" />
-          <span>{sectionErrors["all"]}</span>
-        </div>
-      )}
+      {/* 2-Column Master-Detail Workspace */}
+      <div className="lg:grid lg:grid-cols-[284px_minmax(0,1fr)] lg:gap-6 lg:items-start">
+        <KBSidebar
+          activeTab={activeTab}
+          onSelectTab={setActiveTab}
+          sectionTitles={sectionTitles}
+          sectionCounts={sectionCounts}
+          customSections={customSections}
+          onAddCustomSection={handleAddCustomSection}
+        />
 
-      {feedbackMessage && (
-        <div className="rounded-2xl bg-emerald-50 border-2 border-emerald-200/80 p-4 text-sm text-emerald-800 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-300 flex items-center justify-between shadow-none">
-          <div className="flex items-center gap-2">
-            <Check className="h-5 w-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-            <span>{feedbackMessage}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setFeedbackMessage(null)}
-            className="text-emerald-600 hover:text-emerald-800 dark:text-emerald-400 dark:hover:text-emerald-200 text-xs font-semibold ml-4 cursor-pointer"
-          >
-            Zamknij
-          </button>
-        </div>
-      )}
-
-      {/* Basic Contact Info Block */}
-      <section className="space-y-3 pt-1">
-        <div className="flex items-center gap-2.5 px-1">
-          <User className="h-5 w-5 text-brand-600 dark:text-brand-400 shrink-0" />
-          <h3 className="font-bold text-lg text-slate-900 dark:text-neutral-100 tracking-tight">
-            Dane kontaktowe i identyfikacja
-          </h3>
-        </div>
-        <div className="bg-white dark:bg-neutral-900 kf-panel-glow rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-5">
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <Input
-            label="Imię i nazwisko"
-            value={fullName}
-            onChange={(e) => setFullName(e.target.value)}
-            placeholder="np. Jan Kowalski"
-            error={
-              !fullName.trim() && (sectionErrors["contact"] || sectionErrors["all"])
-                ? "Imię i nazwisko nie może być puste."
-                : undefined
-            }
-            required
-          />
-          <Input
-            label="Adres e-mail"
-            type="email"
-            value={contactInfo.email || ""}
-            onChange={(e) =>
-              setContactInfo({ ...contactInfo, email: e.target.value })
-            }
-            placeholder="np. jan.kowalski@example.com"
-          />
-          <Input
-            label="Telefon kontaktowy"
-            value={contactInfo.phone || ""}
-            onChange={(e) =>
-              setContactInfo({ ...contactInfo, phone: e.target.value })
-            }
-            placeholder="np. +48 123 456 789"
-          />
-          <Input
-            label="Lokalizacja (Miasto, Kraj)"
-            value={contactInfo.location || ""}
-            onChange={(e) =>
-              setContactInfo({ ...contactInfo, location: e.target.value })
-            }
-            placeholder="np. Warszawa, Polska"
-          />
-          <Input
-            label="Profil GitHub (URL)"
-            value={contactInfo.github || ""}
-            onChange={(e) =>
-              setContactInfo({ ...contactInfo, github: e.target.value })
-            }
-            placeholder="https://github.com/twoj-profil"
-          />
-          <Input
-            label="Profil LinkedIn (URL)"
-            value={contactInfo.linkedin || ""}
-            onChange={(e) =>
-              setContactInfo({ ...contactInfo, linkedin: e.target.value })
-            }
-            placeholder="https://linkedin.com/in/twoj-profil"
-          />
-          <div className="sm:col-span-2">
-            <Input
-              label="Strona www / Portfolio (URL)"
-              value={contactInfo.portfolio || ""}
-              onChange={(e) =>
-                setContactInfo({ ...contactInfo, portfolio: e.target.value })
-              }
-              placeholder="https://twojeportfolio.dev"
-            />
-          </div>
-        </div>
-
-        {/* Default sections selector with 3-position toggle switch */}
-        <div className="pt-4 border-t border-slate-100 dark:border-neutral-800 flex flex-col gap-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-neutral-300">
-              Domyślne zachowanie sekcji przy generowaniu CV:
-            </label>
-            <span className="text-[11px] text-slate-400 dark:text-neutral-500">
-              Konfiguracja domyślna dla każdej nowo tworzonej oferty pracy
-            </span>
-          </div>
-
-          <div className="space-y-2.5">
-            {[
-              {
-                id: "summary",
-                label: "O mnie",
-                description: "Podsumowanie profilu zawodowego, mocnych stron i celów",
-                icon: User,
-              },
-              {
-                id: "skills",
-                label: "Umiejętności",
-                description: "Kategorie technologii, języków i kompetencji twardych",
-                icon: Cpu,
-              },
-              {
-                id: "experience",
-                label: "Doświadczenie zawodowe",
-                description: "Historia zatrudnienia z punktami osiągnięć",
-                icon: Briefcase,
-              },
-              {
-                id: "projects",
-                label: "Projekty",
-                description: "Portfolio zrealizowanych projektów",
-                icon: FolderGit2,
-              },
-              {
-                id: "education",
-                label: "Edukacja",
-                description: "Uczelnie, stopnie naukowe oraz kierunki kształcenia",
-                icon: GraduationCap,
-              },
-              {
-                id: "certificates",
-                label: "Certyfikaty",
-                description: "Uprawnienia branżowe, licencje i akredytacje",
-                icon: Award,
-              },
-              {
-                id: "languages",
-                label: "Znajomość języków",
-                description: "Języki obce i ojczyste wraz z poziomami biegłości",
-                icon: Languages,
-              },
-              {
-                id: "trainings",
-                label: "Szkolenia",
-                description: "Kursy specjalistyczne, warsztaty i programy szkoleniowe",
-                icon: BookOpen,
-              },
-              {
-                id: "achievements",
-                label: "Osiągnięcia",
-                description: "Nagrody, wyróżnienia, hackathony i kluczowe sukcesy",
-                icon: Trophy,
-              },
-              {
-                id: "interests",
-                label: "Zainteresowania",
-                description: "Pasje, hobby i zainteresowania pozazawodowe",
-                icon: Heart,
-              },
-              {
-                id: "clause",
-                label: "Klauzula RODO",
-                description: "Zgoda na przetwarzanie danych pod danego pracodawcę",
-                icon: FileText,
-              },
-              ...customSections.map((cs) => ({
-                id: cs.id,
-                label: cs.title || "Własna sekcja",
-                description: "Niestandardowy blok wiedzy",
-                icon: FileCode,
-              })),
-            ].map((sec) => {
-              const IconComp = sec.icon;
-              const currentMode = getSectionDefaultMode(sec.id);
-              const isOff = currentMode === "off";
-              const isRaw = currentMode === "raw";
-              const isAi = currentMode === "ai";
-
-              return (
-                <div
-                  key={sec.id}
-                  className={`w-full flex flex-col sm:flex-row sm:items-center justify-between p-3.5 rounded-xl border transition-colors duration-150 gap-3 ${
-                    isOff
-                      ? "bg-slate-50/50 dark:bg-neutral-950/40 border-slate-200/60 dark:border-transparent opacity-60"
-                      : isAi
-                      ? "bg-brand-50/30 dark:bg-brand-950/30 border border-brand-200 dark:border-brand-800/70 shadow-none"
-                      : "bg-white dark:bg-neutral-950/60 border border-slate-200/80 dark:border-transparent shadow-none"
-                  }`}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div
-                      className={`p-2 rounded-xl shrink-0 ${
-                        isOff
-                          ? "bg-slate-200 dark:bg-neutral-800 text-slate-400 dark:text-neutral-500"
-                          : isAi
-                          ? "bg-brand-100 dark:bg-brand-950 text-brand-600 dark:text-brand-400"
-                          : "bg-brand-50 dark:bg-brand-950/50 text-brand-600 dark:text-brand-400"
-                      }`}
-                    >
-                      <IconComp className="h-4 w-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span
-                          className={`text-sm font-semibold truncate ${
-                            isOff
-                              ? "text-slate-400 dark:text-neutral-500"
-                              : "text-slate-900 dark:text-neutral-100"
-                          }`}
-                        >
-                          {sec.label}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-500 dark:text-neutral-400 truncate">
-                        {sec.description}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* 3-Position Toggle Switch */}
-                  <div className="inline-flex shrink-0 self-end sm:self-auto rounded-xl border border-slate-200 dark:border-transparent p-1 bg-slate-100 dark:bg-neutral-950 text-xs font-semibold">
-                    <button
-                      type="button"
-                      onClick={() => handleSetDefaultSectionMode(sec.id, "off")}
-                      className={`px-2.5 py-1 rounded-lg transition-colors duration-150 select-none whitespace-nowrap font-semibold cursor-pointer ${
-                        isOff
-                          ? "bg-white dark:bg-neutral-800 text-slate-800 dark:text-neutral-100 shadow-none"
-                          : "text-slate-500 hover:text-slate-800 dark:text-neutral-400 dark:hover:text-neutral-200"
-                      }`}
-                    >
-                      Nie umieszczaj
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleSetDefaultSectionMode(sec.id, "raw")}
-                      className={`px-2.5 py-1 rounded-lg transition-colors duration-150 select-none whitespace-nowrap font-semibold cursor-pointer ${
-                        isRaw
-                          ? "bg-slate-900 text-white dark:bg-neutral-800 shadow-none"
-                          : "text-slate-500 hover:text-slate-800 dark:text-neutral-400 dark:hover:text-neutral-200"
-                      }`}
-                    >
-                      Z bazy wiedzy
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleSetDefaultSectionMode(sec.id, "ai")}
-                      className={`px-2.5 py-1 rounded-lg transition-colors duration-150 flex items-center gap-1 select-none whitespace-nowrap font-semibold cursor-pointer ${
-                        isAi
-                          ? "bg-brand-600 text-white shadow-none"
-                          : "text-slate-500 hover:text-slate-800 dark:text-neutral-400 dark:hover:text-neutral-200"
-                      }`}
-                    >
-                      <Sparkles className="h-3 w-3 shrink-0" />
-                      Generuj AI
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-        </div>
-      </section>
-
-      {/* O mnie (Summary) Section */}
-      {summarySection && (
-        <section className="space-y-3 pt-2">
-          <div className="flex items-center justify-between px-1">
-            <div className="flex items-center gap-2 flex-1 mr-4">
-              <User className="h-5 w-5 text-brand-600 dark:text-brand-400 shrink-0" />
-              <input
-                type="text"
-                value={summarySection.title}
-                onChange={(e) => updateSectionTitle("summary", e.target.value)}
-                className="font-bold text-lg text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-brand-500 outline-none focus:outline-none px-1 py-0.5 tracking-tight"
-                placeholder="Tytuł sekcji"
-              />
-              <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(Summary)</span>
-            </div>
-          </div>
-          <div className="bg-white dark:bg-neutral-900 kf-panel-glow rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-4">
-          <Textarea
-            value={summarySection.content}
-            onChange={(e) => updateSummaryContent(e.target.value)}
-            placeholder="Napisz krótki biogram opisujący Twoje kluczowe kompetencje, lata doświadczenia i domenę..."
-            rows={4}
-          />
-          </div>
-        </section>
-      )}
-
-      {/* Skills Section (Umiejętności twarde i miękkie) */}
-      {skillsSection && (
-        <section className="space-y-3 pt-2">
-          <div className="flex items-center justify-between px-1">
-            <div className="flex items-center gap-2 flex-1 mr-4">
-              <Code className="h-5 w-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-              <input
-                type="text"
-                value={skillsSection.title}
-                onChange={(e) => updateSectionTitle(skillsSection.id, e.target.value)}
-                className="font-bold text-lg text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-brand-500 outline-none focus:outline-none px-1 py-0.5 tracking-tight"
-                placeholder="Tytuł sekcji"
-              />
-              <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(Skills)</span>
-            </div>
-          </div>
-
-          <div className="space-y-4">
-            {skillsSection.items.map((cat, idx) => (
-              <div
-                key={idx}
-                className="bg-white dark:bg-neutral-900 kf-panel-glow rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-4"
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex-1 min-w-0">
-                    <input
-                      type="text"
-                      value={cat.category}
-                      onChange={(e) => updateSkillCategoryTitle(idx, e.target.value)}
-                      placeholder="Nazwa kategorii (np. Umiejętności twarde, Miękkie, Chmura...)"
-                      className="font-semibold text-base text-slate-900 dark:text-neutral-100 bg-transparent border-b border-dashed border-transparent hover:border-brand-300 dark:hover:border-brand-700 focus:border-brand-500 focus:border-solid outline-none focus:outline-none py-0.5 w-full transition-colors placeholder:text-slate-400 dark:placeholder:text-neutral-500 placeholder:font-normal"
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setCategoryToDelete({
-                        index: idx,
-                        name: cat.category || `Kategoria #${idx + 1}`,
-                      })
-                    }
-                    className="text-slate-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 p-1 rounded transition-colors cursor-pointer"
-                    title="Usuń całą kategorię"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-
-                <div className="space-y-1.5">
-                  <div className="w-full sm:w-1/2 flex items-end gap-2">
-                    <div className="flex-1">
-                      <Input
-                        label="Dodaj nową umiejętność"
-                        value={newSkillInputs[idx] || ""}
-                        onChange={(e) => {
-                          setNewSkillInputs((prev) => ({ ...prev, [idx]: e.target.value }));
-                          if (skillDuplicateNotice[idx]) {
-                            setSkillDuplicateNotice((prev) => {
-                              const next = { ...prev };
-                              delete next[idx];
-                              return next;
-                            });
-                          }
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            const val = (newSkillInputs[idx] || "").trim();
-                            if (val && addSkillToCategory(idx, val)) {
-                              setNewSkillInputs((prev) => ({ ...prev, [idx]: "" }));
-                            }
-                          }
-                        }}
-                        placeholder="Wpisz umiejętność i naciśnij Enter..."
-                      />
-                    </div>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      className="h-9.5 px-3 shrink-0"
-                      onClick={() => {
-                        const val = (newSkillInputs[idx] || "").trim();
-                        if (val && addSkillToCategory(idx, val)) {
-                          setNewSkillInputs((prev) => ({ ...prev, [idx]: "" }));
-                        }
-                      }}
-                      disabled={!(newSkillInputs[idx] || "").trim()}
-                      title="Dodaj umiejętność"
-                    >
-                      <Plus className="h-4 w-4" />
-                    </Button>
-                  </div>
-                  {skillDuplicateNotice[idx] && (
-                    <p className="text-xs text-amber-600 dark:text-amber-400 font-medium">
-                      {skillDuplicateNotice[idx]}
-                    </p>
-                  )}
-                </div>
-
-                {cat.skills && cat.skills.length > 0 ? (
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    {cat.skills.map((skill, sIdx) => {
-                      const isEditing =
-                        editingSkill?.catIndex === idx && editingSkill?.skillIndex === sIdx;
-
-                      if (isEditing) {
-                        return (
-                          <div
-                            key={sIdx}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-brand-500 bg-white dark:bg-neutral-900 shadow-xs"
-                          >
-                            <input
-                              type="text"
-                              autoFocus
-                              value={editingSkill.value}
-                              onChange={(e) =>
-                                setEditingSkill((prev) =>
-                                  prev ? { ...prev, value: e.target.value } : null
-                                )
-                              }
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter") {
-                                  e.preventDefault();
-                                  const val = editingSkill.value.trim();
-                                  if (val) {
-                                    updateSkillInCategory(idx, sIdx, val);
-                                  }
-                                  setEditingSkill(null);
-                                } else if (e.key === "Escape") {
-                                  e.preventDefault();
-                                  setEditingSkill(null);
-                                }
-                              }}
-                              onBlur={() => {
-                                const val = editingSkill.value.trim();
-                                if (val) {
-                                  updateSkillInCategory(idx, sIdx, val);
-                                }
-                                setEditingSkill(null);
-                              }}
-                              className="text-sm font-medium text-slate-800 dark:text-neutral-200 bg-transparent outline-none focus:outline-none w-32 sm:w-40"
-                            />
-                            <button
-                              type="button"
-                              onMouseDown={(e) => e.preventDefault()}
-                              onClick={() => {
-                                const val = editingSkill.value.trim();
-                                if (val) {
-                                  updateSkillInCategory(idx, sIdx, val);
-                                }
-                                setEditingSkill(null);
-                              }}
-                              className="text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 p-0.5 rounded"
-                              title="Zatwierdź (Enter)"
-                            >
-                              <Check className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onMouseDown={(e) => e.preventDefault()}
-                              onClick={() => setEditingSkill(null)}
-                              className="text-slate-400 hover:text-slate-600 dark:text-neutral-400 dark:hover:text-neutral-200 p-0.5 rounded"
-                              title="Anuluj (Esc)"
-                            >
-                              <X className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        );
-                      }
-
-                      return (
-                        <div
-                          key={sIdx}
-                          className="px-3 py-1.5 text-sm font-medium rounded-lg border shadow-xs bg-white dark:bg-neutral-900 border-slate-200 dark:border-transparent text-slate-800 dark:text-neutral-200 inline-flex items-center gap-2 hover:border-slate-300 dark:hover:bg-neutral-800/80 transition-colors"
-                        >
-                          <span
-                            className="cursor-pointer select-none"
-                            onDoubleClick={() =>
-                              setEditingSkill({ catIndex: idx, skillIndex: sIdx, value: skill })
-                            }
-                            title="Kliknij dwukrotnie lub użyj ikony ołówka, aby edytować"
-                          >
-                            {skill}
-                          </span>
-                          <div className="flex items-center gap-1 ml-1 border-l border-slate-200 dark:border-neutral-700 pl-1.5">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setEditingSkill({ catIndex: idx, skillIndex: sIdx, value: skill })
-                              }
-                              className="text-slate-400 hover:text-brand-600 dark:text-neutral-500 dark:hover:text-brand-400 p-0.5 rounded transition-colors cursor-pointer"
-                              title="Edytuj umiejętność"
-                            >
-                              <Edit2 className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => removeSkillFromCategory(idx, sIdx)}
-                              className="text-slate-400 hover:text-rose-600 dark:text-neutral-500 dark:hover:text-rose-400 p-0.5 rounded transition-colors cursor-pointer"
-                              title="Usuń umiejętność"
-                            >
-                              <X className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <p className="text-xs text-slate-400 dark:text-neutral-500 italic py-1">
-                    Brak umiejętności w tej kategorii. Wpisz nazwę w polu powyżej i naciśnij Enter.
-                  </p>
-                )}
+        {/* Right-Hand Active Section Workspace */}
+        <section
+          aria-label="Edytor aktywnej sekcji bazy wiedzy"
+          className="min-w-0 space-y-4"
+        >
+          {/* Active Section Header */}
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white dark:bg-neutral-900 rounded-2xl border border-slate-200/80 dark:border-transparent px-4 py-3.5">
+            <div className="flex items-center gap-2.5 flex-1 min-w-0">
+              <div className="h-8 w-8 rounded-xl bg-brand-50 dark:bg-brand-500/15 text-brand-600 dark:text-brand-400 flex items-center justify-center shrink-0">
+                <ActiveIcon className="h-4 w-4" aria-hidden="true" />
               </div>
-            ))}
-          </div>
 
-          {/* Bottom Actions for Skills: Add Category & Save Section */}
-          <div className="pt-1 flex items-center justify-between px-1">
-            <Button size="sm" variant="outline" onClick={addSkillCategory} className="text-xs h-8">
-              <Plus className="h-3.5 w-3.5 mr-1" />
-              Dodaj kategorię
-            </Button>
-          </div>
-        </section>
-      )}
-
-      {/* Experience Section */}
-      {expSection && (
-        <section className="space-y-3 pt-2">
-          <div className="flex items-center justify-between px-1">
-            <div className="flex items-center gap-2 flex-1 mr-4">
-              <Briefcase className="h-5 w-5 text-brand-600 dark:text-brand-400 shrink-0" />
-              <input
-                type="text"
-                value={expSection.title}
-                onChange={(e) => updateSectionTitle(expSection.id, e.target.value)}
-                className="font-bold text-lg text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-brand-500 outline-none focus:outline-none px-1 py-0.5 tracking-tight"
-                placeholder="Tytuł sekcji"
-              />
-              <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(Experience)</span>
-            </div>
-          </div>
-
-          <div className="space-y-4">
-            {expSection.items.map((exp, idx) => (
-              <div
-                key={idx}
-                className="bg-white dark:bg-neutral-900 kf-panel-glow rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-4"
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex-1 min-w-0">
-                    <input
-                      type="text"
-                      value={exp.position}
-                      onChange={(e) =>
-                        updateExperienceItem(idx, "position", e.target.value)
-                      }
-                      placeholder="Stanowisko / Rola"
-                      aria-label="Stanowisko / Rola"
-                      required
-                      className="font-semibold text-base text-slate-900 dark:text-neutral-100 bg-transparent border-b border-dashed border-transparent hover:border-brand-300 dark:hover:border-brand-700 focus:border-brand-500 focus:border-solid outline-none focus:outline-none py-0.5 w-full transition-colors placeholder:text-slate-400 dark:placeholder:text-neutral-500 placeholder:font-normal"
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => removeExperienceItem(idx)}
-                    className="text-slate-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 p-1 shrink-0 cursor-pointer"
-                    title="Usuń stanowisko"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="sm:col-span-2">
-                    <Input
-                      label="Firma"
-                      value={exp.company}
-                      onChange={(e) =>
-                        updateExperienceItem(idx, "company", e.target.value)
-                      }
-                      required
-                    />
-                  </div>
-                  <Input
-                    label="Lokalizacja / Tryb"
-                    value={exp.location}
-                    onChange={(e) =>
-                      updateExperienceItem(idx, "location", e.target.value)
-                    }
-                    placeholder="np. Warszawa (Zdalnie)"
-                  />
-                  <div className="grid grid-cols-2 gap-2">
-                    <DateInput
-                      label="Data rozpoczęcia"
-                      value={exp.start_date}
-                      onChange={(val) =>
-                        updateExperienceItem(idx, "start_date", val)
-                      }
-                      placeholder="YYYY, YYYY-MM lub data"
-                    />
-                    <DateInput
-                      label="Data zakończenia"
-                      value={exp.end_date}
-                      onChange={(val) =>
-                        updateExperienceItem(idx, "end_date", val)
-                      }
-                      placeholder="present, YYYY-MM lub data"
-                    />
-                  </div>
-                </div>
-
-                <Textarea
-                  label="Osiągnięcia i zakres obowiązków (każdy punkt w nowej linii)"
-                  value={exp.highlights.join("\n")}
+              {activeEditableBlock ? (
+                <input
+                  type="text"
+                  value={activeEditableBlock.title}
                   onChange={(e) =>
-                    updateExperienceItem(
-                      idx,
-                      "highlights",
-                      e.target.value.split("\n")
+                    updateSectionTitle(activeEditableBlock.id, e.target.value)
+                  }
+                  placeholder="Tytuł sekcji"
+                  aria-label="Tytuł aktywnej sekcji"
+                  className="flex-1 min-w-0 text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-brand-500 dark:focus:border-brand-400 outline-none focus:outline-none py-0.5 transition-colors placeholder:text-slate-400 dark:placeholder:text-neutral-500"
+                />
+              ) : (
+                <h2 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-neutral-100 truncate">
+                  {activeTab === "contact"
+                    ? "Dane kontaktowe i identyfikacja"
+                    : "Domyślne zachowanie sekcji w CV"}
+                </h2>
+              )}
+            </div>
+
+            {activeEditableBlock && (
+              <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
+                <KBSectionModeSwitch
+                  mode={getSectionDefaultMode(activeEditableBlock.id)}
+                  onChange={(nextMode) =>
+                    handleSetDefaultSectionMode(
+                      activeEditableBlock.id,
+                      nextMode
                     )
                   }
-                  rows={3}
-                  placeholder="Wdrożenie klastra Kubernetes...&#10;Zwiększenie pokrycia testami o 40%..."
-                />
-              </div>
-            ))}
-          </div>
-
-          {/* Bottom Actions for Experience: Add Position & Save Section */}
-          <div className="pt-1 flex items-center justify-between px-1">
-            <Button size="sm" variant="outline" onClick={addExperienceItem} className="text-xs h-8">
-              <Plus className="h-3.5 w-3.5 mr-1" />
-              Dodaj stanowisko
-            </Button>
-          </div>
-        </section>
-      )}
-
-      {/* Projects Section */}
-      {projectsSection && (
-        <section className="space-y-3 pt-2">
-          <div className="flex items-center justify-between px-1">
-            <div className="flex items-center gap-2 flex-1 mr-4">
-              <Code className="h-5 w-5 text-purple-600 dark:text-purple-400 shrink-0" />
-              <input
-                type="text"
-                value={projectsSection.title}
-                onChange={(e) => updateSectionTitle(projectsSection.id, e.target.value)}
-                className="font-bold text-lg text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-brand-500 outline-none focus:outline-none px-1 py-0.5 tracking-tight"
-                placeholder="Tytuł sekcji"
-              />
-              <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(Projects)</span>
-            </div>
-          </div>
-
-          <div className="space-y-4">
-            {projectsSection.items.map((proj, idx) => (
-              <div
-                key={idx}
-                className="bg-white dark:bg-neutral-900 kf-panel-glow rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-4"
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex-1 min-w-0">
-                    <input
-                      type="text"
-                      value={proj.name}
-                      onChange={(e) =>
-                        updateProjectItem(idx, "name", e.target.value)
-                      }
-                      placeholder="Nazwa projektu"
-                      aria-label="Nazwa projektu"
-                      required
-                      className="font-semibold text-base text-slate-900 dark:text-neutral-100 bg-transparent border-b border-dashed border-transparent hover:border-brand-300 dark:hover:border-brand-700 focus:border-brand-500 focus:border-solid outline-none focus:outline-none py-0.5 w-full transition-colors placeholder:text-slate-400 dark:placeholder:text-neutral-500 placeholder:font-normal"
-                    />
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateProjectItem(idx, "is_flagship", !proj.is_flagship)
-                      }
-                      aria-pressed={Boolean(proj.is_flagship)}
-                      aria-label={
-                        proj.is_flagship
-                          ? "Usuń oznaczenie projektu flagowego"
-                          : "Oznacz jako projekt flagowy"
-                      }
-                      title={
-                        proj.is_flagship
-                          ? "Projekt flagowy — AI priorytetowo rozważa go na slot flagowy w CV"
-                          : "Oznacz jako projekt flagowy (AI uwzględni go w CV jako pokaz skali i architektury)"
-                      }
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border transition-colors outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/60 cursor-pointer ${
-                        proj.is_flagship
-                          ? "bg-amber-50 text-amber-700 border-amber-200/90 hover:bg-amber-100/80 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30 dark:hover:bg-amber-500/25"
-                          : "bg-stone-100/80 text-slate-600 border-slate-200/80 hover:text-amber-700 hover:bg-amber-50/70 hover:border-amber-200/70 dark:bg-neutral-800 dark:text-neutral-400 dark:border-transparent dark:hover:bg-neutral-700/80 dark:hover:text-amber-300"
-                      }`}
-                    >
-                      <Star
-                        className={`h-3.5 w-3.5 transition-colors ${
-                          proj.is_flagship
-                            ? "fill-amber-400 text-amber-500 dark:fill-amber-400 dark:text-amber-300"
-                            : "fill-transparent"
-                        }`}
-                        aria-hidden="true"
-                      />
-                      <span className="hidden sm:inline">
-                        {proj.is_flagship ? "Projekt flagowy" : "Flagowy"}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => removeProjectItem(idx)}
-                      className="text-slate-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 p-1 shrink-0 cursor-pointer"
-                      title="Usuń projekt"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <Input
-                    label="Twoja rola"
-                    value={proj.role}
-                    onChange={(e) =>
-                      updateProjectItem(idx, "role", e.target.value)
-                    }
-                  />
-                  <Input
-                    label="Link do repozytorium / demo"
-                    value={proj.url}
-                    onChange={(e) => updateProjectItem(idx, "url", e.target.value)}
-                    placeholder="https://github.com/..."
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <DateInput
-                    label="Data rozpoczęcia projektu"
-                    value={proj.start_date}
-                    onChange={(val) =>
-                      updateProjectItem(idx, "start_date", val)
-                    }
-                    placeholder="YYYY, YYYY-MM lub data"
-                  />
-                  <DateInput
-                    label="Data zakończenia projektu"
-                    value={proj.end_date}
-                    onChange={(val) =>
-                      updateProjectItem(idx, "end_date", val)
-                    }
-                    placeholder="present, YYYY-MM lub data"
-                  />
-                </div>
-
-                <Textarea
-                  label="Opis projektu"
-                  value={proj.description}
-                  onChange={(e) =>
-                    updateProjectItem(idx, "description", e.target.value)
-                  }
-                  rows={2}
+                  ariaLabel={`Domyślny tryb generowania dla sekcji ${activeEditableBlock.title}`}
+                  compact
                 />
 
-                <Textarea
-                  label="Użyte technologie (rozdzielone przecinkami)"
-                  value={projectTechsRaw[idx] ?? proj.technologies.join(", ")}
-                  onChange={(e) => handleProjectTechsChange(idx, e.target.value)}
-                  placeholder="np. React, TypeScript, Vite, Tailwind CSS"
-                  rows={1}
-                />
-              </div>
-            ))}
-          </div>
-
-          {/* Bottom Actions for Projects: Add Project & Save Section */}
-          <div className="pt-1 flex items-center justify-between px-1">
-            <Button size="sm" variant="outline" onClick={addProjectItem} className="text-xs h-8">
-              <Plus className="h-3.5 w-3.5 mr-1" />
-              Dodaj projekt
-            </Button>
-          </div>
-        </section>
-      )}
-
-      {/* Education Section */}
-      {eduSection && (
-        <section className="space-y-3 pt-2">
-          <div className="flex items-center justify-between px-1">
-            <div className="flex items-center gap-2 flex-1 mr-4">
-              <GraduationCap className="h-5 w-5 text-brand-600 dark:text-brand-400 shrink-0" />
-              <input
-                type="text"
-                value={eduSection.title}
-                onChange={(e) => updateSectionTitle(eduSection.id, e.target.value)}
-                className="font-bold text-lg text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-brand-500 outline-none focus:outline-none px-1 py-0.5 tracking-tight"
-                placeholder="Tytuł sekcji"
-              />
-              <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(Education)</span>
-            </div>
-          </div>
-
-          <div className="space-y-4">
-            {eduSection.items.map((edu, idx) => (
-              <div
-                key={idx}
-                className="bg-white dark:bg-neutral-900 kf-panel-glow rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-4"
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex-1 min-w-0">
-                    <input
-                      type="text"
-                      value={edu.institution}
-                      onChange={(e) =>
-                        updateEducationItem(idx, "institution", e.target.value)
-                      }
-                      placeholder="Uczelnia / Szkoła"
-                      aria-label="Uczelnia / Szkoła"
-                      required
-                      className="font-semibold text-base text-slate-900 dark:text-neutral-100 bg-transparent border-b border-dashed border-transparent hover:border-brand-300 dark:hover:border-brand-700 focus:border-brand-500 focus:border-solid outline-none focus:outline-none py-0.5 w-full transition-colors placeholder:text-slate-400 dark:placeholder:text-neutral-500 placeholder:font-normal"
-                    />
-                  </div>
+                {activeCustomSection && (
                   <button
                     type="button"
-                    onClick={() => removeEducationItem(idx)}
-                    className="text-slate-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 p-1 shrink-0 cursor-pointer"
-                    title="Usuń wpis edukacji"
+                    disabled={isDeletingSection}
+                    onClick={(e) =>
+                      void handleRemoveCustomSection(
+                        activeCustomSection.id,
+                        activeCustomSection.title,
+                        e.currentTarget
+                      )
+                    }
+                    className="h-8 w-8 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:text-neutral-400 dark:hover:text-rose-400 dark:hover:bg-rose-950/40 transition-colors cursor-pointer disabled:opacity-50 outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/40"
+                    title="Usuń własną sekcję"
+                    aria-label={`Usuń sekcję ${activeCustomSection.title || "Własna sekcja"}`}
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="sm:col-span-2">
-                    <Input
-                      label="Tytuł / Stopień"
-                      value={edu.degree}
-                      onChange={(e) =>
-                        updateEducationItem(idx, "degree", e.target.value)
-                      }
-                      placeholder="np. Magister Inżynier"
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <Input
-                      label="Kierunek studiów"
-                      value={edu.field_of_study}
-                      onChange={(e) =>
-                        updateEducationItem(idx, "field_of_study", e.target.value)
-                      }
-                      placeholder="np. Informatyka Stosowana"
-                    />
-                  </div>
-                  <DateInput
-                    label="Data / Rok rozpoczęcia"
-                    value={edu.start_date}
-                    onChange={(val) =>
-                      updateEducationItem(idx, "start_date", val)
-                    }
-                    placeholder="YYYY, YYYY-MM lub data"
-                  />
-                  <DateInput
-                    label="Data / Rok ukończenia"
-                    value={edu.end_date}
-                    onChange={(val) =>
-                      updateEducationItem(idx, "end_date", val)
-                    }
-                    placeholder="present, YYYY lub data"
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* Bottom Actions for Education: Add Entry & Save Section */}
-          <div className="pt-1 flex items-center justify-between px-1">
-            <Button size="sm" variant="outline" onClick={addEducationItem} className="text-xs h-8">
-              <Plus className="h-3.5 w-3.5 mr-1" />
-              Dodaj edukację
-            </Button>
-          </div>
-        </section>
-      )}
-
-      {/* Certificates Section */}
-      {certsSection && (
-        <section className="space-y-3 pt-2">
-          <div className="flex items-center justify-between px-1">
-            <div className="flex items-center gap-2 flex-1 mr-4">
-              <Award className="h-5 w-5 text-rose-600 dark:text-rose-400 shrink-0" />
-              <input
-                type="text"
-                value={certsSection.title}
-                onChange={(e) => updateSectionTitle(certsSection.id, e.target.value)}
-                className="font-bold text-lg text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-brand-500 outline-none focus:outline-none px-1 py-0.5 tracking-tight"
-                placeholder="Tytuł sekcji"
-              />
-              <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(Certificates)</span>
-            </div>
-          </div>
-
-          <div className="space-y-4">
-            {certsSection.items.map((cert, idx) => (
-              <div
-                key={idx}
-                className="bg-white dark:bg-neutral-900 kf-panel-glow rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-4"
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex-1 min-w-0">
-                    <input
-                      type="text"
-                      value={cert.name}
-                      onChange={(e) =>
-                        updateCertificateItem(idx, "name", e.target.value)
-                      }
-                      placeholder="Nazwa certyfikatu"
-                      aria-label="Nazwa certyfikatu"
-                      required
-                      className="font-semibold text-base text-slate-900 dark:text-neutral-100 bg-transparent border-b border-dashed border-transparent hover:border-brand-300 dark:hover:border-brand-700 focus:border-brand-500 focus:border-solid outline-none focus:outline-none py-0.5 w-full transition-colors placeholder:text-slate-400 dark:placeholder:text-neutral-500 placeholder:font-normal"
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => removeCertificateItem(idx)}
-                    className="text-slate-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 p-1 shrink-0 cursor-pointer"
-                    title="Usuń certyfikat"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div className="sm:col-span-2">
-                    <Input
-                      label="Organizacja wydająca"
-                      value={cert.issuer}
-                      onChange={(e) =>
-                        updateCertificateItem(idx, "issuer", e.target.value)
-                      }
-                      placeholder="np. AWS, Microsoft, CNCF"
-                    />
-                  </div>
-                  <div className="sm:col-span-1">
-                    <DateInput
-                      label="Data uzyskania"
-                      value={cert.issue_date}
-                      onChange={(val) =>
-                        updateCertificateItem(idx, "issue_date", val)
-                      }
-                      placeholder="np. 2023, 2023-08 lub data"
-                    />
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* Bottom Actions for Certificates: Add Cert & Save Section */}
-          <div className="pt-1 flex items-center justify-between px-1">
-            <Button size="sm" variant="outline" onClick={addCertificateItem} className="text-xs h-8">
-              <Plus className="h-3.5 w-3.5 mr-1" />
-              Dodaj certyfikat
-            </Button>
-          </div>
-        </section>
-      )}
-
-      {/* Languages Section */}
-      {languagesSection && (
-        <section className="space-y-3 pt-2">
-          <div className="flex items-center justify-between px-1">
-            <div className="flex items-center gap-2 flex-1 mr-4">
-              <Languages className="h-5 w-5 text-cyan-600 dark:text-cyan-400 shrink-0" />
-              <input
-                type="text"
-                value={languagesSection.title}
-                onChange={(e) => updateSectionTitle(languagesSection.id, e.target.value)}
-                className="font-bold text-lg text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-brand-500 outline-none focus:outline-none px-1 py-0.5 tracking-tight"
-                placeholder="Tytuł sekcji"
-              />
-              <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(Languages)</span>
-            </div>
-          </div>
-
-          <div className="space-y-4">
-            {(languagesSection.items || []).map((lang, idx) => (
-              <div
-                key={idx}
-                className="bg-white dark:bg-neutral-900 kf-panel-glow rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-3"
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex-1 min-w-0">
-                    <input
-                      type="text"
-                      value={lang.name}
-                      onChange={(e) => updateLanguageItem(idx, "name", e.target.value)}
-                      placeholder="Nazwa języka (np. Angielski, Niemiecki, Polski)"
-                      aria-label="Nazwa języka"
-                      required
-                      className="font-semibold text-base text-slate-900 dark:text-neutral-100 bg-transparent border-b border-dashed border-transparent hover:border-brand-300 dark:hover:border-brand-700 focus:border-brand-500 focus:border-solid outline-none focus:outline-none py-0.5 w-full transition-colors placeholder:text-slate-400 dark:placeholder:text-neutral-500 placeholder:font-normal"
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => removeLanguageItem(idx)}
-                    className="text-slate-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 p-1 shrink-0 cursor-pointer"
-                    title="Usuń język"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-
-                <div>
-                  <div>
-                    <Input
-                      label="Poziom biegłości"
-                      value={lang.level}
-                      onChange={(e) => updateLanguageItem(idx, "level", e.target.value)}
-                      placeholder="np. C1, B2, Średniozaawansowany, Biegły, Ojczysty"
-                      required
-                    />
-                    <div className="flex flex-wrap gap-1 mt-1.5">
-                      {SUGGESTED_LANGUAGE_LEVELS.map((preset) => (
-                        <button
-                          key={preset}
-                          type="button"
-                          onClick={() => updateLanguageItem(idx, "level", preset)}
-                          className="px-1.5 py-0.5 text-[10px] rounded border border-slate-200 dark:border-transparent bg-white dark:bg-neutral-900 text-slate-600 dark:text-neutral-400 hover:text-cyan-600 dark:hover:text-cyan-400 hover:border-cyan-500 cursor-pointer transition-colors"
-                        >
-                          {preset}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* Bottom Actions for Languages */}
-          <div className="pt-1 flex items-center justify-between px-1">
-            <Button size="sm" variant="outline" onClick={addLanguageItem} className="text-xs h-8">
-              <Plus className="h-3.5 w-3.5 mr-1" />
-              Dodaj język
-            </Button>
-          </div>
-        </section>
-      )}
-
-      {/* Trainings Section */}
-      {trainingsSection && (
-        <section className="space-y-3 pt-2">
-          <div className="flex items-center justify-between px-1">
-            <div className="flex items-center gap-2 flex-1 mr-4">
-              <BookOpen className="h-5 w-5 text-amber-600 dark:text-amber-400 shrink-0" />
-              <input
-                type="text"
-                value={trainingsSection.title}
-                onChange={(e) => updateSectionTitle(trainingsSection.id, e.target.value)}
-                className="font-bold text-lg text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-brand-500 outline-none focus:outline-none px-1 py-0.5 tracking-tight"
-                placeholder="Tytuł sekcji"
-              />
-              <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(Trainings)</span>
-            </div>
-          </div>
-
-          <div className="space-y-4">
-            {(trainingsSection.items || []).map((trn, idx) => (
-              <div
-                key={idx}
-                className="bg-white dark:bg-neutral-900 kf-panel-glow rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-4"
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex-1 min-w-0">
-                    <input
-                      type="text"
-                      value={trn.name}
-                      onChange={(e) => updateTrainingItem(idx, "name", e.target.value)}
-                      placeholder="Nazwa szkolenia / kursu (np. Kubernetes Administrator Bootcamp)"
-                      aria-label="Nazwa szkolenia / kursu"
-                      required
-                      className="font-semibold text-base text-slate-900 dark:text-neutral-100 bg-transparent border-b border-dashed border-transparent hover:border-brand-300 dark:hover:border-brand-700 focus:border-brand-500 focus:border-solid outline-none focus:outline-none py-0.5 w-full transition-colors placeholder:text-slate-400 dark:placeholder:text-neutral-500 placeholder:font-normal"
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => removeTrainingItem(idx)}
-                    className="text-slate-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 p-1 shrink-0 cursor-pointer"
-                    title="Usuń szkolenie"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div className="sm:col-span-2">
-                    <Input
-                      label="Organizator / Platforma"
-                      value={trn.organizer}
-                      onChange={(e) => updateTrainingItem(idx, "organizer", e.target.value)}
-                      placeholder="np. Udemy, Sages, Coursera"
-                    />
-                  </div>
-                  <div className="sm:col-span-1">
-                    <DateInput
-                      label="Data ukończenia"
-                      value={trn.date}
-                      onChange={(val) => updateTrainingItem(idx, "date", val)}
-                      placeholder="np. 2024, 2024-03 lub data"
-                    />
-                  </div>
-                </div>
-
-                <Textarea
-                  label="Opis szkolenia / zdobyte umiejętności (opcjonalnie)"
-                  value={trn.description}
-                  onChange={(e) => updateTrainingItem(idx, "description", e.target.value)}
-                  placeholder="Krótki opis poruszanych zagadnień i zrealizowanych projektów warsztatowych..."
-                  rows={2}
-                />
-              </div>
-            ))}
-          </div>
-
-          {/* Bottom Actions for Trainings */}
-          <div className="pt-1 flex items-center justify-between px-1">
-            <Button size="sm" variant="outline" onClick={addTrainingItem} className="text-xs h-8">
-              <Plus className="h-3.5 w-3.5 mr-1" />
-              Dodaj szkolenie
-            </Button>
-          </div>
-        </section>
-      )}
-
-      {/* Achievements Section */}
-      {achievementsSection && (
-        <section className="space-y-3 pt-2">
-          <div className="flex items-center justify-between px-1">
-            <div className="flex items-center gap-2 flex-1 mr-4">
-              <Trophy className="h-5 w-5 text-yellow-600 dark:text-yellow-400 shrink-0" />
-              <input
-                type="text"
-                value={achievementsSection.title}
-                onChange={(e) => updateSectionTitle(achievementsSection.id, e.target.value)}
-                className="font-bold text-lg text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-brand-500 outline-none focus:outline-none px-1 py-0.5 tracking-tight"
-                placeholder="Tytuł sekcji"
-              />
-              <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(Achievements)</span>
-            </div>
-          </div>
-
-          <div className="space-y-4">
-            {(achievementsSection.items || []).map((ach, idx) => (
-              <div
-                key={idx}
-                className="bg-white dark:bg-neutral-900 kf-panel-glow rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-4"
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex-1 min-w-0">
-                    <input
-                      type="text"
-                      value={ach.title}
-                      onChange={(e) => updateAchievementItem(idx, "title", e.target.value)}
-                      placeholder="Nazwa osiągnięcia / nagrody (np. Laureat 1. miejsca w Hackathonie)"
-                      aria-label="Nazwa osiągnięcia / nagrody"
-                      required
-                      className="font-semibold text-base text-slate-900 dark:text-neutral-100 bg-transparent border-b border-dashed border-transparent hover:border-brand-300 dark:hover:border-brand-700 focus:border-brand-500 focus:border-solid outline-none focus:outline-none py-0.5 w-full transition-colors placeholder:text-slate-400 dark:placeholder:text-neutral-500 placeholder:font-normal"
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => removeAchievementItem(idx)}
-                    className="text-slate-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 p-1 shrink-0 cursor-pointer"
-                    title="Usuń osiągnięcie"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-
-                <Input
-                  label="Instytucja przyznająca / Konkurs"
-                  value={ach.issuer}
-                  onChange={(e) => updateAchievementItem(idx, "issuer", e.target.value)}
-                  placeholder="np. Tech Summit Polska, Uczelnia"
-                />
-
-                <div className="w-full sm:w-1/3">
-                  <DateInput
-                    label="Data / Rok uzyskania"
-                    value={ach.date}
-                    onChange={(val) => updateAchievementItem(idx, "date", val)}
-                    placeholder="np. 2023, 2023-10 lub data"
-                  />
-                </div>
-
-                <Textarea
-                  label="Opis osiągnięcia i uzyskane rezultaty (opcjonalnie)"
-                  value={ach.description}
-                  onChange={(e) => updateAchievementItem(idx, "description", e.target.value)}
-                  placeholder="Krótki opis kontekstu, skali projektu oraz wymiernych efektów..."
-                  rows={2}
-                />
-              </div>
-            ))}
-          </div>
-
-          {/* Bottom Actions for Achievements */}
-          <div className="pt-1 flex items-center justify-between px-1">
-            <Button size="sm" variant="outline" onClick={addAchievementItem} className="text-xs h-8">
-              <Plus className="h-3.5 w-3.5 mr-1" />
-              Dodaj osiągnięcie
-            </Button>
-          </div>
-        </section>
-      )}
-
-      {/* Interests Section */}
-      {interestsSection && (
-        <section className="space-y-3 pt-2">
-          <div className="flex items-center justify-between px-1">
-            <div className="flex items-center gap-2 flex-1 mr-4">
-              <Heart className="h-5 w-5 text-rose-600 dark:text-rose-400 shrink-0" />
-              <input
-                type="text"
-                value={interestsSection.title}
-                onChange={(e) => updateSectionTitle(interestsSection.id, e.target.value)}
-                className="font-bold text-lg text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-brand-500 outline-none focus:outline-none px-1 py-0.5 tracking-tight"
-                placeholder="Tytuł sekcji"
-              />
-              <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(Interests)</span>
-            </div>
-          </div>
-          <div className="bg-white dark:bg-neutral-900 kf-panel-glow rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-4">
-
-          <div className="space-y-4">
-            <Textarea
-              label="Lista zainteresowań (rozdzielone przecinkami)"
-              value={interestTagsRaw}
-              onChange={(e) => handleInterestsTagsChange(e.target.value)}
-              placeholder="np. Kolarstwo gravelowe, Druk 3D, Automatyka domowa, Żeglarstwo"
-              rows={1}
-            />
-
-            {(interestsSection.items || []).length > 0 && (
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {interestsSection.items.map((item, idx) => (
-                  <span
-                    key={idx}
-                    className="rounded bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 px-2.5 py-1 text-xs text-rose-700 dark:text-rose-300 font-medium shadow-xs"
-                  >
-                    {item}
-                  </span>
-                ))}
+                )}
               </div>
             )}
           </div>
-          </div>
+
+          {/* Active Section Content */}
+          {renderActiveSectionBody()}
         </section>
-      )}
-
-      {/* Custom User-Added Sections */}
-      {customSections.map((cs) => {
-        return (
-          <section key={cs.id} className="space-y-3 pt-2">
-            <div className="flex items-center justify-between px-1">
-              <div className="flex items-center gap-2 flex-1 mr-4">
-                <FolderPlus className="h-5 w-5 text-teal-600 dark:text-teal-400 shrink-0" />
-                <input
-                  type="text"
-                  value={cs.title}
-                  onChange={(e) => updateSectionTitle(cs.id, e.target.value)}
-                  placeholder="Wpisz nazwę sekcji (np. Języki obce, Zainteresowania, Publikacje)..."
-                  className="font-bold text-lg text-slate-900 dark:text-neutral-100 bg-transparent border-b border-dashed border-slate-300 dark:border-neutral-700 hover:border-brand-500 focus:border-brand-500 outline-none focus:outline-none px-1 py-0.5 w-full max-w-md tracking-tight"
-                />
-              </div>
-              <button
-                type="button"
-                onClick={() => requestRemoveSection(cs.id, cs.title)}
-                className="text-slate-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 p-1.5 rounded transition-colors cursor-pointer"
-                title="Usuń sekcję"
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-4">
-            <Textarea
-              label="Treść opisowa sekcji (opcjonalnie)"
-              value={cs.content || ""}
-              onChange={(e) => updateCustomSectionContent(cs.id, e.target.value)}
-              placeholder="Wpisz opis lub treść akapitu dla tej sekcji..."
-              rows={3}
-            />
-
-            <Textarea
-              label="Elementy listy punktowanej (każdy element w nowej linii, opcjonalnie)"
-              value={(cs.items || []).join("\n")}
-              onChange={(e) => updateCustomSectionItems(cs.id, e.target.value)}
-              placeholder="Angielski - C1 (Biegle)&#10;Niemiecki - B1 (Podstawowy)"
-              rows={3}
-            />
-            </div>
-          </section>
-        );
-      })}
-
-      {/* Add Custom Section Action */}
-      <div className="flex justify-center pt-2">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={addCustomSection}
-          className="border-dashed border-slate-300 dark:border-neutral-700 hover:border-brand-500 dark:hover:border-brand-500 hover:text-brand-600 dark:hover:text-brand-400 hover:bg-brand-50/50 dark:hover:bg-brand-950/20 py-4 px-6 text-sm font-medium w-full max-w-md"
-        >
-          <Plus className="h-4 w-4 mr-2" />
-          Dodaj własną sekcję do bazy wiedzy
-        </Button>
       </div>
-
-      {/* GDPR Clause Section */}
-      {clauseSection && (
-        <section className="space-y-3 pt-2">
-          <div className="flex items-center justify-between px-1">
-            <div className="flex items-center gap-2 flex-1 mr-4">
-              <ShieldCheck className="h-5 w-5 text-brand-600 dark:text-brand-400 shrink-0" />
-              <input
-                type="text"
-                value={clauseSection.title}
-                onChange={(e) => updateSectionTitle(clauseSection.id, e.target.value)}
-                className="font-bold text-lg text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-brand-500 outline-none focus:outline-none px-1 py-0.5 tracking-tight"
-                placeholder="Tytuł sekcji"
-              />
-              <span className="text-xs text-slate-400 dark:text-neutral-500 font-mono">(RODO / GDPR)</span>
-            </div>
-          </div>
-          <div className="bg-white dark:bg-neutral-900 kf-panel-glow rounded-2xl border border-slate-200/80 dark:border-transparent p-5 sm:p-6 shadow-none space-y-4">
-          <Textarea
-            value={clauseSection.content || ""}
-            onChange={(e) => updateClauseContent(e.target.value)}
-            rows={3}
-            placeholder="Treść klauzuli zgody na przetwarzanie danych osobowych..."
-          />
-          </div>
-        </section>
-      )}
-
-      {/* Bottom Auto-Save Error Notice (only shown if auto-save failed) */}
-      {autoSaveStatus === "error" && autoSaveError && (
-        <div className="pt-4 border-t border-slate-200 dark:border-neutral-800">
-          <div className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-xs text-rose-700 dark:bg-rose-950/40 dark:border-rose-900/60 dark:text-rose-300 flex items-center justify-between gap-3">
-            <span className="flex items-center gap-2">
-              <AlertCircle className="h-4 w-4 shrink-0" />
-              <span>{autoSaveError}</span>
-            </span>
-            <Button
-              size="sm"
-              variant="destructive"
-              onClick={() => void performAutoSave()}
-              className="text-xs h-7.5 shrink-0"
-            >
-              Spróbuj ponownie
-            </Button>
-          </div>
-        </div>
-      )}
 
       {/* Reset Confirmation Modal */}
       <Modal
@@ -2941,16 +1131,18 @@ export const KnowledgeBaseEditor: React.FC = () => {
       >
         <div className="space-y-4 pt-2">
           {resetError && (
-            <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900/60 text-xs text-rose-700 dark:text-rose-300 flex items-center gap-2">
+            <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-transparent text-xs text-rose-700 dark:text-rose-300 flex items-center gap-2">
               <AlertCircle className="h-4 w-4 shrink-0" />
               <span>{resetError}</span>
             </div>
           )}
 
-          <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 text-xs text-rose-800 dark:text-rose-300 flex items-start gap-3">
+          <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-transparent text-xs text-rose-800 dark:text-rose-300 flex items-start gap-3">
             <AlertCircle className="h-5 w-5 shrink-0 text-rose-600 dark:text-rose-400 mt-0.5" />
             <p className="leading-relaxed">
-              Ta operacja jest nieodwracalna. Wszystkie zmodyfikowane lub dodane przez Ciebie sekcje, doświadczenia i projekty zostaną zastąpione standardowym zestawem demonstracyjnym.
+              Ta operacja jest nieodwracalna. Wszystkie zmodyfikowane lub dodane
+              przez Ciebie sekcje, doświadczenia i projekty zostaną zastąpione
+              standardowym zestawem demonstracyjnym.
             </p>
           </div>
 
@@ -2969,118 +1161,13 @@ export const KnowledgeBaseEditor: React.FC = () => {
             <Button
               type="button"
               variant="destructive"
-              onClick={handleResetConfirm}
+              onClick={() => void handleResetConfirm()}
               disabled={isResetting}
               isLoading={isResetting}
               className="bg-rose-600 hover:bg-rose-700 text-white gap-2"
             >
               <RotateCcw className="h-4 w-4" />
               Tak, przywróć dane
-            </Button>
-          </div>
-        </div>
-      </Modal>
-
-      {/* Custom Section Delete Confirmation Modal */}
-      <Modal
-        isOpen={sectionToDelete !== null}
-        onClose={() => {
-          if (!isDeletingSection) {
-            setDeleteSectionError(null);
-            setSectionToDelete(null);
-          }
-        }}
-        title="Usunięcie sekcji bazy wiedzy"
-        description={
-          sectionToDelete
-            ? `Czy na pewno chcesz usunąć sekcję „${sectionToDelete.title}” z bazy wiedzy?`
-            : ""
-        }
-        maxWidth="md"
-      >
-        <div className="space-y-4 pt-2">
-          {deleteSectionError && (
-            <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900/60 text-xs text-rose-700 dark:text-rose-300 flex items-center gap-2">
-              <AlertCircle className="h-4 w-4 shrink-0" />
-              <span>{deleteSectionError}</span>
-            </div>
-          )}
-
-          <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 text-xs text-amber-800 dark:text-amber-300 flex items-start gap-3">
-            <AlertCircle className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
-            <p className="leading-relaxed">
-              Sekcja oraz jej konfiguracja domyślna zostaną trwale usunięte. Pozostałe niezapisane zmiany w innych sekcjach zostaną zachowane w edytorze.
-            </p>
-          </div>
-
-          <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-neutral-800">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                setDeleteSectionError(null);
-                setSectionToDelete(null);
-              }}
-              disabled={isDeletingSection}
-            >
-              Anuluj
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              onClick={handleConfirmDeleteSection}
-              disabled={isDeletingSection}
-              isLoading={isDeletingSection}
-              className="bg-rose-600 hover:bg-rose-700 text-white gap-2"
-            >
-              <Trash2 className="h-4 w-4" />
-              Usuń sekcję
-            </Button>
-          </div>
-        </div>
-      </Modal>
-
-      {/* Category Delete Confirmation Modal */}
-      <Modal
-        isOpen={categoryToDelete !== null}
-        onClose={() => setCategoryToDelete(null)}
-        title="Usunięcie kategorii umiejętności"
-        description={
-          categoryToDelete
-            ? `Czy na pewno chcesz usunąć kategorię „${categoryToDelete.name}” wraz ze wszystkimi przypisanymi do niej umiejętnościami?`
-            : ""
-        }
-        maxWidth="md"
-      >
-        <div className="space-y-4 pt-2">
-          <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 text-xs text-amber-800 dark:text-amber-300 flex items-start gap-3">
-            <AlertCircle className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
-            <p className="leading-relaxed">
-              Wszystkie umiejętności należące do tej kategorii zostaną trwale usunięte z Twojego profilu. Pamiętaj, aby po potwierdzeniu zapisać sekcję lub cały profil.
-            </p>
-          </div>
-
-          <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-neutral-800">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setCategoryToDelete(null)}
-            >
-              Anuluj
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              onClick={() => {
-                if (categoryToDelete !== null) {
-                  removeSkillCategory(categoryToDelete.index);
-                  setCategoryToDelete(null);
-                }
-              }}
-              className="bg-rose-600 hover:bg-rose-700 text-white gap-2"
-            >
-              <Trash2 className="h-4 w-4" />
-              Usuń kategorię
             </Button>
           </div>
         </div>

@@ -335,6 +335,8 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={handleClose}
+      title="Uzupełnij bazę wiedzy za pomocą AI"
+      description="Wgraj CV (.pdf, .md, .txt) lub wklej dowolny opis doświadczenia — model AI uporządkuje treść w sekcjach profilu."
       maxWidth="4xl"
     >
       {isAnalyzing ? (
@@ -406,7 +408,7 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
               className={`rounded-xl border border-dashed p-4 transition-colors cursor-pointer outline-none focus:outline-none focus:ring-2 focus:ring-brand-500/40 ${
                 isDragging
                   ? "border-brand-500 bg-brand-50/70 dark:bg-brand-950/30 dark:border-brand-400"
-                  : "border-slate-300 bg-slate-50/70 hover:bg-slate-100/70 dark:border-neutral-700 dark:bg-neutral-950 dark:hover:bg-neutral-800/40"
+                  : "border-slate-300 bg-stone-50 hover:bg-stone-100/80 dark:border-neutral-700 dark:bg-neutral-950 dark:hover:bg-neutral-800/50"
               }`}
             >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -589,7 +591,7 @@ export const KnowledgeBaseAIModal: React.FC<KnowledgeBaseAIModalProps> = ({
               onClick={handleSubmit}
               disabled={(!selectedFile && !text.trim()) || isOverCharLimit || isAnalyzing}
               isLoading={isAnalyzing}
-              className="gap-2"
+              className="gap-2 disabled:opacity-100 disabled:bg-stone-200 disabled:text-slate-500 dark:disabled:bg-neutral-800 dark:disabled:text-neutral-500"
             >
               <Sparkles className="h-4 w-4" />
               Rozpocznij uzupełnianie AI
