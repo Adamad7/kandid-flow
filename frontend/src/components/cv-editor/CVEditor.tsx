@@ -30,6 +30,7 @@ import {
   ArrowRight,
   RotateCcw,
   Loader2,
+  Trash2,
 } from "lucide-react";
 import { api } from "../../lib/api";
 import { useDebounce } from "../../hooks/useDebounce";
@@ -55,7 +56,7 @@ import type {
   CandidateSectionBlock,
 } from "../../types";
 import { Button } from "../ui/Button";
-import { useToast } from "../ui/FeedbackProvider";
+import { toAnchorRect, useConfirm, useToast } from "../ui/FeedbackProvider";
 import { Textarea } from "../ui/Textarea";
 import { Modal } from "../ui/Modal";
 import { CVLivePreview } from "./CVLivePreview";
@@ -90,6 +91,7 @@ import {
   InterestsSectionForm,
   ClauseSectionForm,
   CustomSectionForm,
+  type SectionFocusTarget,
 } from "./sections";
 import { getSectionIcon } from "./sections/CVSectionCard";
 
@@ -120,6 +122,16 @@ const QUICK_ACTIONS_BY_SECTION: Record<string, string[]> = {
     "Popraw styl, konkretność i klarowność wypowiedzi",
   ],
 };
+
+function formatMovedSectionsBadge(count: number): string {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  if (count === 1) return "1 sekcja";
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
+    return `${count} sekcje`;
+  }
+  return `${count} sekcji`;
+}
 
 export interface CVEditorProps {
   /** Initial layout schema loaded into the editor */
@@ -193,6 +205,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
   prefillCandidate,
 }) => {
   const toast = useToast();
+  const confirm = useConfirm();
   const [isFallbackAlertDismissed, setIsFallbackAlertDismissed] = useState(false);
 
   // Core Layout Schema State
@@ -218,7 +231,8 @@ export const CVEditor: React.FC<CVEditorProps> = ({
     if (!prefillCandidate || hasEditedHeaderRef.current) return;
     setLayoutSchema((prev) => {
       const nextFullName =
-        prefillCandidate.fullName && (!prev.full_name || prev.full_name === "Jan Kowalski")
+        prefillCandidate.fullName &&
+        (!prev.full_name || prev.full_name === "Jan Kowalski")
           ? prefillCandidate.fullName
           : prev.full_name;
       const existingContact = prev.contact_info || {};
@@ -246,21 +260,37 @@ export const CVEditor: React.FC<CVEditorProps> = ({
   const debouncedLayoutSchema = useDebounce(layoutSchema, 300);
 
   // Left Panel Mode: "data" (Content & Page Layout), "style" (Typography/Margins), or "match" (Match & Audit)
-  const [leftPanelMode, setLeftPanelMode] = useState<"data" | "style" | "match">("data");
+  const [leftPanelMode, setLeftPanelMode] = useState<"data" | "style" | "match">(
+    "data"
+  );
   const showMatchTab = Boolean(onRunVisualAudit);
 
-  // Collapsed / Expanded sections tracking (Default: all collapsed for clean draggable overview)
-  const [expandedSectionIds, setExpandedSectionIds] = useState<Set<string>>(
-    new Set()
-  );
+  // 2-Level Navigation State (Level 1 = section overview, Level 2 = focused section editor)
+  const [activeSectionId, setActiveSectionId] = useState<string | null>(null);
+  const [sectionFocusTarget, setSectionFocusTarget] =
+    useState<SectionFocusTarget | null>(null);
+  const focusTokenRef = useRef<number>(1);
+  const leftScrollPaneRef = useRef<HTMLDivElement>(null);
+
+  // Header & Contact Info inline accordion on Level 1 (collapsed by default)
   const [isHeaderExpanded, setIsHeaderExpanded] = useState<boolean>(false);
   const [isAddSectionOpen, setIsAddSectionOpen] = useState<boolean>(false);
+
+  // Multi-select state on Level 1 (Ctrl/Cmd + click, Shift + click)
+  const [selectedSectionIds, setSelectedSectionIds] = useState<Set<string>>(
+    () => new Set()
+  );
+  const [lastSelectedSectionId, setLastSelectedSectionId] = useState<
+    string | null
+  >(null);
 
   // Pending empty page created by clicking "Dodaj Stronę N" before a section is dropped into it
   const [hasPendingEmptyPage, setHasPendingEmptyPage] = useState<boolean>(false);
 
-  // Active dragged section ID for DragOverlay
+  // Active dragged section ID(s) for DragOverlay & group drag
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
+  const [activeDragIds, setActiveDragIds] = useState<string[]>([]);
+  const activeDragIdsRef = useRef<string[]>([]);
 
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
@@ -285,7 +315,9 @@ export const CVEditor: React.FC<CVEditorProps> = ({
   // Inline AI Refinement Modal State
   const [refiningBlockId, setRefiningBlockId] = useState<string | null>(null);
   const [refinementInstruction, setRefinementInstruction] = useState("");
-  const [refinementItemIndex, setRefinementItemIndex] = useState<number | null>(null);
+  const [refinementItemIndex, setRefinementItemIndex] = useState<number | null>(
+    null
+  );
   const [refinementPreview, setRefinementPreview] = useState<{
     originalBlock: CandidateSectionBlock;
     proposedBlock: CandidateSectionBlock;
@@ -295,10 +327,31 @@ export const CVEditor: React.FC<CVEditorProps> = ({
     before: string[];
     after: string[];
   } | null>(null);
-  const [isCompilingRefinePreview, setIsCompilingRefinePreview] = useState(false);
+  const [isCompilingRefinePreview, setIsCompilingRefinePreview] =
+    useState(false);
   const [refinementHistory, setRefinementHistory] = useState<CVRefineTurn[]>([]);
   const [isRefining, setIsRefining] = useState(false);
   const [refinementError, setRefinementError] = useState<string | null>(null);
+
+  // Reset left pane scroll to top when switching between Level 1 & Level 2
+  useEffect(() => {
+    if (leftScrollPaneRef.current) {
+      leftScrollPaneRef.current.scrollTop = 0;
+    }
+  }, [activeSectionId, leftPanelMode]);
+
+  // Clear multi-select on Escape
+  useEffect(() => {
+    if (selectedSectionIds.size === 0) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setSelectedSectionIds(new Set());
+        setLastSelectedSectionId(null);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [selectedSectionIds.size]);
 
   // Compile section-only Typst SVGs for Before & After diff preview whenever proposal updates
   useEffect(() => {
@@ -377,7 +430,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
     return () => mq.removeEventListener("change", handler);
   }, []);
 
-  // Splitter mouse dragging with requestAnimationFrame (zero re-renders during mousemove)
+  // Splitter mouse dragging with requestAnimationFrame
   useEffect(() => {
     if (!isDraggingSplitter) return;
 
@@ -448,8 +501,13 @@ export const CVEditor: React.FC<CVEditorProps> = ({
     (language || layoutSchema.language) === "en" ? "en" : "pl";
 
   const performSave = useCallback(
-    async (schemaToSave: CVLayoutSchema, silentToast = false): Promise<boolean> => {
-      const snapshot = `${autoSaveKeyRef.current}::${JSON.stringify(schemaToSave)}`;
+    async (
+      schemaToSave: CVLayoutSchema,
+      silentToast = false
+    ): Promise<boolean> => {
+      const snapshot = `${autoSaveKeyRef.current}::${JSON.stringify(
+        schemaToSave
+      )}`;
       if (isSavingRef.current) {
         queuedSaveRef.current = true;
         return true;
@@ -533,7 +591,10 @@ export const CVEditor: React.FC<CVEditorProps> = ({
       const latestSnapshot = `${autoSaveKeyRef.current}::${JSON.stringify(
         layoutSchemaRef.current
       )}`;
-      if (latestSnapshot !== lastSavedSnapshotRef.current && !isSavingRef.current) {
+      if (
+        latestSnapshot !== lastSavedSnapshotRef.current &&
+        !isSavingRef.current
+      ) {
         void onSaveRef.current(layoutSchemaRef.current);
       }
     };
@@ -584,14 +645,17 @@ export const CVEditor: React.FC<CVEditorProps> = ({
   };
 
   // Inline AI Block Refinement
-  const openRefineModal = useCallback((blockId: string, initialInstruction = "") => {
-    setRefiningBlockId(blockId);
-    setRefinementInstruction(initialInstruction);
-    setRefinementItemIndex(null);
-    setRefinementPreview(null);
-    setRefinementHistory([]);
-    setRefinementError(null);
-  }, []);
+  const openRefineModal = useCallback(
+    (blockId: string, initialInstruction = "") => {
+      setRefiningBlockId(blockId);
+      setRefinementInstruction(initialInstruction);
+      setRefinementItemIndex(null);
+      setRefinementPreview(null);
+      setRefinementHistory([]);
+      setRefinementError(null);
+    },
+    []
+  );
 
   const executeBlockRefinement = async (instructionToRun?: string) => {
     if (!refiningBlockId || !onRefineBlock) return;
@@ -610,11 +674,16 @@ export const CVEditor: React.FC<CVEditorProps> = ({
       const baseBlock = refinementPreview?.proposedBlock || savedBlock;
       if (!savedBlock || !baseBlock) return;
 
-      const res = await onRefineBlock(refiningBlockId, finalInstruction, baseBlock, {
-        previewOnly: true,
-        itemIndex: refinementItemIndex,
-        conversationHistory: refinementHistory,
-      });
+      const res = await onRefineBlock(
+        refiningBlockId,
+        finalInstruction,
+        baseBlock,
+        {
+          previewOnly: true,
+          itemIndex: refinementItemIndex,
+          conversationHistory: refinementHistory,
+        }
+      );
 
       setRefinementPreview({
         originalBlock: savedBlock,
@@ -654,16 +723,31 @@ export const CVEditor: React.FC<CVEditorProps> = ({
   };
 
   // ==========================================
-  // Page-Grouped Sections & Drag-and-Drop
+  // Page-Grouped Sections, Multi-Select & Drag-and-Drop
   // ==========================================
   const pages = useMemo(
     () => splitSectionsIntoPages(layoutSchema.sections, hasPendingEmptyPage),
     [layoutSchema.sections, hasPendingEmptyPage]
   );
 
-  const totalContentSections = useMemo(
-    () => layoutSchema.sections.filter((s) => s.type !== "pagebreak").length,
+  const orderedContentSectionIds = useMemo(
+    () =>
+      layoutSchema.sections
+        .filter((s) => s.type !== "pagebreak")
+        .map((s) => s.id),
     [layoutSchema.sections]
+  );
+
+  const totalContentSections = orderedContentSectionIds.length;
+
+  const activeSection = useMemo(
+    () =>
+      activeSectionId
+        ? layoutSchema.sections.find(
+            (s) => s.id === activeSectionId && s.type !== "pagebreak"
+          ) ?? null
+        : null,
+    [activeSectionId, layoutSchema.sections]
   );
 
   const missingStandardSections = useMemo(() => {
@@ -681,9 +765,11 @@ export const CVEditor: React.FC<CVEditorProps> = ({
     [activeDragId, layoutSchema.sections]
   );
 
+  const activeDragIdSet = useMemo(() => new Set(activeDragIds), [activeDragIds]);
+
   const sensors = useSensors(
     useSensor(PointerSensor, {
-      activationConstraint: { distance: 6 },
+      activationConstraint: { distance: 3 },
     }),
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
@@ -699,20 +785,104 @@ export const CVEditor: React.FC<CVEditorProps> = ({
     []
   );
 
-  const handleDragStart = useCallback((event: DragStartEvent) => {
-    const draggedId = String(event.active.id);
-    setActiveDragId(draggedId);
-    // Collapse the dragged section so drag movement across pages stays crisp
-    setExpandedSectionIds((prev) => {
-      if (!prev.has(draggedId)) return prev;
-      const next = new Set(prev);
-      next.delete(draggedId);
-      return next;
-    });
+  const handleTileSelectOrOpen = useCallback(
+    (sectionId: string, event: React.MouseEvent<HTMLElement>) => {
+      if (event.shiftKey) {
+        event.preventDefault();
+        if (lastSelectedSectionId) {
+          const startIdx = orderedContentSectionIds.indexOf(
+            lastSelectedSectionId
+          );
+          const endIdx = orderedContentSectionIds.indexOf(sectionId);
+          if (startIdx !== -1 && endIdx !== -1) {
+            const [from, to] =
+              startIdx <= endIdx ? [startIdx, endIdx] : [endIdx, startIdx];
+            const range = orderedContentSectionIds.slice(from, to + 1);
+            setSelectedSectionIds((prev) => {
+              const next = new Set(event.ctrlKey || event.metaKey ? prev : []);
+              range.forEach((id) => next.add(id));
+              return next;
+            });
+            return;
+          }
+        }
+        setSelectedSectionIds(new Set([sectionId]));
+        setLastSelectedSectionId(sectionId);
+        return;
+      }
+
+      if (event.ctrlKey || event.metaKey) {
+        event.preventDefault();
+        setSelectedSectionIds((prev) => {
+          const next = new Set(prev);
+          if (next.has(sectionId)) {
+            next.delete(sectionId);
+          } else {
+            next.add(sectionId);
+          }
+          return next;
+        });
+        setLastSelectedSectionId(sectionId);
+        return;
+      }
+
+      // Plain click -> open Level 2 editor for this section
+      setSelectedSectionIds(new Set());
+      setLastSelectedSectionId(null);
+      setSectionFocusTarget(null);
+      setActiveSectionId(sectionId);
+    },
+    [lastSelectedSectionId, orderedContentSectionIds]
+  );
+
+  const handleOpenSectionByKeyboard = useCallback((sectionId: string) => {
+    setSelectedSectionIds(new Set());
+    setLastSelectedSectionId(null);
+    setSectionFocusTarget(null);
+    setActiveSectionId(sectionId);
   }, []);
+
+  const handleLevel1BackgroundClick = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => {
+      if (selectedSectionIds.size === 0) return;
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      if (target.closest("[data-cv-section-id]")) return;
+      setSelectedSectionIds(new Set());
+      setLastSelectedSectionId(null);
+    },
+    [selectedSectionIds.size]
+  );
+
+  const handleDragStart = useCallback(
+    (event: DragStartEvent) => {
+      const draggedId = String(event.active.id);
+      let idsToMove: string[];
+
+      if (selectedSectionIds.has(draggedId) && selectedSectionIds.size > 1) {
+        idsToMove = orderedContentSectionIds.filter((id) =>
+          selectedSectionIds.has(id)
+        );
+      } else {
+        idsToMove = [draggedId];
+        if (!selectedSectionIds.has(draggedId) && selectedSectionIds.size > 0) {
+          setSelectedSectionIds(new Set());
+          setLastSelectedSectionId(null);
+        }
+      }
+
+      activeDragIdsRef.current = idsToMove;
+      setActiveDragId(draggedId);
+      setActiveDragIds(idsToMove);
+    },
+    [orderedContentSectionIds, selectedSectionIds]
+  );
 
   const handleDragOver = useCallback(
     (event: DragOverEvent) => {
+      // For multi-select group drag, commit atomically on DragEnd to avoid layout jitter
+      if (activeDragIdsRef.current.length > 1) return;
+
       const { active, over } = event;
       if (!over) return;
 
@@ -772,41 +942,59 @@ export const CVEditor: React.FC<CVEditorProps> = ({
   const handleDragEnd = useCallback(
     (event: DragEndEvent) => {
       const { active, over } = event;
+      const draggedId = String(active.id);
+      const idsToMove =
+        activeDragIdsRef.current.length > 0
+          ? activeDragIdsRef.current
+          : [draggedId];
+
+      activeDragIdsRef.current = [];
       setActiveDragId(null);
+      setActiveDragIds([]);
 
       if (!over) return;
 
-      const activeId = String(active.id);
       const overId = String(over.id);
 
+      // Dropping onto "Add new page" drop zone (single or multi-select)
       if (overId === NEW_PAGE_DROP_ID) {
         setLayoutSchema((prev) => {
           const currentPages = splitSectionsIntoPages(
             prev.sections,
             hasPendingEmptyPage
           );
-          const sourcePageIdx = findPageIndexForId(activeId, currentPages);
-          if (sourcePageIdx === -1) return prev;
+          const idSet = new Set(idsToMove);
 
-          const sourcePage = currentPages[sourcePageIdx];
-          const sectionIdx = sourcePage.sections.findIndex(
-            (s) => s.id === activeId
-          );
-          if (sectionIdx === -1) return prev;
-
-          // If it's the only section on the last page, no need to create another page
+          // Avoid creating a new page if the moved items already constitute the entire last page
+          const lastPage = currentPages[currentPages.length - 1];
           if (
-            sourcePageIdx === currentPages.length - 1 &&
-            sourcePage.sections.length === 1
+            lastPage &&
+            lastPage.sections.length === idsToMove.length &&
+            lastPage.sections.every((s) => idSet.has(s.id))
           ) {
             return prev;
           }
 
-          const [movedSection] = sourcePage.sections.splice(sectionIdx, 1);
+          const movedMap = new Map<string, CandidateSectionBlock>();
+          for (const page of currentPages) {
+            page.sections = page.sections.filter((sec) => {
+              if (idSet.has(sec.id)) {
+                movedMap.set(sec.id, sec);
+                return false;
+              }
+              return true;
+            });
+          }
+
+          const movedSections = idsToMove
+            .map((id) => movedMap.get(id))
+            .filter((s): s is CandidateSectionBlock => Boolean(s));
+          if (movedSections.length === 0) return prev;
+
           currentPages.push({
             id: `cv-page-${currentPages.length}`,
             pageNumber: currentPages.length + 1,
-            sections: [movedSection],
+            sections: movedSections,
           });
 
           return {
@@ -818,21 +1006,89 @@ export const CVEditor: React.FC<CVEditorProps> = ({
         return;
       }
 
-      if (activeId === overId) return;
+      // Multi-select group drop onto a page or section
+      if (idsToMove.length > 1) {
+        const idSet = new Set(idsToMove);
+        if (idSet.has(overId)) return;
+
+        setLayoutSchema((prev) => {
+          const currentPages = splitSectionsIntoPages(
+            prev.sections,
+            hasPendingEmptyPage
+          );
+          const targetPageIdx = findPageIndexForId(overId, currentPages);
+          if (targetPageIdx === -1) return prev;
+
+          const sourcePageIdx = findPageIndexForId(draggedId, currentPages);
+          const flatContentIds = prev.sections
+            .filter((s) => s.type !== "pagebreak")
+            .map((s) => s.id);
+          const activeFlatIdx = flatContentIds.indexOf(draggedId);
+          const overFlatIdx = flatContentIds.indexOf(overId);
+          const isMovingDownSamePage =
+            sourcePageIdx === targetPageIdx &&
+            activeFlatIdx !== -1 &&
+            overFlatIdx !== -1 &&
+            activeFlatIdx < overFlatIdx;
+
+          const movedMap = new Map<string, CandidateSectionBlock>();
+          for (const page of currentPages) {
+            page.sections = page.sections.filter((sec) => {
+              if (idSet.has(sec.id)) {
+                movedMap.set(sec.id, sec);
+                return false;
+              }
+              return true;
+            });
+          }
+
+          const movedSections = idsToMove
+            .map((id) => movedMap.get(id))
+            .filter((s): s is CandidateSectionBlock => Boolean(s));
+          if (movedSections.length === 0) return prev;
+
+          const targetPage = currentPages[targetPageIdx];
+          const overIdx = targetPage.sections.findIndex((s) => s.id === overId);
+          const insertIdx =
+            overIdx === -1
+              ? targetPage.sections.length
+              : isMovingDownSamePage
+                ? overIdx + 1
+                : overIdx;
+
+          targetPage.sections.splice(insertIdx, 0, ...movedSections);
+
+          if (
+            hasPendingEmptyPage &&
+            targetPageIdx === currentPages.length - 1
+          ) {
+            setHasPendingEmptyPage(false);
+          }
+
+          return {
+            ...prev,
+            sections: flattenPagesToSections(currentPages),
+          };
+        });
+        return;
+      }
+
+      // Single-item drop
+      if (draggedId === overId) return;
 
       setLayoutSchema((prev) => {
         const currentPages = splitSectionsIntoPages(
           prev.sections,
           hasPendingEmptyPage
         );
-        const sourcePageIdx = findPageIndexForId(activeId, currentPages);
+        const sourcePageIdx = findPageIndexForId(draggedId, currentPages);
         const targetPageIdx = findPageIndexForId(overId, currentPages);
 
         if (sourcePageIdx === -1 || targetPageIdx === -1) return prev;
 
         if (sourcePageIdx === targetPageIdx) {
           const page = currentPages[sourcePageIdx];
-          const oldIdx = page.sections.findIndex((s) => s.id === activeId);
+          const oldIdx = page.sections.findIndex((s) => s.id === draggedId);
           const newIdx = page.sections.findIndex((s) => s.id === overId);
           if (oldIdx !== -1 && newIdx !== -1 && oldIdx !== newIdx) {
             page.sections = arrayMove(page.sections, oldIdx, newIdx);
@@ -847,7 +1103,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
         const sourcePage = currentPages[sourcePageIdx];
         const targetPage = currentPages[targetPageIdx];
         const activeIdx = sourcePage.sections.findIndex(
-          (s) => s.id === activeId
+          (s) => s.id === draggedId
         );
         if (activeIdx === -1) return prev;
 
@@ -870,7 +1126,9 @@ export const CVEditor: React.FC<CVEditorProps> = ({
   );
 
   const handleDragCancel = useCallback(() => {
+    activeDragIdsRef.current = [];
     setActiveDragId(null);
+    setActiveDragIds([]);
   }, []);
 
   const handleMergePageWithPrevious = useCallback(
@@ -903,7 +1161,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
   }, [hasPendingEmptyPage]);
 
   // ==========================================
-  // Section CRUD & Expand/Collapse Handlers
+  // Section CRUD
   // ==========================================
   const updateSectionBlock = useCallback((updated: CandidateSectionBlock) => {
     setLayoutSchema((prev) => ({
@@ -923,23 +1181,44 @@ export const CVEditor: React.FC<CVEditorProps> = ({
     }));
   }, []);
 
-  const removeSection = useCallback((sectionId: string) => {
-    setLayoutSchema((prev) => {
-      const remaining = prev.sections.filter((sec) => sec.id !== sectionId);
-      const cleaned = flattenPagesToSections(
-        splitSectionsIntoPages(remaining, false)
+  const removeSection = useCallback(
+    async (sectionId: string, anchorEl: HTMLElement | null = null) => {
+      const target = layoutSchemaRef.current.sections.find(
+        (s) => s.id === sectionId
       );
-      return {
-        ...prev,
-        sections: cleaned,
-      };
-    });
-    setExpandedSectionIds((prev) => {
-      const next = new Set(prev);
-      next.delete(sectionId);
-      return next;
-    });
-  }, []);
+      const sectionLabel = target?.title?.trim() || sectionId;
+
+      const ok = await confirm({
+        title: "Usunąć sekcję?",
+        description: `Czy na pewno chcesz usunąć całą sekcję „${sectionLabel}” z tego CV?`,
+        confirmLabel: "Usuń sekcję",
+        cancelLabel: "Anuluj",
+        variant: "destructive",
+        anchorRect: toAnchorRect(anchorEl),
+      });
+
+      if (!ok) return;
+
+      setLayoutSchema((prev) => {
+        const remaining = prev.sections.filter((sec) => sec.id !== sectionId);
+        const cleaned = flattenPagesToSections(
+          splitSectionsIntoPages(remaining, false)
+        );
+        return {
+          ...prev,
+          sections: cleaned,
+        };
+      });
+      setSelectedSectionIds((prev) => {
+        if (!prev.has(sectionId)) return prev;
+        const next = new Set(prev);
+        next.delete(sectionId);
+        return next;
+      });
+      setActiveSectionId((prev) => (prev === sectionId ? null : prev));
+    },
+    [confirm]
+  );
 
   const addStandardSection = useCallback(
     (option: StandardSectionOption) => {
@@ -948,8 +1227,9 @@ export const CVEditor: React.FC<CVEditorProps> = ({
         ...prev,
         sections: [...prev.sections, newBlock],
       }));
-      setExpandedSectionIds((prev) => new Set(prev).add(newBlock.id));
       setIsAddSectionOpen(false);
+      setSectionFocusTarget(null);
+      setActiveSectionId(newBlock.id);
     },
     [activeLanguage]
   );
@@ -960,36 +1240,10 @@ export const CVEditor: React.FC<CVEditorProps> = ({
       ...prev,
       sections: [...prev.sections, newBlock],
     }));
-    setExpandedSectionIds((prev) => new Set(prev).add(newBlock.id));
     setIsAddSectionOpen(false);
+    setSectionFocusTarget(null);
+    setActiveSectionId(newBlock.id);
   }, [activeLanguage]);
-
-  const toggleSectionExpanded = useCallback((sectionId: string) => {
-    setExpandedSectionIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(sectionId)) {
-        next.delete(sectionId);
-      } else {
-        next.add(sectionId);
-      }
-      return next;
-    });
-  }, []);
-
-  const expandAllSections = useCallback(() => {
-    setLayoutSchema((prev) => {
-      const allIds = prev.sections
-        .filter((s) => s.type !== "pagebreak")
-        .map((s) => s.id)
-        .filter(Boolean);
-      setExpandedSectionIds(new Set(allIds));
-      return prev;
-    });
-  }, []);
-
-  const collapseAllSections = useCallback(() => {
-    setExpandedSectionIds(new Set());
-  }, []);
 
   // Candidate Details Handlers
   const handleUpdateFullName = useCallback((name: string) => {
@@ -1027,28 +1281,38 @@ export const CVEditor: React.FC<CVEditorProps> = ({
     setIsHeaderExpanded((prev) => !prev);
   }, []);
 
+  // Click-to-jump from A4 SVG preview
   const handleTargetElementClick = useCallback(
     (targetId: string) => {
       if (mobileTab === "preview") {
         setMobileTab("edit");
       }
 
-      if (leftPanelMode === "style") {
+      if (leftPanelMode !== "data") {
         setLeftPanelMode("data");
       }
 
       let sectionId: string | undefined;
       if (targetId.startsWith("header:")) {
+        setActiveSectionId(null);
         setIsHeaderExpanded(true);
       } else if (targetId.startsWith("section-")) {
         const parts = targetId.split(":");
         if (parts.length > 1) {
           sectionId = parts[1];
-          setExpandedSectionIds((prev) => {
-            const next = new Set(prev);
-            next.add(sectionId!);
-            return next;
-          });
+          setActiveSectionId(sectionId);
+
+          if (parts[0] === "section-item" && parts.length > 2) {
+            const parsedIndex = parseInt(parts[2], 10);
+            if (!Number.isNaN(parsedIndex) && parsedIndex >= 0) {
+              setSectionFocusTarget({
+                itemIndex: parsedIndex,
+                token: focusTokenRef.current++,
+              });
+            }
+          } else {
+            setSectionFocusTarget(null);
+          }
         }
       }
 
@@ -1087,9 +1351,28 @@ export const CVEditor: React.FC<CVEditorProps> = ({
             }, 1500);
           }
         });
-      }, 60);
+      }, 90);
     },
     [mobileTab, leftPanelMode]
+  );
+
+  const isSectionRemovable = useCallback(
+    (sec: CandidateSectionBlock) => {
+      if (allowRemoveAnySection) return true;
+      return (
+        sec.type === "custom" ||
+        ![
+          "summary",
+          "skills",
+          "experience",
+          "projects",
+          "education",
+          "certificates",
+          "clause",
+        ].includes(sec.type)
+      );
+    },
+    [allowRemoveAnySection]
   );
 
   const renderSectionForm = (sec: CandidateSectionBlock) => {
@@ -1097,6 +1380,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
       case "summary":
         return (
           <SummarySectionForm
+            key={sec.id}
             block={sec as SummarySectionBlock}
             onChange={updateSectionBlock}
           />
@@ -1104,62 +1388,79 @@ export const CVEditor: React.FC<CVEditorProps> = ({
       case "skills":
         return (
           <SkillsSectionForm
+            key={sec.id}
             block={sec as SkillsSectionBlock}
             onChange={updateSectionBlock}
+            focusTarget={sectionFocusTarget}
           />
         );
       case "experience":
         return (
           <ExperienceSectionForm
+            key={sec.id}
             block={sec as ExperienceSectionBlock}
             onChange={updateSectionBlock}
+            focusTarget={sectionFocusTarget}
           />
         );
       case "projects":
         return (
           <ProjectsSectionForm
+            key={sec.id}
             block={sec as ProjectsSectionBlock}
             onChange={updateSectionBlock}
+            focusTarget={sectionFocusTarget}
           />
         );
       case "education":
         return (
           <EducationSectionForm
+            key={sec.id}
             block={sec as EducationSectionBlock}
             onChange={updateSectionBlock}
+            focusTarget={sectionFocusTarget}
           />
         );
       case "certificates":
         return (
           <CertificatesSectionForm
+            key={sec.id}
             block={sec as CertificatesSectionBlock}
             onChange={updateSectionBlock}
+            focusTarget={sectionFocusTarget}
           />
         );
       case "languages":
         return (
           <LanguagesSectionForm
+            key={sec.id}
             block={sec as LanguagesSectionBlock}
             onChange={updateSectionBlock}
+            focusTarget={sectionFocusTarget}
           />
         );
       case "trainings":
         return (
           <TrainingsSectionForm
+            key={sec.id}
             block={sec as TrainingsSectionBlock}
             onChange={updateSectionBlock}
+            focusTarget={sectionFocusTarget}
           />
         );
       case "achievements":
         return (
           <AchievementsSectionForm
+            key={sec.id}
             block={sec as AchievementsSectionBlock}
             onChange={updateSectionBlock}
+            focusTarget={sectionFocusTarget}
           />
         );
       case "interests":
         return (
           <InterestsSectionForm
+            key={sec.id}
             block={sec as InterestsSectionBlock}
             onChange={updateSectionBlock}
           />
@@ -1167,6 +1468,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
       case "clause":
         return (
           <ClauseSectionForm
+            key={sec.id}
             block={sec as ClauseSectionBlock}
             onChange={updateSectionBlock}
           />
@@ -1174,6 +1476,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
       default:
         return (
           <CustomSectionForm
+            key={sec.id}
             block={sec as CustomSectionBlock}
             onChange={updateSectionBlock}
           />
@@ -1184,8 +1487,8 @@ export const CVEditor: React.FC<CVEditorProps> = ({
   return (
     <div className="flex flex-col h-full w-full bg-background dark:bg-neutral-950 overflow-hidden">
       {/* Top Navbar */}
-      <header className="border-b border-slate-200/80 dark:border-transparent bg-white/95 dark:bg-neutral-900/95 px-5 py-3 shrink-0 flex items-center justify-between gap-4 shadow-none backdrop-blur-md">
-        <div className="flex items-center gap-3 min-w-0">
+      <header className="border-b border-slate-200/80 dark:border-transparent bg-white/95 dark:bg-neutral-900/95 px-4 sm:px-5 py-2.5 shrink-0 flex items-center justify-between gap-3 shadow-none backdrop-blur-md">
+        <div className="flex items-center gap-2.5 min-w-0">
           <Button
             size="sm"
             variant="ghost"
@@ -1202,8 +1505,64 @@ export const CVEditor: React.FC<CVEditorProps> = ({
         </div>
 
         {/* Center / Right controls */}
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
           {headerControlsSlot}
+
+          {/* Persistent Discreet Auto-Save Status */}
+          {autoSave ? (
+            isSaving ? (
+              <span className="hidden sm:inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 bg-stone-100 px-2.5 py-1 rounded-full border border-stone-200/70 dark:bg-neutral-800 dark:text-neutral-300 dark:border-transparent whitespace-nowrap">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-brand-600 dark:text-brand-400" />
+                Zapisywanie…
+              </span>
+            ) : saveError ? (
+              <button
+                type="button"
+                onClick={handleSave}
+                className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 px-2.5 py-1 rounded-full border border-rose-200/70 dark:bg-rose-950/50 dark:text-rose-300 dark:hover:bg-rose-900/50 dark:border-transparent transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <AlertCircle className="h-3.5 w-3.5" />
+                Błąd zapisu — Ponów
+              </button>
+            ) : (
+              <span
+                className={`hidden sm:inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-full border transition-colors whitespace-nowrap select-none ${
+                  saveSuccess
+                    ? "text-emerald-700 bg-emerald-50 border-emerald-200/70 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-transparent"
+                    : "text-slate-500 bg-stone-100/80 border-stone-200/60 dark:bg-neutral-800/80 dark:text-neutral-400 dark:border-transparent"
+                }`}
+                title="Zmiany są zapisywane automatycznie"
+              >
+                <Check
+                  className={`h-3.5 w-3.5 ${
+                    saveSuccess
+                      ? "text-emerald-600 dark:text-emerald-400"
+                      : "text-emerald-600/80 dark:text-emerald-400/80"
+                  }`}
+                />
+                Zapisano
+              </span>
+            )
+          ) : (
+            <>
+              {saveSuccess && (
+                <span className="hidden sm:inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200/60 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-transparent whitespace-nowrap">
+                  <Check className="h-3.5 w-3.5" />
+                  Zapisano
+                </span>
+              )}
+              <Button
+                size="sm"
+                variant="primary"
+                onClick={handleSave}
+                isLoading={isSaving}
+                className="text-xs h-8 rounded-xl font-semibold"
+              >
+                <Save className="h-3.5 w-3.5 mr-1.5" />
+                {saveLabel}
+              </Button>
+            </>
+          )}
 
           <ThemeToggle />
 
@@ -1233,48 +1592,6 @@ export const CVEditor: React.FC<CVEditorProps> = ({
             </button>
           </div>
 
-          {autoSave ? (
-            isSaving ? (
-              <span className="hidden sm:flex items-center gap-1.5 text-xs font-medium text-slate-500 bg-stone-100 px-3 py-1 rounded-full border border-stone-200/70 dark:bg-neutral-800 dark:text-neutral-300 dark:border-transparent">
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-brand-600 dark:text-brand-400" />
-                Zapisywanie...
-              </span>
-            ) : saveError ? (
-              <button
-                type="button"
-                onClick={handleSave}
-                className="hidden sm:flex items-center gap-1.5 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 px-3 py-1 rounded-full border border-rose-200/70 dark:bg-rose-950/50 dark:text-rose-300 dark:hover:bg-rose-900/50 dark:border-transparent transition-colors cursor-pointer"
-              >
-                <AlertCircle className="h-3.5 w-3.5" />
-                Błąd zapisu — Ponów
-              </button>
-            ) : saveSuccess ? (
-              <span className="hidden sm:flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200/60 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-transparent">
-                <Check className="h-3.5 w-3.5" />
-                Zapisano
-              </span>
-            ) : null
-          ) : (
-            <>
-              {saveSuccess && (
-                <span className="hidden sm:flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200/60 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-transparent">
-                  <Check className="h-3.5 w-3.5" />
-                  Zapisano
-                </span>
-              )}
-              <Button
-                size="sm"
-                variant="primary"
-                onClick={handleSave}
-                isLoading={isSaving}
-                className="text-xs h-8 rounded-xl font-semibold"
-              >
-                <Save className="h-3.5 w-3.5 mr-1.5" />
-                {saveLabel}
-              </Button>
-            </>
-          )}
-
           <Button
             size="sm"
             variant="success"
@@ -1300,345 +1617,413 @@ export const CVEditor: React.FC<CVEditorProps> = ({
           isDraggingSplitter ? "select-none" : ""
         }`}
       >
-        {/* Left Pane: Dynamic Block-Level Form Editor & Page Layout */}
+        {/* Left Pane: Pinned Header (Tabs + Level 2 Section Bar) + Scrollable Content */}
         <div
           style={isDesktop ? { width: "var(--split-ratio, 50%)" } : undefined}
-          className={`h-full overflow-y-auto overscroll-contain isolate p-4 sm:p-6 space-y-5 ${
-            mobileTab === "preview" ? "hidden lg:block" : "block"
+          className={`h-full flex flex-col overflow-hidden isolate ${
+            mobileTab === "preview" ? "hidden lg:flex" : "flex"
           } ${isDraggingSplitter ? "pointer-events-none select-none" : ""}`}
         >
-          {/* Segmented Mode Switcher: Content & Layout vs Styling vs Match & Audit */}
-          <div className="flex items-center bg-stone-100 dark:bg-neutral-900 p-1 rounded-xl border border-slate-200/80 dark:border-transparent shadow-none">
-            <button
-              type="button"
-              onClick={() => setLeftPanelMode("data")}
-              className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg text-xs transition-colors cursor-pointer outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
-                leftPanelMode === "data"
-                  ? "bg-white dark:bg-neutral-800 text-brand-600 dark:text-brand-400 font-bold"
-                  : "bg-transparent dark:bg-neutral-900 text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white font-semibold"
-              }`}
-            >
-              <FileText className="h-4 w-4 shrink-0" />
-              <span className="truncate">Treść i układ</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setLeftPanelMode("style")}
-              className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg text-xs transition-colors cursor-pointer outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
-                leftPanelMode === "style"
-                  ? "bg-white dark:bg-neutral-800 text-brand-600 dark:text-brand-400 font-bold"
-                  : "bg-transparent dark:bg-neutral-900 text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white font-semibold"
-              }`}
-            >
-              <Palette className="h-4 w-4 shrink-0" />
-              <span className="truncate">Stylizacja</span>
-            </button>
-            {showMatchTab && (
+          {/* Pinned Top Bar of Left Pane */}
+          <div className="shrink-0 bg-background/95 dark:bg-neutral-950/95 backdrop-blur-sm border-b border-slate-200/70 dark:border-neutral-800/80 px-4 sm:px-5 py-2.5 space-y-2.5 z-10">
+            {/* Segmented Mode Switcher: Content & Layout vs Styling vs Match & Audit */}
+            <div className="flex items-center bg-stone-100 dark:bg-neutral-900 p-1 rounded-xl border border-slate-200/80 dark:border-transparent shadow-none">
               <button
                 type="button"
-                onClick={() => setLeftPanelMode("match")}
-                className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg text-xs transition-colors cursor-pointer outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
-                  leftPanelMode === "match"
+                onClick={() => setLeftPanelMode("data")}
+                className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-lg text-xs transition-colors cursor-pointer outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
+                  leftPanelMode === "data"
                     ? "bg-white dark:bg-neutral-800 text-brand-600 dark:text-brand-400 font-bold"
                     : "bg-transparent dark:bg-neutral-900 text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white font-semibold"
                 }`}
               >
-                <Target className="h-4 w-4 shrink-0" />
-                <span className="truncate">Audyt AI</span>
+                <FileText className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">Treść i układ</span>
               </button>
+              <button
+                type="button"
+                onClick={() => setLeftPanelMode("style")}
+                className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-lg text-xs transition-colors cursor-pointer outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
+                  leftPanelMode === "style"
+                    ? "bg-white dark:bg-neutral-800 text-brand-600 dark:text-brand-400 font-bold"
+                    : "bg-transparent dark:bg-neutral-900 text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white font-semibold"
+                }`}
+              >
+                <Palette className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">Stylizacja</span>
+              </button>
+              {showMatchTab && (
+                <button
+                  type="button"
+                  onClick={() => setLeftPanelMode("match")}
+                  className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-lg text-xs transition-colors cursor-pointer outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
+                    leftPanelMode === "match"
+                      ? "bg-white dark:bg-neutral-800 text-brand-600 dark:text-brand-400 font-bold"
+                      : "bg-transparent dark:bg-neutral-900 text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white font-semibold"
+                  }`}
+                >
+                  <Target className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">Audyt AI</span>
+                </button>
+              )}
+            </div>
+
+            {/* Minimalist Level 2 Focused Section Header */}
+            {leftPanelMode === "data" && activeSection && (
+              <div className="flex items-center gap-2 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveSectionId(null);
+                    setSectionFocusTarget(null);
+                  }}
+                  className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-stone-100 dark:text-neutral-300 dark:hover:text-white dark:hover:bg-neutral-800 transition-colors cursor-pointer shrink-0 outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  <span>Wszystkie sekcje</span>
+                </button>
+
+                <div className="h-4 w-px bg-slate-200 dark:bg-neutral-800 shrink-0" />
+
+                <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                  {getSectionIcon(activeSection.type)}
+                  <input
+                    type="text"
+                    data-cv-field={`section-title:${activeSection.id}`}
+                    value={activeSection.title || ""}
+                    onChange={(e) =>
+                      updateSectionTitle(activeSection.id, e.target.value)
+                    }
+                    aria-label="Nazwa sekcji"
+                    placeholder="Nazwa sekcji..."
+                    className="h-8 min-w-0 flex-1 rounded-lg border border-transparent hover:border-slate-200 dark:hover:border-neutral-800 bg-transparent focus:bg-white dark:focus:bg-neutral-950 focus:border-brand-500 dark:focus:border-brand-500/50 focus:ring-2 focus:ring-brand-500/20 dark:focus:ring-brand-500/40 px-2 text-sm font-bold text-slate-900 dark:text-white outline-none focus:outline-none transition-colors"
+                  />
+                </div>
+
+                <div className="flex items-center gap-1 shrink-0">
+                  {Boolean(onRefineBlock) && activeSection.type !== "clause" && (
+                    <button
+                      type="button"
+                      onClick={() => openRefineModal(activeSection.id)}
+                      className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-semibold text-brand-600 dark:text-brand-400 bg-brand-50/80 hover:bg-brand-100 dark:bg-brand-950/45 dark:hover:bg-brand-900/55 border border-brand-200/70 dark:border-transparent transition-colors cursor-pointer outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
+                      title="Udoskonal treść tej sekcji z pomocą AI"
+                    >
+                      <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                      <span>AI</span>
+                    </button>
+                  )}
+
+                  {isSectionRemovable(activeSection) && (
+                    <button
+                      type="button"
+                      onClick={(e) =>
+                        void removeSection(activeSection.id, e.currentTarget)
+                      }
+                      className="h-8 w-8 flex items-center justify-center rounded-lg text-slate-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/40"
+                      title="Usuń sekcję"
+                      aria-label="Usuń sekcję"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
+              </div>
             )}
           </div>
 
-          {leftPanelMode === "match" && showMatchTab ? (
-            <CVMatchAndAuditPanel
-              onRunVisualAudit={
-                onRunVisualAudit
-                  ? () => onRunVisualAudit(layoutSchema)
-                  : undefined
-              }
-              availableSectionIds={layoutSchema.sections
-                .filter((s) => s.type !== "pagebreak")
-                .map((s) => s.id)}
-              onRefineWithSuggestion={(sectionId, suggestedInstruction) => {
-                setLeftPanelMode("data");
-                openRefineModal(sectionId, suggestedInstruction);
-              }}
-            />
-          ) : leftPanelMode === "style" ? (
-            <CVStylePanel
-              styling={layoutSchema.styling || DEFAULT_CV_STYLING}
-              onChange={(newStyling) =>
-                setLayoutSchema((prev) => ({
-                  ...prev,
-                  styling: newStyling,
-                }))
-              }
-            />
-          ) : (
-            <>
-              {/* AI Generation Fallback Warning Alert */}
-              {generationWarnings.length > 0 && !isFallbackAlertDismissed && (
-                <div
-                  role="alert"
-                  className="rounded-2xl border border-amber-200/90 dark:border-transparent bg-amber-50/95 dark:bg-amber-950/35 p-5 space-y-3 text-amber-950 dark:text-amber-100 transition-colors"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-start gap-2.5 min-w-0">
-                      <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                      <div className="space-y-0.5 min-w-0">
-                        <h3 className="text-xs font-bold text-amber-950 dark:text-amber-100">
-                          {generationWarnings.every(
-                            (w) =>
-                              w.reason === "llm_error" ||
-                              w.reason === "validation_error"
-                          )
-                            ? "Model AI nie wygenerował wybranych sekcji CV"
-                            : "Część sekcji nie została wygenerowana przez AI"}
-                        </h3>
-                        <p className="text-[11px] leading-relaxed text-amber-800 dark:text-amber-200/85">
-                          Dla poniższych sekcji w zastępstwie użyto danych z bazy wiedzy
-                          lub presetu bazowego. Możesz je teraz poprawić ręcznie albo
-                          dogenerować z AI.
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setIsFallbackAlertDismissed(true)}
-                      aria-label="Zamknij ostrzeżenie"
-                      title="Zamknij ostrzeżenie"
-                      className="p-1 rounded-lg text-amber-700 hover:text-amber-950 hover:bg-amber-200/60 dark:text-amber-300 dark:hover:text-amber-100 dark:hover:bg-amber-900/50 transition-colors shrink-0 cursor-pointer outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/40"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  </div>
-
-                  <ul className="divide-y divide-amber-200/70 dark:divide-amber-800/40 border-t border-amber-200/70 dark:border-amber-800/40">
-                    {generationWarnings.map((warning) => {
-                      const matchingSection = layoutSchema.sections.find(
-                        (s) => s.id === warning.section_id
-                      );
-                      const canQuickRefine =
-                        Boolean(onRefineBlock) &&
-                        Boolean(matchingSection) &&
-                        matchingSection?.type !== "clause";
-
-                      return (
-                        <li
-                          key={warning.section_id}
-                          className="py-2.5 first:pt-2.5 last:pb-0 flex flex-wrap items-center justify-between gap-2"
-                        >
-                          <div className="min-w-0 flex-1 space-y-0.5">
-                            <div className="text-xs font-semibold text-amber-950 dark:text-amber-100">
-                              {warning.section_title}
-                            </div>
-                            <p className="text-[11px] leading-snug text-amber-800/95 dark:text-amber-200/80">
-                              {warning.message}
-                            </p>
-                          </div>
-                          {canQuickRefine && (
-                            <button
-                              type="button"
-                              onClick={() => openRefineModal(warning.section_id)}
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-white border border-amber-300/80 text-amber-900 hover:bg-amber-100/80 dark:bg-amber-900/50 dark:border-transparent dark:text-amber-100 dark:hover:bg-amber-800/70 transition-colors shrink-0 cursor-pointer outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
-                            >
-                              <Sparkles className="h-3.5 w-3.5 text-amber-600 dark:text-amber-300 shrink-0" />
-                              <span>Wygeneruj z AI</span>
-                            </button>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              )}
-
-              {/* Candidate Full Name and Contact Info (Memoized) */}
-              <CVHeaderCard
-                fullName={layoutSchema.full_name}
-                jobTitle={layoutSchema.job_title}
-                contactInfo={layoutSchema.contact_info || null}
-                suggestedJobTitle={suggestedJobTitle}
-                isExpanded={isHeaderExpanded}
-                onToggleExpand={handleToggleHeaderExpand}
-                onUpdateFullName={handleUpdateFullName}
-                onUpdateJobTitle={handleUpdateJobTitle}
-                onApplySuggestedJobTitle={handleApplySuggestedJobTitle}
-                onUpdateContactInfo={handleUpdateContactInfo}
+          {/* Scrollable Body of Left Pane */}
+          <div
+            ref={leftScrollPaneRef}
+            onClick={
+              leftPanelMode === "data" && !activeSection
+                ? handleLevel1BackgroundClick
+                : undefined
+            }
+            className="flex-1 overflow-y-auto overscroll-contain px-4 sm:px-5 py-3.5 space-y-3.5"
+          >
+            {leftPanelMode === "match" && showMatchTab ? (
+              <CVMatchAndAuditPanel
+                onRunVisualAudit={
+                  onRunVisualAudit
+                    ? () => onRunVisualAudit(layoutSchema)
+                    : undefined
+                }
+                availableSectionIds={orderedContentSectionIds}
+                onRefineWithSuggestion={(sectionId, suggestedInstruction) => {
+                  setLeftPanelMode("data");
+                  setActiveSectionId(sectionId);
+                  openRefineModal(sectionId, suggestedInstruction);
+                }}
               />
-
-              {/* Sections Toolbar */}
-              <div className="flex flex-wrap items-center justify-between gap-2 px-1 pt-1">
-                <div className="space-y-0.5">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-neutral-300">
-                    Sekcje i podział na strony ({totalContentSections})
-                  </span>
-                  <p className="text-[11px] text-slate-400 dark:text-neutral-500">
-                    Chwyć uchwyt po lewej, aby zmienić kolejność lub przenieść sekcję na inną stronę.
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={expandAllSections}
-                    className="text-xs font-semibold text-brand-600 dark:text-brand-400 hover:underline cursor-pointer"
-                  >
-                    Rozwiń wszystkie
-                  </button>
-                  <span className="text-slate-300 dark:text-neutral-700">•</span>
-                  <button
-                    type="button"
-                    onClick={collapseAllSections}
-                    className="text-xs font-semibold text-slate-500 dark:text-neutral-400 hover:underline cursor-pointer"
-                  >
-                    Zwiń wszystkie
-                  </button>
-                </div>
-              </div>
-
-              {/* Page-Grouped Draggable Section Lists */}
-              <DndContext
-                sensors={sensors}
-                collisionDetection={closestCorners}
-                onDragStart={handleDragStart}
-                onDragOver={handleDragOver}
-                onDragEnd={handleDragEnd}
-                onDragCancel={handleDragCancel}
+            ) : leftPanelMode === "style" ? (
+              <CVStylePanel
+                styling={layoutSchema.styling || DEFAULT_CV_STYLING}
+                onChange={(newStyling) =>
+                  setLayoutSchema((prev) => ({
+                    ...prev,
+                    styling: newStyling,
+                  }))
+                }
+              />
+            ) : activeSection ? (
+              /* Level 2: Focused Single-Section Editor */
+              <div
+                data-cv-section-id={activeSection.id}
+                className="pb-6"
               >
-                <div className="space-y-5">
-                  {pages.map((page, pageIndex) => (
-                    <CVPageContainer
-                      key={page.id}
-                      page={page}
-                      pageIndex={pageIndex}
-                      totalPages={pages.length}
-                      isDraggingAny={activeDragId !== null}
-                      onMergeWithPrevious={handleMergePageWithPrevious}
-                    >
-                      {page.sections.map((sec) => {
-                        const isCustomOrOther =
-                          sec.type === "custom" ||
-                          ![
-                            "summary",
-                            "skills",
-                            "experience",
-                            "projects",
-                            "education",
-                            "certificates",
-                            "clause",
-                          ].includes(sec.type);
+                {renderSectionForm(activeSection)}
+              </div>
+            ) : (
+              /* Level 1: Header + Section Overview with Pages & Multi-Select Drag & Drop */
+              <>
+                {/* AI Generation Fallback Warning Alert */}
+                {generationWarnings.length > 0 && !isFallbackAlertDismissed && (
+                  <div
+                    role="alert"
+                    className="rounded-xl border border-amber-200/90 dark:border-transparent bg-amber-50/95 dark:bg-amber-950/35 p-4 space-y-2.5 text-amber-950 dark:text-amber-100 transition-colors"
+                  >
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="flex items-start gap-2 min-w-0">
+                        <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                        <div className="space-y-0.5 min-w-0">
+                          <h3 className="text-xs font-bold text-amber-950 dark:text-amber-100">
+                            {generationWarnings.every(
+                              (w) =>
+                                w.reason === "llm_error" ||
+                                w.reason === "validation_error"
+                            )
+                              ? "Model AI nie wygenerował wybranych sekcji CV"
+                              : "Część sekcji nie została wygenerowana przez AI"}
+                          </h3>
+                          <p className="text-[11px] leading-relaxed text-amber-800 dark:text-amber-200/85">
+                            Dla poniższych sekcji użyto danych z bazy wiedzy lub
+                            presetu bazowego. Możesz je poprawić ręcznie albo z AI.
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setIsFallbackAlertDismissed(true)}
+                        aria-label="Zamknij ostrzeżenie"
+                        title="Zamknij ostrzeżenie"
+                        className="p-1 rounded-lg text-amber-700 hover:text-amber-950 hover:bg-amber-200/60 dark:text-amber-300 dark:hover:text-amber-100 dark:hover:bg-amber-900/50 transition-colors shrink-0 cursor-pointer outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/40"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+
+                    <ul className="divide-y divide-amber-200/70 dark:divide-amber-800/40 border-t border-amber-200/70 dark:border-amber-800/40">
+                      {generationWarnings.map((warning) => {
+                        const matchingSection = layoutSchema.sections.find(
+                          (s) => s.id === warning.section_id
+                        );
+                        const canQuickRefine =
+                          Boolean(onRefineBlock) &&
+                          Boolean(matchingSection) &&
+                          matchingSection?.type !== "clause";
 
                         return (
+                          <li
+                            key={warning.section_id}
+                            className="py-2 first:pt-2 last:pb-0 flex flex-wrap items-center justify-between gap-2"
+                          >
+                            <div className="min-w-0 flex-1 space-y-0.5">
+                              <div className="text-xs font-semibold text-amber-950 dark:text-amber-100">
+                                {warning.section_title}
+                              </div>
+                              <p className="text-[11px] leading-snug text-amber-800/95 dark:text-amber-200/80">
+                                {warning.message}
+                              </p>
+                            </div>
+                            {canQuickRefine && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openRefineModal(warning.section_id)
+                                }
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white border border-amber-300/80 text-amber-900 hover:bg-amber-100/80 dark:bg-amber-900/50 dark:border-transparent dark:text-amber-100 dark:hover:bg-amber-800/70 transition-colors shrink-0 cursor-pointer outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
+                              >
+                                <Sparkles className="h-3.5 w-3.5 text-amber-600 dark:text-amber-300 shrink-0" />
+                                <span>Wygeneruj z AI</span>
+                              </button>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                )}
+
+                {/* Candidate Header & Contact Info (Edited directly on Level 1) */}
+                <CVHeaderCard
+                  fullName={layoutSchema.full_name}
+                  jobTitle={layoutSchema.job_title}
+                  contactInfo={layoutSchema.contact_info || null}
+                  suggestedJobTitle={suggestedJobTitle}
+                  isExpanded={isHeaderExpanded}
+                  onToggleExpand={handleToggleHeaderExpand}
+                  onUpdateFullName={handleUpdateFullName}
+                  onUpdateJobTitle={handleUpdateJobTitle}
+                  onApplySuggestedJobTitle={handleApplySuggestedJobTitle}
+                  onUpdateContactInfo={handleUpdateContactInfo}
+                />
+
+                {/* Compact Sections List Heading */}
+                <div className="flex flex-wrap items-baseline justify-between gap-2 px-0.5 pt-0.5">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-neutral-400">
+                    Sekcje i strony ({totalContentSections})
+                  </span>
+                  <span className="text-[11px] text-slate-500 dark:text-neutral-400">
+                    Kliknij, aby edytować • Ctrl/Shift + klik zaznacza wiele
+                  </span>
+                </div>
+
+                {/* Page-Grouped Draggable Section Tiles */}
+                <DndContext
+                  sensors={sensors}
+                  collisionDetection={closestCorners}
+                  onDragStart={handleDragStart}
+                  onDragOver={handleDragOver}
+                  onDragEnd={handleDragEnd}
+                  onDragCancel={handleDragCancel}
+                >
+                  <div className="space-y-3.5">
+                    {pages.map((page, pageIndex) => (
+                      <CVPageContainer
+                        key={page.id}
+                        page={page}
+                        pageIndex={pageIndex}
+                        totalPages={pages.length}
+                        isDraggingAny={activeDragId !== null}
+                        onMergeWithPrevious={handleMergePageWithPrevious}
+                      >
+                        {page.sections.map((sec) => (
                           <CVSectionCard
                             key={sec.id}
                             id={sec.id}
                             type={sec.type}
                             title={sec.title}
                             summaryLabel={getSectionSummaryLabel(sec)}
-                            isExpanded={expandedSectionIds.has(sec.id)}
-                            canRefine={Boolean(onRefineBlock) && sec.type !== "clause"}
-                            canRemove={allowRemoveAnySection || isCustomOrOther}
-                            onToggleExpand={toggleSectionExpanded}
-                            onUpdateTitle={updateSectionTitle}
+                            isSelected={selectedSectionIds.has(sec.id)}
+                            isGroupedDragGhost={
+                              activeDragIds.length > 1 &&
+                              activeDragIdSet.has(sec.id)
+                            }
+                            canRefine={
+                              Boolean(onRefineBlock) && sec.type !== "clause"
+                            }
+                            canRemove={isSectionRemovable(sec)}
+                            onSelectOrOpen={handleTileSelectOrOpen}
+                            onOpenByKeyboard={handleOpenSectionByKeyboard}
                             onRefine={openRefineModal}
                             onRemove={removeSection}
-                          >
-                            {renderSectionForm(sec)}
-                          </CVSectionCard>
-                        );
-                      })}
-                    </CVPageContainer>
-                  ))}
+                          />
+                        ))}
+                      </CVPageContainer>
+                    ))}
 
-                  {/* Drop zone / button to add a new page */}
-                  {!hasPendingEmptyPage && (
-                    <NewPageDropZone
-                      nextPageNumber={pages.length + 1}
-                      isDraggingAny={activeDragId !== null}
-                      onAddEmptyPage={handleAddEmptyPage}
-                    />
+                    {/* Drop zone / button to add a new page */}
+                    {!hasPendingEmptyPage && (
+                      <NewPageDropZone
+                        nextPageNumber={pages.length + 1}
+                        isDraggingAny={activeDragId !== null}
+                        onAddEmptyPage={handleAddEmptyPage}
+                      />
+                    )}
+                  </div>
+
+                  {/* Compact Floating Overlay while Dragging (supports multi-select badge) */}
+                  <DragOverlay dropAnimation={null}>
+                    {activeDraggedSection ? (
+                      <div className="relative">
+                        {activeDragIds.length > 1 && (
+                          <div className="absolute inset-0 translate-x-1 translate-y-1 rounded-xl border border-brand-400/50 bg-brand-50/70 dark:bg-brand-950/60 dark:border-brand-500/40 pointer-events-none" />
+                        )}
+                        <div className="relative rounded-xl border border-brand-500/70 dark:border-brand-500/60 bg-white dark:bg-neutral-900 px-3 py-2.5 shadow-xl flex items-center gap-2 cursor-grabbing">
+                          <GripVertical className="h-4 w-4 text-brand-500 shrink-0" />
+                          {getSectionIcon(activeDraggedSection.type)}
+                          <span className="font-semibold text-sm text-slate-900 dark:text-neutral-100 truncate">
+                            {activeDraggedSection.title ||
+                              activeDraggedSection.id}
+                          </span>
+                          {activeDragIds.length > 1 ? (
+                            <span className="ml-auto inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-brand-600 text-white shrink-0">
+                              Przenoszenie{" "}
+                              {formatMovedSectionsBadge(activeDragIds.length)}
+                            </span>
+                          ) : getSectionSummaryLabel(activeDraggedSection) ? (
+                            <span className="ml-auto inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-brand-50 text-brand-700 dark:bg-brand-950/60 dark:text-brand-300 shrink-0">
+                              {getSectionSummaryLabel(activeDraggedSection)}
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
+                    ) : null}
+                  </DragOverlay>
+                </DndContext>
+
+                {/* Add Section Picker */}
+                <div className="pt-0.5 pb-5 space-y-2.5">
+                  {!isAddSectionOpen ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setIsAddSectionOpen(true)}
+                      className="rounded-xl border-dashed border-slate-300 dark:border-neutral-800 dark:bg-neutral-900/60 hover:border-brand-500 dark:hover:border-brand-400 hover:text-brand-600 dark:hover:text-brand-400 hover:bg-brand-50/40 dark:hover:bg-neutral-900 py-2.5 text-xs font-semibold w-full shadow-none"
+                    >
+                      <Plus className="h-3.5 w-3.5 mr-1.5" />
+                      Dodaj sekcję do CV
+                    </Button>
+                  ) : (
+                    <div className="rounded-xl border border-slate-200/80 dark:border-transparent bg-white dark:bg-neutral-900 p-4 space-y-3 shadow-none">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-neutral-200">
+                            Wybierz sekcję do dodania
+                          </h4>
+                          <p className="text-[11px] text-slate-500 dark:text-neutral-400 mt-0.5">
+                            Nowa sekcja zostanie dodana na końcu ostatniej strony
+                            i otwarta do edycji.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setIsAddSectionOpen(false)}
+                          className="h-7 w-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-stone-100 dark:text-neutral-500 dark:hover:text-white dark:hover:bg-neutral-800 transition-colors cursor-pointer"
+                          aria-label="Zamknij wybór sekcji"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        {missingStandardSections.map((opt) => (
+                          <button
+                            key={opt.type}
+                            type="button"
+                            onClick={() => addStandardSection(opt)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200/80 dark:border-transparent bg-stone-50 hover:bg-brand-50 hover:border-brand-300 hover:text-brand-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700 dark:hover:text-white transition-colors cursor-pointer"
+                          >
+                            {getSectionIcon(opt.type)}
+                            <span>{opt.label}</span>
+                          </button>
+                        ))}
+
+                        <button
+                          type="button"
+                          onClick={addCustomSection}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-dashed border-brand-300 dark:border-brand-500/40 bg-brand-50/50 hover:bg-brand-100/70 text-brand-700 dark:bg-brand-950/40 dark:text-brand-300 dark:hover:bg-brand-900/50 transition-colors cursor-pointer"
+                        >
+                          <FolderPlus className="h-3.5 w-3.5 shrink-0" />
+                          <span>Własna sekcja</span>
+                        </button>
+                      </div>
+                    </div>
                   )}
                 </div>
-
-                {/* Compact Floating Overlay while Dragging */}
-                <DragOverlay>
-                  {activeDraggedSection ? (
-                    <div className="rounded-2xl border border-brand-400/70 dark:border-brand-500/50 bg-white dark:bg-neutral-900 px-4 py-3.5 shadow-xl flex items-center gap-2.5 cursor-grabbing">
-                      <GripVertical className="h-4 w-4 text-brand-500 shrink-0" />
-                      {getSectionIcon(activeDraggedSection.type)}
-                      <span className="font-semibold text-sm text-slate-900 dark:text-neutral-100 truncate">
-                        {activeDraggedSection.title || activeDraggedSection.id}
-                      </span>
-                      {getSectionSummaryLabel(activeDraggedSection) && (
-                        <span className="ml-auto inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-brand-50 text-brand-700 dark:bg-brand-950/60 dark:text-brand-300 shrink-0">
-                          {getSectionSummaryLabel(activeDraggedSection)}
-                        </span>
-                      )}
-                    </div>
-                  ) : null}
-                </DragOverlay>
-              </DndContext>
-
-              {/* Add Section Picker (Standard Missing Sections + Custom Section) */}
-              <div className="pt-1 pb-6 space-y-3">
-                {!isAddSectionOpen ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setIsAddSectionOpen(true)}
-                    className="rounded-2xl border-dashed border-slate-300 dark:border-neutral-800 dark:bg-neutral-900/60 hover:border-brand-500 dark:hover:border-brand-400 hover:text-brand-600 dark:hover:text-brand-400 hover:bg-brand-50/40 dark:hover:bg-neutral-900 py-3 text-xs font-semibold w-full shadow-none"
-                  >
-                    <Plus className="h-3.5 w-3.5 mr-1.5" />
-                    Dodaj sekcję do CV
-                  </Button>
-                ) : (
-                  <div className="rounded-2xl border border-slate-200/80 dark:border-transparent bg-white dark:bg-neutral-900 p-5 sm:p-6 space-y-3.5 kf-panel-glow shadow-none">
-                    <div className="flex items-center justify-between gap-2">
-                      <div>
-                        <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-neutral-200">
-                          Wybierz sekcję do dodania
-                        </h4>
-                        <p className="text-[11px] text-slate-500 dark:text-neutral-400 mt-0.5">
-                          Nowa sekcja zostanie dodana na końcu ostatniej strony i automatycznie rozwinięta.
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setIsAddSectionOpen(false)}
-                        className="h-8 w-8 rounded-xl flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-stone-100 dark:text-neutral-500 dark:hover:text-white dark:hover:bg-neutral-800 transition-colors cursor-pointer"
-                        aria-label="Zamknij wybór sekcji"
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
-                    </div>
-
-                    <div className="flex flex-wrap gap-2">
-                      {missingStandardSections.map((opt) => (
-                        <button
-                          key={opt.type}
-                          type="button"
-                          onClick={() => addStandardSection(opt)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200/80 dark:border-transparent bg-stone-50 hover:bg-brand-50 hover:border-brand-300 hover:text-brand-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700 dark:hover:text-white transition-colors cursor-pointer"
-                        >
-                          {getSectionIcon(opt.type)}
-                          <span>{opt.label}</span>
-                        </button>
-                      ))}
-
-                      <button
-                        type="button"
-                        onClick={addCustomSection}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-dashed border-brand-300 dark:border-brand-500/40 bg-brand-50/50 hover:bg-brand-100/70 text-brand-700 dark:bg-brand-950/40 dark:text-brand-300 dark:hover:bg-brand-900/50 transition-colors cursor-pointer"
-                      >
-                        <FolderPlus className="h-3.5 w-3.5 shrink-0" />
-                        <span>Własna sekcja</span>
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </>
-          )}
+              </>
+            )}
+          </div>
         </div>
 
         {/* Draggable Splitter Bar (desktop only) */}
@@ -1685,240 +2070,245 @@ export const CVEditor: React.FC<CVEditorProps> = ({
       </div>
 
       {/* Inline AI Refinement Modal with Contextual Actions, Entry Scope & Diff Preview */}
-      {onRefineBlock && refiningBlockId && (() => {
-        const activeBlock = layoutSchema.sections.find(
-          (s) => s.id === refiningBlockId
-        );
-        const quickActions =
-          (activeBlock && QUICK_ACTIONS_BY_SECTION[activeBlock.type]) ||
-          QUICK_ACTIONS_BY_SECTION.default;
-        const selectableItems: { index: number; label: string }[] =
-          activeBlock?.type === "experience" && "items" in activeBlock
-            ? activeBlock.items.map((it, idx) => ({
-                index: idx,
-                label: typeof it === "string" ? it : `${it.position} — ${it.company}`,
-              }))
-            : activeBlock?.type === "projects" && "items" in activeBlock
+      {onRefineBlock &&
+        refiningBlockId &&
+        (() => {
+          const activeBlock = layoutSchema.sections.find(
+            (s) => s.id === refiningBlockId
+          );
+          const quickActions =
+            (activeBlock && QUICK_ACTIONS_BY_SECTION[activeBlock.type]) ||
+            QUICK_ACTIONS_BY_SECTION.default;
+          const selectableItems: { index: number; label: string }[] =
+            activeBlock?.type === "experience" && "items" in activeBlock
               ? activeBlock.items.map((it, idx) => ({
                   index: idx,
-                  label: typeof it === "string" ? it : it.name,
+                  label:
+                    typeof it === "string"
+                      ? it
+                      : `${it.position} — ${it.company}`,
                 }))
-              : [];
+              : activeBlock?.type === "projects" && "items" in activeBlock
+                ? activeBlock.items.map((it, idx) => ({
+                    index: idx,
+                    label: typeof it === "string" ? it : it.name,
+                  }))
+                : [];
 
-        return (
-          <Modal
-            isOpen={!!refiningBlockId}
-            onClose={() => {
-              if (!isRefining) {
-                setRefiningBlockId(null);
-                setRefinementPreview(null);
-              }
-            }}
-            title="Udoskonal sekcję za pomocą AI"
-            description={`Wprowadź polecenie lub wybierz szybką akcję dla sekcji „${
-              activeBlock?.title || refiningBlockId
-            }”`}
-            maxWidth={refinementPreview ? "5xl" : "md"}
-          >
-            <div className="space-y-4">
-              {refinementError && (
-                <div className="rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-transparent p-3 text-xs text-rose-700 dark:text-rose-400 flex items-center gap-2">
-                  <AlertCircle className="h-4 w-4 shrink-0" />
-                  <span>{refinementError}</span>
-                </div>
-              )}
+          return (
+            <Modal
+              isOpen={!!refiningBlockId}
+              onClose={() => {
+                if (!isRefining) {
+                  setRefiningBlockId(null);
+                  setRefinementPreview(null);
+                }
+              }}
+              title="Udoskonal sekcję za pomocą AI"
+              description={`Wprowadź polecenie lub wybierz szybką akcję dla sekcji „${
+                activeBlock?.title || refiningBlockId
+              }”`}
+              maxWidth={refinementPreview ? "5xl" : "md"}
+            >
+              <div className="space-y-4">
+                {refinementError && (
+                  <div className="rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-transparent p-3 text-xs text-rose-700 dark:text-rose-400 flex items-center gap-2">
+                    <AlertCircle className="h-4 w-4 shrink-0" />
+                    <span>{refinementError}</span>
+                  </div>
+                )}
 
-              {/* Optional single-item scope selector for experience / projects */}
-              {selectableItems.length > 1 && (
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-600 dark:text-neutral-400 uppercase tracking-wider">
-                    Zakres poprawki
-                  </label>
-                  <div className="flex flex-wrap gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setRefinementItemIndex(null)}
-                      className={`text-xs px-2.5 py-1 rounded-xl border transition-colors cursor-pointer ${
-                        refinementItemIndex === null
-                          ? "bg-brand-600 text-white border-brand-600 dark:bg-brand-600 dark:border-transparent"
-                          : "bg-stone-50 text-slate-700 border-slate-200 dark:bg-neutral-800 dark:text-neutral-200 dark:border-transparent hover:bg-brand-50 dark:hover:bg-neutral-700"
-                      }`}
-                    >
-                      Cała sekcja
-                    </button>
-                    {selectableItems.map((entry) => (
+                {/* Optional single-item scope selector for experience / projects */}
+                {selectableItems.length > 1 && (
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-slate-600 dark:text-neutral-400 uppercase tracking-wider">
+                      Zakres poprawki
+                    </label>
+                    <div className="flex flex-wrap gap-1.5">
                       <button
-                        key={entry.index}
                         type="button"
-                        onClick={() => setRefinementItemIndex(entry.index)}
-                        className={`text-xs px-2.5 py-1 rounded-xl border transition-colors cursor-pointer max-w-[220px] truncate ${
-                          refinementItemIndex === entry.index
+                        onClick={() => setRefinementItemIndex(null)}
+                        className={`text-xs px-2.5 py-1 rounded-xl border transition-colors cursor-pointer ${
+                          refinementItemIndex === null
                             ? "bg-brand-600 text-white border-brand-600 dark:bg-brand-600 dark:border-transparent"
                             : "bg-stone-50 text-slate-700 border-slate-200 dark:bg-neutral-800 dark:text-neutral-200 dark:border-transparent hover:bg-brand-50 dark:hover:bg-neutral-700"
                         }`}
-                        title={entry.label}
                       >
-                        {entry.label}
+                        Cała sekcja
+                      </button>
+                      {selectableItems.map((entry) => (
+                        <button
+                          key={entry.index}
+                          type="button"
+                          onClick={() => setRefinementItemIndex(entry.index)}
+                          className={`text-xs px-2.5 py-1 rounded-xl border transition-colors cursor-pointer max-w-[220px] truncate ${
+                            refinementItemIndex === entry.index
+                              ? "bg-brand-600 text-white border-brand-600 dark:bg-brand-600 dark:border-transparent"
+                              : "bg-stone-50 text-slate-700 border-slate-200 dark:bg-neutral-800 dark:text-neutral-200 dark:border-transparent hover:bg-brand-50 dark:hover:bg-neutral-700"
+                          }`}
+                          title={entry.label}
+                        >
+                          {entry.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Preview Diff Section */}
+                {refinementPreview && (
+                  <div className="space-y-3 pt-1">
+                    {refinementPreview.explanation && (
+                      <div className="rounded-xl bg-brand-50/70 dark:bg-brand-950/40 border border-brand-200/70 dark:border-transparent p-3 text-xs text-brand-900 dark:text-brand-200">
+                        <span className="font-bold">Podsumowanie zmian AI: </span>
+                        {refinementPreview.explanation}
+                      </div>
+                    )}
+
+                    <div className="space-y-3">
+                      <div className="space-y-1.5">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-neutral-400">
+                          Przed zmianą (podgląd Typst)
+                        </span>
+                        <div className="rounded-xl bg-white border border-stone-200/90 dark:border-transparent p-2.5 max-h-[300px] overflow-y-auto shadow-none">
+                          {isCompilingRefinePreview ? (
+                            <div className="py-10 flex items-center justify-center gap-2 text-xs text-slate-500">
+                              <Loader2 className="h-4 w-4 animate-spin text-brand-600" />
+                              <span>Renderowanie sekcji w Typst...</span>
+                            </div>
+                          ) : refinementTypstSvgs?.before?.length ? (
+                            <div className="space-y-2 [&_svg]:w-full [&_svg]:h-auto [&_svg]:block">
+                              {refinementTypstSvgs.before.map((svg, idx) => (
+                                <div
+                                  key={idx}
+                                  dangerouslySetInnerHTML={{ __html: svg }}
+                                />
+                              ))}
+                            </div>
+                          ) : (
+                            <div className="py-6 text-center text-xs text-slate-400">
+                              Nie udało się wyrenderować podglądu Typst.
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      <div className="space-y-1.5">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
+                          <ArrowRight className="h-3 w-3" />
+                          Propozycja AI (podgląd Typst)
+                        </span>
+                        <div className="rounded-xl bg-white border-2 border-emerald-400/60 dark:border-emerald-500/40 p-2.5 max-h-[320px] overflow-y-auto shadow-none">
+                          {isCompilingRefinePreview ? (
+                            <div className="py-10 flex items-center justify-center gap-2 text-xs text-slate-500">
+                              <Loader2 className="h-4 w-4 animate-spin text-emerald-600" />
+                              <span>Renderowanie propozycji w Typst...</span>
+                            </div>
+                          ) : refinementTypstSvgs?.after?.length ? (
+                            <div className="space-y-2 [&_svg]:w-full [&_svg]:h-auto [&_svg]:block">
+                              {refinementTypstSvgs.after.map((svg, idx) => (
+                                <div
+                                  key={idx}
+                                  dangerouslySetInnerHTML={{ __html: svg }}
+                                />
+                              ))}
+                            </div>
+                          ) : (
+                            <div className="py-6 text-center text-xs text-slate-400">
+                              Nie udało się wyrenderować podglądu Typst.
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Contextual Quick Action Pills */}
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-slate-600 dark:text-neutral-400 uppercase tracking-wider">
+                    Szybkie modyfikacje
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    {quickActions.map((action, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setRefinementInstruction(action)}
+                        className="text-xs px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-transparent bg-stone-50 dark:bg-neutral-800 text-slate-700 dark:text-neutral-200 hover:bg-brand-50 hover:border-brand-300 dark:hover:bg-neutral-700 text-left transition-colors cursor-pointer shadow-none"
+                      >
+                        {action}
                       </button>
                     ))}
                   </div>
                 </div>
-              )}
 
-              {/* Preview Diff Section */}
-              {refinementPreview && (
-                <div className="space-y-3 pt-1">
-                  {refinementPreview.explanation && (
-                    <div className="rounded-xl bg-brand-50/70 dark:bg-brand-950/40 border border-brand-200/70 dark:border-transparent p-3 text-xs text-brand-900 dark:text-brand-200">
-                      <span className="font-bold">Podsumowanie zmian AI: </span>
-                      {refinementPreview.explanation}
-                    </div>
-                  )}
+                <Textarea
+                  label={
+                    refinementPreview
+                      ? "Doprecyzuj propozycję dalej (opcjonalnie)"
+                      : "Twoja własna instrukcja dla AI"
+                  }
+                  value={refinementInstruction}
+                  onChange={(e) => setRefinementInstruction(e.target.value)}
+                  placeholder={
+                    refinementPreview
+                      ? "np. Skróć jeszcze drugi punkt i mocniej podkreśl FastAPI..."
+                      : "np. Podkreśl doświadczenie w architekturze mikroserwisowej i usuń ogólniki..."
+                  }
+                  rows={refinementPreview ? 2 : 3}
+                />
 
-                  <div className="space-y-3">
-                    <div className="space-y-1.5">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-neutral-400">
-                        Przed zmianą (podgląd Typst)
-                      </span>
-                      <div className="rounded-xl bg-white border border-stone-200/90 dark:border-transparent p-2.5 max-h-[300px] overflow-y-auto shadow-none">
-                        {isCompilingRefinePreview ? (
-                          <div className="py-10 flex items-center justify-center gap-2 text-xs text-slate-500">
-                            <Loader2 className="h-4 w-4 animate-spin text-brand-600" />
-                            <span>Renderowanie sekcji w Typst...</span>
-                          </div>
-                        ) : refinementTypstSvgs?.before?.length ? (
-                          <div className="space-y-2 [&_svg]:w-full [&_svg]:h-auto [&_svg]:block">
-                            {refinementTypstSvgs.before.map((svg, idx) => (
-                              <div
-                                key={idx}
-                                dangerouslySetInnerHTML={{ __html: svg }}
-                              />
-                            ))}
-                          </div>
-                        ) : (
-                          <div className="py-6 text-center text-xs text-slate-400">
-                            Nie udało się wyrenderować podglądu Typst.
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                    <div className="space-y-1.5">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
-                        <ArrowRight className="h-3 w-3" />
-                        Propozycja AI (podgląd Typst)
-                      </span>
-                      <div className="rounded-xl bg-white border-2 border-emerald-400/60 dark:border-emerald-500/40 p-2.5 max-h-[320px] overflow-y-auto shadow-none">
-                        {isCompilingRefinePreview ? (
-                          <div className="py-10 flex items-center justify-center gap-2 text-xs text-slate-500">
-                            <Loader2 className="h-4 w-4 animate-spin text-emerald-600" />
-                            <span>Renderowanie propozycji w Typst...</span>
-                          </div>
-                        ) : refinementTypstSvgs?.after?.length ? (
-                          <div className="space-y-2 [&_svg]:w-full [&_svg]:h-auto [&_svg]:block">
-                            {refinementTypstSvgs.after.map((svg, idx) => (
-                              <div
-                                key={idx}
-                                dangerouslySetInnerHTML={{ __html: svg }}
-                              />
-                            ))}
-                          </div>
-                        ) : (
-                          <div className="py-6 text-center text-xs text-slate-400">
-                            Nie udało się wyrenderować podglądu Typst.
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Contextual Quick Action Pills */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-600 dark:text-neutral-400 uppercase tracking-wider">
-                  Szybkie modyfikacje
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  {quickActions.map((action, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => setRefinementInstruction(action)}
-                      className="text-xs px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-transparent bg-stone-50 dark:bg-neutral-800 text-slate-700 dark:text-neutral-200 hover:bg-brand-50 hover:border-brand-300 dark:hover:bg-neutral-700 text-left transition-colors cursor-pointer shadow-none"
-                    >
-                      {action}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <Textarea
-                label={
-                  refinementPreview
-                    ? "Doprecyzuj propozycję dalej (opcjonalnie)"
-                    : "Twoja własna instrukcja dla AI"
-                }
-                value={refinementInstruction}
-                onChange={(e) => setRefinementInstruction(e.target.value)}
-                placeholder={
-                  refinementPreview
-                    ? "np. Skróć jeszcze drugi punkt i mocniej podkreśl FastAPI..."
-                    : "np. Podkreśl doświadczenie w architekturze mikroserwisowej i usuń ogólniki..."
-                }
-                rows={refinementPreview ? 2 : 3}
-              />
-
-              <div className="flex flex-wrap justify-end gap-2.5 pt-3 border-t border-slate-100 dark:border-neutral-800">
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    setRefiningBlockId(null);
-                    setRefinementPreview(null);
-                  }}
-                  disabled={isRefining}
-                  className="rounded-xl"
-                >
-                  {refinementPreview ? "Odrzuć" : "Anuluj"}
-                </Button>
-                {refinementPreview && (
+                <div className="flex flex-wrap justify-end gap-2.5 pt-3 border-t border-slate-100 dark:border-neutral-800">
                   <Button
                     variant="outline"
-                    onClick={() => executeBlockRefinement()}
-                    isLoading={isRefining}
-                    disabled={!refinementInstruction.trim()}
+                    onClick={() => {
+                      setRefiningBlockId(null);
+                      setRefinementPreview(null);
+                    }}
+                    disabled={isRefining}
                     className="rounded-xl"
                   >
-                    <RotateCcw className="h-3.5 w-3.5 mr-1.5" />
-                    Doprecyzuj dalej
+                    {refinementPreview ? "Odrzuć" : "Anuluj"}
                   </Button>
-                )}
-                {refinementPreview ? (
-                  <Button
-                    variant="success"
-                    onClick={applyRefinementPreview}
-                    isLoading={isSaving}
-                    disabled={isRefining}
-                    className="rounded-xl font-semibold"
-                  >
-                    <Check className="h-3.5 w-3.5 mr-1.5" />
-                    Zastosuj zmianę
-                  </Button>
-                ) : (
-                  <Button
-                    variant="primary"
-                    onClick={() => executeBlockRefinement()}
-                    isLoading={isRefining}
-                    className="rounded-xl font-semibold"
-                  >
-                    <Sparkles className="h-3.5 w-3.5 mr-1.5" />
-                    Podgląd propozycji AI
-                  </Button>
-                )}
+                  {refinementPreview && (
+                    <Button
+                      variant="outline"
+                      onClick={() => executeBlockRefinement()}
+                      isLoading={isRefining}
+                      disabled={!refinementInstruction.trim()}
+                      className="rounded-xl"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5 mr-1.5" />
+                      Doprecyzuj dalej
+                    </Button>
+                  )}
+                  {refinementPreview ? (
+                    <Button
+                      variant="success"
+                      onClick={applyRefinementPreview}
+                      isLoading={isSaving}
+                      disabled={isRefining}
+                      className="rounded-xl font-semibold"
+                    >
+                      <Check className="h-3.5 w-3.5 mr-1.5" />
+                      Zastosuj zmianę
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="primary"
+                      onClick={() => executeBlockRefinement()}
+                      isLoading={isRefining}
+                      className="rounded-xl font-semibold"
+                    >
+                      <Sparkles className="h-3.5 w-3.5 mr-1.5" />
+                      Podgląd propozycji AI
+                    </Button>
+                  )}
+                </div>
               </div>
-            </div>
-          </Modal>
-        );
-      })()}
+            </Modal>
+          );
+        })()}
     </div>
   );
 };

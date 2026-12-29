@@ -1,4 +1,6 @@
 export * from "./CommaSeparatedInput";
+export * from "./TagChipInput";
+export * from "./CVCollapsibleItem";
 export * from "./CVHeaderCard";
 export * from "./CVSectionCard";
 export * from "./PageBreakCard";

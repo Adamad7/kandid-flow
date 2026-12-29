@@ -85,18 +85,19 @@ export const CVMatchAndAuditPanel: React.FC<CVMatchAndAuditPanelProps> = ({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3.5 pb-6">
       {/* Multimodal PDF Recruiter Audit */}
       {onRunVisualAudit && (
-        <section className="kf-panel-glow rounded-2xl bg-white dark:bg-neutral-900 border border-stone-200/80 dark:border-transparent p-5 sm:p-6 space-y-4">
+        <section className="rounded-xl bg-white dark:bg-neutral-900 border border-stone-200/80 dark:border-transparent p-4 space-y-3.5">
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="space-y-1">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+            <div className="space-y-0.5">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                 <Eye className="h-4 w-4 text-brand-600 dark:text-brand-400" />
                 <span>Audyt wizualny PDF (oczami rekrutera)</span>
               </h3>
               <p className="text-xs text-slate-500 dark:text-neutral-400">
-                Model AI ocenia wyrenderowany plik PDF pod kątem układu, czytelności i dopasowania do oferty.
+                Model AI ocenia wyrenderowany plik PDF pod kątem układu,
+                czytelności i dopasowania do oferty.
               </p>
             </div>
             <Button
@@ -127,26 +128,24 @@ export const CVMatchAndAuditPanel: React.FC<CVMatchAndAuditPanelProps> = ({
           )}
 
           {auditResult && (
-            <div className="space-y-4 pt-2 border-t border-stone-200/70 dark:border-neutral-800">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span
-                    className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold border ${getScoreBadgeClasses(
-                      auditResult.visual_score
-                    )}`}
-                  >
-                    Ocena: {auditResult.visual_score}/100
-                  </span>
-                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-stone-100 text-slate-700 dark:bg-neutral-800 dark:text-neutral-300">
-                    {auditResult.page_count}{" "}
-                    {auditResult.page_count === 1 ? "strona PDF" : "strony PDF"}
-                  </span>
-                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-brand-50 text-brand-700 dark:bg-brand-950/50 dark:text-brand-300">
-                    {auditResult.used_multimodal_pdf
-                      ? "Analiza wizualna PDF"
-                      : "Analiza strukturalna"}
-                  </span>
-                </div>
+            <div className="space-y-3.5 pt-2.5 border-t border-stone-200/70 dark:border-neutral-800">
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold border ${getScoreBadgeClasses(
+                    auditResult.visual_score
+                  )}`}
+                >
+                  Ocena: {auditResult.visual_score}/100
+                </span>
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-stone-100 text-slate-700 dark:bg-neutral-800 dark:text-neutral-300">
+                  {auditResult.page_count}{" "}
+                  {auditResult.page_count === 1 ? "strona PDF" : "strony PDF"}
+                </span>
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-brand-50 text-brand-700 dark:bg-brand-950/50 dark:text-brand-300">
+                  {auditResult.used_multimodal_pdf
+                    ? "Analiza wizualna PDF"
+                    : "Analiza strukturalna"}
+                </span>
               </div>
 
               <p className="text-xs leading-relaxed text-slate-700 dark:text-neutral-200">
@@ -154,7 +153,7 @@ export const CVMatchAndAuditPanel: React.FC<CVMatchAndAuditPanelProps> = ({
               </p>
 
               {auditResult.strengths.length > 0 && (
-                <div className="space-y-1.5">
+                <div className="space-y-1">
                   <h4 className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
                     Mocne strony
                   </h4>
@@ -167,7 +166,7 @@ export const CVMatchAndAuditPanel: React.FC<CVMatchAndAuditPanelProps> = ({
               )}
 
               {auditResult.issues.length > 0 && (
-                <div className="space-y-2.5 pt-2 border-t border-stone-200/70 dark:border-neutral-800">
+                <div className="space-y-2 pt-2 border-t border-stone-200/70 dark:border-neutral-800">
                   <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-neutral-400">
                     Rekomendowane poprawki ({auditResult.issues.length})
                   </h4>
@@ -183,7 +182,7 @@ export const CVMatchAndAuditPanel: React.FC<CVMatchAndAuditPanelProps> = ({
                       return (
                         <div
                           key={idx}
-                          className="py-3 first:pt-0 last:pb-0 space-y-1.5"
+                          className="py-2.5 first:pt-0 last:pb-0 space-y-1.5"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="text-xs font-bold text-slate-900 dark:text-white">
@@ -206,7 +205,7 @@ export const CVMatchAndAuditPanel: React.FC<CVMatchAndAuditPanelProps> = ({
                           {canApplyFix &&
                             issue.section_id &&
                             issue.suggested_instruction && (
-                              <div className="pt-1">
+                              <div className="pt-0.5">
                                 <button
                                   type="button"
                                   onClick={() =>

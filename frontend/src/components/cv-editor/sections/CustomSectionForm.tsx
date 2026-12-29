@@ -22,12 +22,12 @@ export const CustomSectionForm: React.FC<CustomSectionFormProps> = React.memo(
     };
 
     return (
-      <div className="space-y-3">
+      <div className="rounded-xl border border-slate-200/80 dark:border-transparent bg-white dark:bg-neutral-900 p-4 space-y-3">
         <Textarea
           label="Treść opisowa"
           value={block.content || ""}
           onChange={(e) => handleContentChange(e.target.value)}
-          rows={2}
+          rows={3}
           placeholder="Opcjonalny tekst opisowy..."
           data-cv-field={`section-field:${block.id}:content`}
         />
@@ -35,7 +35,7 @@ export const CustomSectionForm: React.FC<CustomSectionFormProps> = React.memo(
           label="Punkty listy (jeden w nowym wierszu)"
           value={(block.items || []).join("\n")}
           onChange={(e) => handleItemsChange(e.target.value)}
-          rows={3}
+          rows={4}
           placeholder="Wpisz punkty listy..."
         />
       </div>

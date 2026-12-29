@@ -1,18 +1,31 @@
 import React from "react";
-import { ChevronUp, ChevronDown, Trash2, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import type { SkillCategoryItem, SkillsSectionBlock } from "../../../types";
 import { Button } from "../../ui/Button";
 import { Input } from "../../ui/Input";
-import { CommaSeparatedInput } from "./CommaSeparatedInput";
+import {
+  CVCollapsibleItem,
+  useCollapsibleItems,
+  type SectionFocusTarget,
+} from "./CVCollapsibleItem";
+import { TagChipInput } from "./TagChipInput";
 
 export interface SkillsSectionFormProps {
   block: SkillsSectionBlock;
   onChange: (updated: SkillsSectionBlock) => void;
+  focusTarget?: SectionFocusTarget | null;
 }
 
 export const SkillsSectionForm: React.FC<SkillsSectionFormProps> = React.memo(
-  ({ block, onChange }) => {
+  ({ block, onChange, focusTarget }) => {
     const items = block.items || [];
+    const {
+      expandedIndices,
+      toggleItem,
+      expandItem,
+      swapExpanded,
+      confirmAndRemove,
+    } = useCollapsibleItems(focusTarget);
 
     const handleUpdateCategoryName = (catIndex: number, category: string) => {
       const newItems = [...items];
@@ -36,6 +49,7 @@ export const SkillsSectionForm: React.FC<SkillsSectionFormProps> = React.memo(
       const temp = newItems[catIndex - 1];
       newItems[catIndex - 1] = newItems[catIndex];
       newItems[catIndex] = temp;
+      swapExpanded(catIndex, catIndex - 1);
       onChange({ ...block, items: newItems });
     };
 
@@ -45,85 +59,79 @@ export const SkillsSectionForm: React.FC<SkillsSectionFormProps> = React.memo(
       const temp = newItems[catIndex + 1];
       newItems[catIndex + 1] = newItems[catIndex];
       newItems[catIndex] = temp;
+      swapExpanded(catIndex, catIndex + 1);
       onChange({ ...block, items: newItems });
     };
 
-    const handleRemoveCategory = (catIndex: number) => {
-      onChange({
-        ...block,
-        items: items.filter((_, i) => i !== catIndex),
+    const handleRemoveCategory = (
+      catIndex: number,
+      anchorEl: HTMLElement | null
+    ) => {
+      const label = items[catIndex]?.category?.trim() || `Kategoria #${catIndex + 1}`;
+      void confirmAndRemove(catIndex, label, anchorEl, () => {
+        onChange({
+          ...block,
+          items: items.filter((_, i) => i !== catIndex),
+        });
       });
     };
 
     const handleAddCategory = () => {
       const newCat: SkillCategoryItem = {
-        category: "Nowa kategoria",
+        category: "",
         skills: [],
       };
+      const nextIndex = items.length;
       onChange({
         ...block,
         items: [...items, newCat],
       });
+      expandItem(nextIndex);
     };
 
     return (
-      <div className="space-y-4">
-        <div className="divide-y divide-slate-100 dark:divide-neutral-800/80">
-          {items.map((cat, catIdx) => (
-            <div
-              key={catIdx}
-              data-cv-field={`section-item:${block.id}:${catIdx}`}
-              className="py-3.5 first:pt-0 last:pb-0 text-xs space-y-2.5"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex-1 max-w-xs sm:max-w-sm">
-                  <Input
-                    value={cat.category}
-                    onChange={(e) => handleUpdateCategoryName(catIdx, e.target.value)}
-                    placeholder="Nazwa kategorii (np. Języki i Frameworki)"
-                    className="h-8.5 text-sm font-semibold"
-                  />
-                </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => handleMoveUp(catIdx)}
-                    disabled={catIdx === 0}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-stone-100 dark:text-neutral-500 dark:hover:text-neutral-200 dark:hover:bg-neutral-800 disabled:opacity-20 cursor-pointer disabled:cursor-not-allowed transition-colors"
-                    title="Przesuń kategorię w górę"
-                  >
-                    <ChevronUp className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleMoveDown(catIdx)}
-                    disabled={catIdx === items.length - 1}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-stone-100 dark:text-neutral-500 dark:hover:text-neutral-200 dark:hover:bg-neutral-800 disabled:opacity-20 cursor-pointer disabled:cursor-not-allowed transition-colors"
-                    title="Przesuń kategorię w dół"
-                  >
-                    <ChevronDown className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveCategory(catIdx)}
-                    className="p-1.5 text-slate-400 hover:text-rose-600 dark:text-neutral-500 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg cursor-pointer transition-colors"
-                    title="Usuń kategorię"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
+      <div className="space-y-2.5">
+        {items.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-200 dark:border-neutral-800 px-4 py-6 text-center text-xs text-slate-400 dark:text-neutral-500">
+            Brak kategorii umiejętności. Dodaj pierwszą kategorię poniżej.
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {items.map((cat, catIdx) => (
+              <CVCollapsibleItem
+                key={catIdx}
+                dataField={`section-item:${block.id}:${catIdx}`}
+                title={cat.category}
+                fallbackTitle={`Kategoria #${catIdx + 1}`}
+                isExpanded={expandedIndices.has(catIdx)}
+                canMoveUp={catIdx > 0}
+                canMoveDown={catIdx < items.length - 1}
+                onToggle={() => toggleItem(catIdx)}
+                onMoveUp={() => handleMoveUp(catIdx)}
+                onMoveDown={() => handleMoveDown(catIdx)}
+                onRemove={(el) => handleRemoveCategory(catIdx, el)}
+              >
+                <Input
+                  label="Nazwa kategorii"
+                  value={cat.category}
+                  onChange={(e) =>
+                    handleUpdateCategoryName(catIdx, e.target.value)
+                  }
+                  placeholder="np. Języki i frameworki"
+                />
 
-              <CommaSeparatedInput
-                value={cat.skills || []}
-                onChange={(newSkills) => handleUpdateSkills(catIdx, newSkills)}
-                placeholder="np. React, TypeScript, Tailwind"
-              />
-            </div>
-          ))}
-        </div>
+                <TagChipInput
+                  label="Umiejętności"
+                  value={cat.skills || []}
+                  onChange={(newSkills) => handleUpdateSkills(catIdx, newSkills)}
+                  placeholder="Wpisz umiejętność i naciśnij Enter lub przecinek..."
+                />
+              </CVCollapsibleItem>
+            ))}
+          </div>
+        )}
 
-        <div className="pt-3 border-t border-slate-100 dark:border-neutral-800/80">
+        <div className="pt-1">
           <Button
             size="sm"
             variant="outline"

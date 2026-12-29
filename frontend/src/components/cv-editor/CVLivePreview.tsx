@@ -1,9 +1,10 @@
-import React, { useEffect, useState, useRef } from "react";
+import React, { useEffect, useState, useRef, useCallback } from "react";
 import {
   ZoomIn,
   ZoomOut,
   AlertCircle,
   RefreshCw,
+  Maximize2,
 } from "lucide-react";
 import { api } from "../../lib/api";
 import type { CVLayoutSchema } from "../../types";
@@ -43,7 +44,8 @@ const CVLivePreviewComponent: React.FC<CVLivePreviewProps> = ({
   onElementClick,
 }) => {
   const [svgPages, setSvgPages] = useState<string[]>([]);
-  const [isCompiling, setIsCompiling] = useState(false);
+  const [isCompiling, setIsCompiling] = useState(true);
+  const [hasCompiledOnce, setHasCompiledOnce] = useState(false);
   const [compileError, setCompileError] = useState<string | null>(null);
   const [zoomScale, setZoomScale] = useState(0.9);
 
@@ -94,6 +96,7 @@ const CVLivePreviewComponent: React.FC<CVLivePreviewProps> = ({
       );
     } finally {
       setIsCompiling(false);
+      setHasCompiledOnce(true);
     }
   };
 
@@ -114,8 +117,20 @@ const CVLivePreviewComponent: React.FC<CVLivePreviewProps> = ({
     };
   }, [layoutSchema, jobOfferId, language]);
 
-  // Attach non-passive wheel listener ONLY while Ctrl/Meta is held so normal
-  // scrolling stays 100% compositor-threaded (even while editing inputs in the left pane).
+  const handleFitToWidth = useCallback(() => {
+    const container = previewContainerRef.current;
+    if (!container) return;
+    // Leave comfortable horizontal padding (p-6 = 48px) around the A4 page
+    const availableWidth = container.clientWidth - 48;
+    if (availableWidth <= 0) return;
+    const fitted = Math.max(
+      0.4,
+      Math.min(2.0, Math.round((availableWidth / A4_WIDTH_PX) * 100) / 100)
+    );
+    setZoomScale(fitted);
+  }, []);
+
+  // Attach non-passive wheel listener ONLY while Ctrl/Meta is held
   useEffect(() => {
     const container = previewContainerRef.current;
     if (!container) return;
@@ -127,9 +142,13 @@ const CVLivePreviewComponent: React.FC<CVLivePreviewProps> = ({
         e.preventDefault();
         const step = 0.05;
         if (e.deltaY < 0) {
-          setZoomScale((prev) => Math.min(2.0, Math.round((prev + step) * 100) / 100));
+          setZoomScale((prev) =>
+            Math.min(2.0, Math.round((prev + step) * 100) / 100)
+          );
         } else if (e.deltaY > 0) {
-          setZoomScale((prev) => Math.max(0.4, Math.round((prev - step) * 100) / 100));
+          setZoomScale((prev) =>
+            Math.max(0.4, Math.round((prev - step) * 100) / 100)
+          );
         }
       }
     };
@@ -153,7 +172,11 @@ const CVLivePreviewComponent: React.FC<CVLivePreviewProps> = ({
     };
 
     const handleKeyUp = (e: KeyboardEvent) => {
-      if (e.key === "Control" || e.key === "Meta" || (!e.ctrlKey && !e.metaKey)) {
+      if (
+        e.key === "Control" ||
+        e.key === "Meta" ||
+        (!e.ctrlKey && !e.metaKey)
+      ) {
         detachCtrlWheel();
       }
     };
@@ -272,7 +295,10 @@ const CVLivePreviewComponent: React.FC<CVLivePreviewProps> = ({
 
   const handlePreviewMouseOut = (e: React.MouseEvent) => {
     const relatedTarget = e.relatedTarget as Node | null;
-    if (!relatedTarget || !previewContainerRef.current?.contains(relatedTarget)) {
+    if (
+      !relatedTarget ||
+      !previewContainerRef.current?.contains(relatedTarget)
+    ) {
       clearHovered();
     }
   };
@@ -287,31 +313,53 @@ const CVLivePreviewComponent: React.FC<CVLivePreviewProps> = ({
         </div>
       )}
 
-      {/* Floating vertical Zoom Controls in bottom-right corner */}
+      {/* Enlarged, Comfortable Floating Zoom & Fit Widget in bottom-right corner */}
       <div
-        className="absolute bottom-6 right-6 z-20 flex flex-col items-center bg-white/95 dark:bg-neutral-900/95 border border-slate-200/80 dark:border-transparent rounded-xl shadow-none p-1 gap-1 select-none"
+        className="absolute bottom-5 right-5 z-20 flex flex-col items-center bg-white/95 dark:bg-neutral-900/95 border border-slate-200/80 dark:border-transparent rounded-2xl shadow-lg dark:shadow-black/50 p-1.5 gap-1 select-none backdrop-blur-sm"
         title="Ctrl + kółko myszy = zoom"
       >
         <button
           type="button"
-          onClick={() => setZoomScale((s) => Math.max(0.4, Math.round((s - 0.1) * 100) / 100))}
-          className="p-2 text-slate-600 dark:text-neutral-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-neutral-800 rounded-lg cursor-pointer transition-colors"
-          title="Oddal (Ctrl + scroll w dół)"
-          aria-label="Oddal"
-        >
-          <ZoomOut className="h-4 w-4" />
-        </button>
-        <span className="text-xs font-mono px-1 py-0.5 text-slate-600 dark:text-neutral-300 select-none min-w-[42px] text-center font-medium">
-          {Math.round(zoomScale * 100)}%
-        </span>
-        <button
-          type="button"
-          onClick={() => setZoomScale((s) => Math.min(2.0, Math.round((s + 0.1) * 100) / 100))}
-          className="p-2 text-slate-600 dark:text-neutral-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-neutral-800 rounded-lg cursor-pointer transition-colors"
+          onClick={() =>
+            setZoomScale((s) =>
+              Math.min(2.0, Math.round((s + 0.1) * 100) / 100)
+            )
+          }
+          className="h-9 w-11 flex items-center justify-center text-slate-600 dark:text-neutral-300 hover:text-slate-900 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-neutral-800 rounded-xl cursor-pointer transition-colors outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
           title="Przybliż (Ctrl + scroll w górę)"
           aria-label="Przybliż"
         >
-          <ZoomIn className="h-4 w-4" />
+          <ZoomIn className="h-5 w-5" />
+        </button>
+
+        <span className="text-xs font-mono px-1.5 py-0.5 text-slate-700 dark:text-neutral-200 select-none min-w-[48px] text-center font-bold">
+          {Math.round(zoomScale * 100)}%
+        </span>
+
+        <button
+          type="button"
+          onClick={() =>
+            setZoomScale((s) =>
+              Math.max(0.4, Math.round((s - 0.1) * 100) / 100)
+            )
+          }
+          className="h-9 w-11 flex items-center justify-center text-slate-600 dark:text-neutral-300 hover:text-slate-900 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-neutral-800 rounded-xl cursor-pointer transition-colors outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
+          title="Oddal (Ctrl + scroll w dół)"
+          aria-label="Oddal"
+        >
+          <ZoomOut className="h-5 w-5" />
+        </button>
+
+        <div className="w-7 h-px bg-slate-200 dark:bg-neutral-800 my-0.5" />
+
+        <button
+          type="button"
+          onClick={handleFitToWidth}
+          className="h-9 w-11 flex flex-col items-center justify-center text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-950/50 rounded-xl cursor-pointer transition-colors outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
+          title="Dopasuj szerokość kartki A4 do panelu"
+          aria-label="Dopasuj do szerokości"
+        >
+          <Maximize2 className="h-4 w-4" />
         </button>
       </div>
 
@@ -332,13 +380,14 @@ const CVLivePreviewComponent: React.FC<CVLivePreviewProps> = ({
             </div>
           )}
 
-          {svgPages.length === 0 && isCompiling ? (
+          {svgPages.length === 0 && (isCompiling || !hasCompiledOnce) ? (
             <div className="py-24 text-center text-sm text-slate-400 dark:text-neutral-500 animate-pulse">
               Inicjalizacja i kompilacja wektorowa Typst...
             </div>
           ) : svgPages.length === 0 ? (
             <div className="py-24 text-center text-sm text-slate-400 dark:text-neutral-500">
-              Brak stron do wyświetlenia. Upewnij się, że wybrano aktywne sekcje.
+              Brak stron do wyświetlenia. Upewnij się, że wybrano aktywne
+              sekcje.
             </div>
           ) : (
             svgPages.map((pageSvg, idx) => {
@@ -366,7 +415,7 @@ const CVLivePreviewComponent: React.FC<CVLivePreviewProps> = ({
                       dangerouslySetInnerHTML={{ __html: pageSvg }}
                     />
                   </div>
-                  <div className="absolute -bottom-5 right-2 text-[10px] text-slate-400 dark:text-neutral-500 font-mono select-none">
+                  <div className="absolute -bottom-5 left-1 text-[10px] text-slate-500 dark:text-neutral-400 font-mono select-none">
                     Strona {idx + 1} z {svgPages.length}
                   </div>
                 </div>

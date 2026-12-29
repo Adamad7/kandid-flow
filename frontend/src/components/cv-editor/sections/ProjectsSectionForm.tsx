@@ -1,20 +1,33 @@
 import React from "react";
-import { ChevronUp, ChevronDown, Trash2, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import type { ProjectItem, ProjectsSectionBlock } from "../../../types";
 import { Button } from "../../ui/Button";
 import { Input } from "../../ui/Input";
 import { Textarea } from "../../ui/Textarea";
 import { DateInput } from "../../ui/DateInput";
-import { CommaSeparatedInput } from "./CommaSeparatedInput";
+import {
+  CVCollapsibleItem,
+  useCollapsibleItems,
+  type SectionFocusTarget,
+} from "./CVCollapsibleItem";
+import { TagChipInput } from "./TagChipInput";
 
 export interface ProjectsSectionFormProps {
   block: ProjectsSectionBlock;
   onChange: (updated: ProjectsSectionBlock) => void;
+  focusTarget?: SectionFocusTarget | null;
 }
 
 export const ProjectsSectionForm: React.FC<ProjectsSectionFormProps> = React.memo(
-  ({ block, onChange }) => {
+  ({ block, onChange, focusTarget }) => {
     const items = block.items || [];
+    const {
+      expandedIndices,
+      toggleItem,
+      expandItem,
+      swapExpanded,
+      confirmAndRemove,
+    } = useCollapsibleItems(focusTarget);
 
     const handleUpdateItem = <K extends keyof ProjectItem>(
       index: number,
@@ -34,6 +47,7 @@ export const ProjectsSectionForm: React.FC<ProjectsSectionFormProps> = React.mem
       const temp = newItems[index - 1];
       newItems[index - 1] = newItems[index];
       newItems[index] = temp;
+      swapExpanded(index, index - 1);
       onChange({ ...block, items: newItems });
     };
 
@@ -43,13 +57,17 @@ export const ProjectsSectionForm: React.FC<ProjectsSectionFormProps> = React.mem
       const temp = newItems[index + 1];
       newItems[index + 1] = newItems[index];
       newItems[index] = temp;
+      swapExpanded(index, index + 1);
       onChange({ ...block, items: newItems });
     };
 
-    const handleRemoveItem = (index: number) => {
-      onChange({
-        ...block,
-        items: items.filter((_, i) => i !== index),
+    const handleRemoveItem = (index: number, anchorEl: HTMLElement | null) => {
+      const label = items[index]?.name?.trim() || `Projekt #${index + 1}`;
+      void confirmAndRemove(index, label, anchorEl, () => {
+        onChange({
+          ...block,
+          items: items.filter((_, i) => i !== index),
+        });
       });
     };
 
@@ -63,111 +81,98 @@ export const ProjectsSectionForm: React.FC<ProjectsSectionFormProps> = React.mem
         description: "",
         technologies: [],
       };
+      const nextIndex = items.length;
       onChange({
         ...block,
         items: [...items, newItem],
       });
+      expandItem(nextIndex);
     };
 
     return (
-      <div className="space-y-4">
-        <div className="divide-y divide-slate-100 dark:divide-neutral-800/80">
-          {items.map((proj, idx) => (
-            <div
-              key={idx}
-              data-cv-field={`section-item:${block.id}:${idx}`}
-              className="py-4 first:pt-0 last:pb-0 text-xs space-y-3.5"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-brand-50 dark:bg-brand-950/50 text-[11px] font-bold text-brand-700 dark:text-brand-300 shrink-0">
-                    {idx + 1}
-                  </span>
-                  <span className="font-semibold text-sm text-slate-800 dark:text-neutral-100 truncate">
-                    {proj.name || `Projekt #${idx + 1}`}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => handleMoveUp(idx)}
-                    disabled={idx === 0}
-                    className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-stone-100 dark:text-neutral-500 dark:hover:text-neutral-200 dark:hover:bg-neutral-800 disabled:opacity-20 rounded-lg cursor-pointer disabled:cursor-not-allowed transition-colors"
-                    title="Przesuń projekt w górę"
-                  >
-                    <ChevronUp className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleMoveDown(idx)}
-                    disabled={idx === items.length - 1}
-                    className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-stone-100 dark:text-neutral-500 dark:hover:text-neutral-200 dark:hover:bg-neutral-800 disabled:opacity-20 rounded-lg cursor-pointer disabled:cursor-not-allowed transition-colors"
-                    title="Przesuń projekt w dół"
-                  >
-                    <ChevronDown className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveItem(idx)}
-                    className="p-1.5 text-slate-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg cursor-pointer transition-colors"
-                    title="Usuń projekt"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-
-              <Input
-                label="Nazwa projektu"
-                value={proj.name}
-                onChange={(e) => handleUpdateItem(idx, "name", e.target.value)}
-                required
-              />
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+      <div className="space-y-2.5">
+        {items.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-200 dark:border-neutral-800 px-4 py-6 text-center text-xs text-slate-400 dark:text-neutral-500">
+            Brak projektów. Dodaj pierwszy projekt poniżej.
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {items.map((proj, idx) => (
+              <CVCollapsibleItem
+                key={idx}
+                dataField={`section-item:${block.id}:${idx}`}
+                title={proj.name}
+                fallbackTitle={`Projekt #${idx + 1}`}
+                isExpanded={expandedIndices.has(idx)}
+                canMoveUp={idx > 0}
+                canMoveDown={idx < items.length - 1}
+                onToggle={() => toggleItem(idx)}
+                onMoveUp={() => handleMoveUp(idx)}
+                onMoveDown={() => handleMoveDown(idx)}
+                onRemove={(el) => handleRemoveItem(idx, el)}
+              >
                 <Input
-                  label="Rola"
-                  value={proj.role}
-                  onChange={(e) => handleUpdateItem(idx, "role", e.target.value)}
+                  label="Nazwa projektu"
+                  value={proj.name}
+                  onChange={(e) => handleUpdateItem(idx, "name", e.target.value)}
+                  required
                 />
-                <Input
-                  label="Link URL"
-                  value={proj.url}
-                  onChange={(e) => handleUpdateItem(idx, "url", e.target.value)}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <Input
+                    label="Rola"
+                    value={proj.role}
+                    onChange={(e) =>
+                      handleUpdateItem(idx, "role", e.target.value)
+                    }
+                  />
+                  <Input
+                    label="Link URL"
+                    value={proj.url}
+                    onChange={(e) =>
+                      handleUpdateItem(idx, "url", e.target.value)
+                    }
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <DateInput
+                    label="Początek"
+                    value={proj.start_date}
+                    onChange={(val) =>
+                      handleUpdateItem(idx, "start_date", val)
+                    }
+                  />
+                  <DateInput
+                    label="Koniec"
+                    value={proj.end_date}
+                    onChange={(val) => handleUpdateItem(idx, "end_date", val)}
+                  />
+                </div>
+
+                <Textarea
+                  label="Opis projektu"
+                  value={proj.description}
+                  onChange={(e) =>
+                    handleUpdateItem(idx, "description", e.target.value)
+                  }
+                  rows={3}
                 />
-              </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <DateInput
-                  label="Początek"
-                  value={proj.start_date}
-                  onChange={(val) => handleUpdateItem(idx, "start_date", val)}
+                <TagChipInput
+                  label="Technologie"
+                  value={proj.technologies || []}
+                  onChange={(techs) =>
+                    handleUpdateItem(idx, "technologies", techs)
+                  }
+                  placeholder="Wpisz technologię i naciśnij Enter lub przecinek..."
                 />
-                <DateInput
-                  label="Koniec"
-                  value={proj.end_date}
-                  onChange={(val) => handleUpdateItem(idx, "end_date", val)}
-                />
-              </div>
+              </CVCollapsibleItem>
+            ))}
+          </div>
+        )}
 
-              <Textarea
-                label="Opis projektu"
-                value={proj.description}
-                onChange={(e) => handleUpdateItem(idx, "description", e.target.value)}
-                rows={2}
-              />
-
-              <CommaSeparatedInput
-                label="Technologie (rozdzielone przecinkami)"
-                value={proj.technologies || []}
-                onChange={(techs) => handleUpdateItem(idx, "technologies", techs)}
-                placeholder="np. React, TypeScript, Tailwind"
-              />
-            </div>
-          ))}
-        </div>
-
-        <div className="pt-3 border-t border-slate-100 dark:border-neutral-800/80">
+        <div className="pt-1">
           <Button
             size="sm"
             variant="outline"

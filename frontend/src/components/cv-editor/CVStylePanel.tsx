@@ -37,6 +37,55 @@ export const ACCENT_COLOR_PRESETS = [
   { name: "Ciemny / Czarny", label: "Ciemny", hex: "#111827" },
 ];
 
+interface DensityPreset {
+  id: "compact" | "standard" | "spacious";
+  label: string;
+  description: string;
+  values: Pick<
+    CVStyling,
+    | "margin_x_cm"
+    | "margin_y_cm"
+    | "section_spacing_em"
+    | "section_text_line_height_em"
+  >;
+}
+
+const DENSITY_PRESETS: DensityPreset[] = [
+  {
+    id: "compact",
+    label: "Zwarty",
+    description: "Więcej treści na stronie",
+    values: {
+      margin_x_cm: 1.2,
+      margin_y_cm: 1.1,
+      section_spacing_em: 0.55,
+      section_text_line_height_em: 0.5,
+    },
+  },
+  {
+    id: "standard",
+    label: "Standardowy",
+    description: "Zbalansowane proporcje",
+    values: {
+      margin_x_cm: 1.6,
+      margin_y_cm: 1.5,
+      section_spacing_em: 0.75,
+      section_text_line_height_em: 0.6,
+    },
+  },
+  {
+    id: "spacious",
+    label: "Przestronny",
+    description: "Więcej światła i marginesów",
+    values: {
+      margin_x_cm: 2.0,
+      margin_y_cm: 1.9,
+      section_spacing_em: 1.0,
+      section_text_line_height_em: 0.75,
+    },
+  },
+];
+
 const HEX_COLOR_REGEX =
   /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
 
@@ -57,6 +106,8 @@ const getValidPickerHex = (hex?: string): string => {
   }
   return "#2563eb";
 };
+
+const approxEqual = (a: number, b: number): boolean => Math.abs(a - b) < 0.01;
 
 export const AVAILABLE_FONTS = [
   { value: "Inter", label: "Inter (Domyślna, nowoczesna bezszeryfowa)" },
@@ -194,10 +245,10 @@ const SELECT_CLASSES =
   "flex h-9 w-full rounded-xl border border-slate-200 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950 px-3 py-1 text-xs text-slate-900 dark:text-neutral-100 shadow-none outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-brand-500 dark:focus:border-brand-500/50 focus:ring-2 focus:ring-brand-500/20 dark:focus:ring-brand-500/40 transition-colors cursor-pointer";
 
 const STEPPER_BUTTON_CLASSES =
-  "h-8 w-8 flex items-center justify-center rounded-xl border border-slate-200 dark:border-transparent bg-stone-50 dark:bg-neutral-800 text-slate-600 dark:text-neutral-300 hover:bg-stone-100 dark:hover:bg-neutral-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors shrink-0 shadow-none cursor-pointer outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40";
+  "h-6 w-6 flex items-center justify-center rounded-md border border-slate-200 dark:border-transparent bg-stone-50 dark:bg-neutral-800 text-slate-600 dark:text-neutral-300 hover:bg-stone-100 dark:hover:bg-neutral-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors shrink-0 shadow-none cursor-pointer outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40";
 
 const NUMBER_INPUT_CLASSES =
-  "w-16 h-8 text-center text-xs font-mono font-semibold rounded-xl border border-slate-200 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950 text-slate-900 dark:text-neutral-100 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-brand-500 dark:focus:border-brand-500/50 focus:ring-2 focus:ring-brand-500/20 dark:focus:ring-brand-500/40 transition-colors shadow-none";
+  "w-12 h-6 text-center text-[11px] font-mono font-semibold rounded-md border border-slate-200 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950 text-slate-900 dark:text-neutral-100 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-brand-500 dark:focus:border-brand-500/50 focus:ring-2 focus:ring-brand-500/20 dark:focus:ring-brand-500/40 transition-colors shadow-none";
 
 interface StyleRangeControlProps {
   label: string;
@@ -229,46 +280,31 @@ const StyleRangeControl: React.FC<StyleRangeControlProps> = ({
   const precision = Math.pow(10, decimals);
 
   const stepDown = () => {
-    const next = Math.max(min, Math.round((value - step) * precision) / precision);
+    const next = Math.max(
+      min,
+      Math.round((value - step) * precision) / precision
+    );
     onChange(next);
   };
 
   const stepUp = () => {
-    const next = Math.min(max, Math.round((value + step) * precision) / precision);
+    const next = Math.min(
+      max,
+      Math.round((value + step) * precision) / precision
+    );
     onChange(next);
   };
 
   return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <label className="text-xs font-semibold text-slate-700 dark:text-neutral-200">
-            {label}
-          </label>
-          {hint && (
-            <p className="text-[11px] text-slate-400 dark:text-neutral-500">
-              {hint}
-            </p>
-          )}
-        </div>
-        <div className="flex items-center gap-1.5 shrink-0">
-          <span className="text-xs font-mono font-semibold text-brand-600 dark:text-brand-400 bg-brand-50 dark:bg-brand-950/40 px-2.5 py-0.5 rounded-full">
-            {value.toFixed(decimals)} {unit}
-          </span>
-          {onReset && (
-            <button
-              type="button"
-              onClick={onReset}
-              className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:text-neutral-500 dark:hover:text-neutral-200 hover:bg-stone-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
-              title={resetTitle || "Przywróć wartość domyślną"}
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
-      </div>
+    <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2.5">
+      <label
+        title={hint}
+        className="text-xs font-medium text-slate-700 dark:text-neutral-200 sm:w-32 shrink-0 truncate"
+      >
+        {label}
+      </label>
 
-      <div className="flex items-center gap-2">
+      <div className="flex-1 flex items-center gap-1.5 min-w-0">
         <button
           type="button"
           onClick={stepDown}
@@ -277,7 +313,7 @@ const StyleRangeControl: React.FC<StyleRangeControlProps> = ({
           title="Zmniejsz wartość"
           aria-label={`Zmniejsz: ${label}`}
         >
-          <Minus className="h-3.5 w-3.5" />
+          <Minus className="h-3 w-3" />
         </button>
         <input
           type="range"
@@ -287,7 +323,7 @@ const StyleRangeControl: React.FC<StyleRangeControlProps> = ({
           value={value}
           onChange={(e) => onChange(parseFloat(e.target.value))}
           aria-label={label}
-          className="flex-1 h-1.5 bg-slate-200 dark:bg-neutral-800 rounded-lg appearance-none cursor-pointer accent-brand-500"
+          className="flex-1 min-w-[60px] h-1.5 bg-slate-200 dark:bg-neutral-800 rounded-lg appearance-none cursor-pointer accent-brand-500"
         />
         <button
           type="button"
@@ -297,23 +333,39 @@ const StyleRangeControl: React.FC<StyleRangeControlProps> = ({
           title="Zwiększ wartość"
           aria-label={`Zwiększ: ${label}`}
         >
-          <Plus className="h-3.5 w-3.5" />
+          <Plus className="h-3 w-3" />
         </button>
-        <input
-          type="number"
-          min={min}
-          max={max}
-          step={step}
-          value={value}
-          aria-label={`${label} (${unit})`}
-          onChange={(e) => {
-            const parsed = parseFloat(e.target.value);
-            if (!isNaN(parsed)) {
-              onChange(Math.min(max, Math.max(min, parsed)));
-            }
-          }}
-          className={NUMBER_INPUT_CLASSES}
-        />
+        <div className="flex items-center gap-1 shrink-0">
+          <input
+            type="number"
+            min={min}
+            max={max}
+            step={step}
+            value={value}
+            aria-label={`${label} (${unit})`}
+            onChange={(e) => {
+              const parsed = parseFloat(e.target.value);
+              if (!isNaN(parsed)) {
+                onChange(Math.min(max, Math.max(min, parsed)));
+              }
+            }}
+            className={NUMBER_INPUT_CLASSES}
+          />
+          <span className="text-[11px] font-mono text-slate-400 dark:text-neutral-500 w-5 select-none">
+            {unit}
+          </span>
+        </div>
+        {onReset && (
+          <button
+            type="button"
+            onClick={onReset}
+            className="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:text-neutral-500 dark:hover:text-neutral-200 hover:bg-stone-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer shrink-0"
+            title={resetTitle || hint || "Przywróć wartość domyślną"}
+            aria-label={`Przywróć domyślną wartość: ${label}`}
+          >
+            <RotateCcw className="h-3 w-3" />
+          </button>
+        )}
       </div>
     </div>
   );
@@ -324,7 +376,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
   onChange,
 }) => {
   const [expandedTypographyKey, setExpandedTypographyKey] =
-    useState<TypographyElementKey | null>("section_text");
+    useState<TypographyElementKey | null>(null);
 
   const currentStyling: CVStyling = {
     ...DEFAULT_CV_STYLING,
@@ -347,6 +399,28 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
       ...(styling?.section_text || {}),
     },
     clause: { ...DEFAULT_CV_STYLING.clause, ...(styling?.clause || {}) },
+  };
+
+  const activeDensityPresetId =
+    DENSITY_PRESETS.find(
+      (preset) =>
+        approxEqual(currentStyling.margin_x_cm, preset.values.margin_x_cm) &&
+        approxEqual(currentStyling.margin_y_cm, preset.values.margin_y_cm) &&
+        approxEqual(
+          currentStyling.section_spacing_em,
+          preset.values.section_spacing_em
+        ) &&
+        approxEqual(
+          currentStyling.section_text_line_height_em,
+          preset.values.section_text_line_height_em
+        )
+    )?.id ?? null;
+
+  const handleApplyDensityPreset = (preset: DensityPreset) => {
+    onChange({
+      ...currentStyling,
+      ...preset.values,
+    });
   };
 
   const handleAccentColorChange = (newColor: string) => {
@@ -415,37 +489,32 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
     FONT_WEIGHTS.find((w) => w.value === weight)?.label || weight;
 
   return (
-    <div className="space-y-5 pb-6">
-      {/* Header strip */}
-      <div className="flex items-center justify-between gap-3 px-1">
-        <div>
-          <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <Sliders className="h-4 w-4 text-brand-600 dark:text-brand-400" />
-            <span>Stylizacja dokumentu CV</span>
-          </h3>
-          <p className="text-xs text-slate-500 dark:text-neutral-400 mt-0.5">
-            Zmiany kolorów, marginesów i typografii aktualizują podgląd na żywo.
-          </p>
-        </div>
+    <div className="space-y-3.5 pb-6">
+      {/* Compact Header Strip */}
+      <div className="flex items-center justify-between gap-2 px-0.5">
+        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-neutral-300 flex items-center gap-1.5">
+          <Sliders className="h-3.5 w-3.5 text-brand-600 dark:text-brand-400" />
+          <span>Stylizacja dokumentu</span>
+        </h3>
         <Button
           type="button"
           size="sm"
           variant="outline"
           onClick={handleResetToDefaults}
-          className="text-xs h-8 shrink-0 text-slate-600 dark:text-neutral-300 border-slate-200 dark:border-transparent dark:bg-neutral-800 hover:bg-stone-100 dark:hover:bg-neutral-700 rounded-xl"
+          className="text-xs h-7 px-2.5 shrink-0 text-slate-600 dark:text-neutral-300 border-slate-200 dark:border-transparent dark:bg-neutral-800 hover:bg-stone-100 dark:hover:bg-neutral-700 rounded-lg"
           title="Przywróć wartości domyślne dla całego stylu"
         >
-          <RotateCcw className="h-3.5 w-3.5 mr-1.5" />
+          <RotateCcw className="h-3 w-3 mr-1" />
           Domyślny styl
         </Button>
       </div>
 
-      {/* 1. Global Appearance: Accent Color & Base Font */}
-      <div className="rounded-2xl border border-slate-200/80 dark:border-transparent bg-white dark:bg-neutral-900 kf-panel-glow p-5 sm:p-6 shadow-none space-y-5">
+      {/* 1. Global Appearance: Accent Color, Base Font & Link Display */}
+      <div className="rounded-xl border border-slate-200/80 dark:border-transparent bg-white dark:bg-neutral-900 p-4 shadow-none space-y-4">
         {/* Accent Color */}
-        <div className="space-y-3.5">
+        <div className="space-y-2.5">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <Palette className="h-4 w-4 text-brand-600 dark:text-brand-400" />
               <span className="font-semibold text-sm text-slate-900 dark:text-white">
                 Kolor akcentu CV
@@ -461,7 +530,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
                 <RotateCcw className="h-3.5 w-3.5" />
               </button>
             </div>
-            <span className="text-[11px] font-mono font-medium text-slate-600 dark:text-neutral-300 bg-stone-100 dark:bg-neutral-800 px-2.5 py-0.5 rounded-full flex items-center gap-1.5">
+            <span className="text-[11px] font-mono font-medium text-slate-600 dark:text-neutral-300 bg-stone-100 dark:bg-neutral-800 px-2 py-0.5 rounded-full flex items-center gap-1.5">
               <span
                 className="inline-block h-2.5 w-2.5 rounded-full border border-black/10 dark:border-white/10"
                 style={{
@@ -474,7 +543,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
             </span>
           </div>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             {ACCENT_COLOR_PRESETS.map((swatch) => {
               const isSelected =
                 currentStyling.accent_color.toLowerCase() ===
@@ -487,7 +556,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
                   title={`${swatch.name} (${swatch.hex})`}
                   aria-label={`${swatch.name} (${swatch.hex})`}
                   className={cn(
-                    "aspect-square h-8 w-8 rounded-xl flex items-center justify-center transition-all cursor-pointer shadow-none border",
+                    "aspect-square h-7 w-7 rounded-lg flex items-center justify-center transition-all cursor-pointer shadow-none border",
                     isSelected
                       ? "ring-2 ring-brand-500 ring-offset-2 dark:ring-offset-neutral-900 border-white/50 scale-105"
                       : "border-black/10 dark:border-white/10 hover:scale-105"
@@ -495,14 +564,14 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
                   style={{ backgroundColor: swatch.hex }}
                 >
                   {isSelected && (
-                    <Check className="h-4 w-4 text-white drop-shadow-md" />
+                    <Check className="h-3.5 w-3.5 text-white drop-shadow-md" />
                   )}
                 </button>
               );
             })}
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
             <input
               type="color"
               id="cv-accent-color-picker"
@@ -511,7 +580,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
               onChange={(e) =>
                 handleAccentColorChange(e.target.value.toLowerCase())
               }
-              className="h-9 w-12 cursor-pointer rounded-xl border border-slate-200 dark:border-transparent bg-stone-50 dark:bg-neutral-950 p-1 shadow-none outline-none focus:outline-none focus:ring-2 focus:ring-brand-500/40"
+              className="h-8 w-10 cursor-pointer rounded-lg border border-slate-200 dark:border-transparent bg-stone-50 dark:bg-neutral-950 p-0.5 shadow-none outline-none focus:outline-none focus:ring-2 focus:ring-brand-500/40"
             />
             <input
               type="text"
@@ -527,15 +596,15 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
               }}
               placeholder="#2563eb"
               maxLength={9}
-              className="block flex-1 h-9 rounded-xl border border-slate-200 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950 px-3 py-1.5 text-sm font-mono text-slate-900 dark:text-neutral-100 shadow-none placeholder:text-slate-400 dark:placeholder:text-neutral-500 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-brand-500 dark:focus:border-brand-500/50 focus:ring-2 focus:ring-brand-500/20 dark:focus:ring-brand-500/40 transition-colors"
+              className="block flex-1 h-8 rounded-lg border border-slate-200 dark:border-transparent bg-slate-50/60 dark:bg-neutral-950 px-2.5 py-1 text-xs font-mono text-slate-900 dark:text-neutral-100 shadow-none placeholder:text-slate-400 dark:placeholder:text-neutral-500 outline-none focus:outline-none focus:bg-white dark:focus:bg-neutral-950 focus:border-brand-500 dark:focus:border-brand-500/50 focus:ring-2 focus:ring-brand-500/20 dark:focus:ring-brand-500/40 transition-colors"
             />
           </div>
         </div>
 
-        {/* Single-axis divider to Base Document Font */}
-        <div className="border-t border-slate-100 dark:border-neutral-800/80 pt-5 space-y-2.5">
+        {/* Base Document Font */}
+        <div className="border-t border-slate-100 dark:border-neutral-800/80 pt-3.5 space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <Type className="h-4 w-4 text-brand-600 dark:text-brand-400" />
               <label
                 htmlFor="global-font-select"
@@ -557,7 +626,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
               </button>
             </div>
             <span className="text-[11px] font-medium text-brand-600 dark:text-brand-400">
-              Zmienia wszystkie elementy
+              Zmienia całość
             </span>
           </div>
 
@@ -565,7 +634,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
             id="global-font-select"
             value={currentStyling.document_font_family || "Inter"}
             onChange={(e) => handleDocumentFontChange(e.target.value)}
-            className={cn(SELECT_CLASSES, "h-9.5 text-sm")}
+            className={SELECT_CLASSES}
           >
             {AVAILABLE_FONTS.map((f) => (
               <option
@@ -579,17 +648,17 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
           </select>
         </div>
 
-        {/* Link display mode (full URL vs short clickable label) */}
-        <div className="border-t border-slate-100 dark:border-neutral-800/80 pt-5 space-y-2.5">
+        {/* Link display mode */}
+        <div className="border-t border-slate-100 dark:border-neutral-800/80 pt-3.5 space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <Link2 className="h-4 w-4 text-brand-600 dark:text-brand-400" />
               <span className="font-semibold text-sm text-slate-900 dark:text-white">
                 Wyświetlanie linków w CV
               </span>
             </div>
             <span className="text-[11px] font-medium text-slate-500 dark:text-neutral-400">
-              Klikalne w eksporcie PDF
+              Klikalne w PDF
             </span>
           </div>
 
@@ -622,7 +691,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
                   aria-checked={isActive}
                   onClick={() => handleLinkDisplayModeChange(option.value)}
                   className={cn(
-                    "flex flex-col items-start gap-0.5 rounded-xl px-3.5 py-2.5 text-left transition-all cursor-pointer border outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40",
+                    "flex flex-col items-start gap-0.5 rounded-xl px-3 py-2 text-left transition-all cursor-pointer border outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40",
                     isActive
                       ? "bg-brand-50/80 dark:bg-brand-950/40 border-brand-500/60 dark:border-brand-500/50 text-brand-700 dark:text-brand-300"
                       : "bg-slate-50/60 dark:bg-neutral-950 border-slate-200 dark:border-transparent text-slate-700 dark:text-neutral-300 hover:bg-stone-100/80 dark:hover:bg-neutral-800/70"
@@ -646,106 +715,134 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
         </div>
       </div>
 
-      {/* 2. Spacing, Line Height & Margins (Flat single-panel list) */}
-      <div className="rounded-2xl border border-slate-200/80 dark:border-transparent bg-white dark:bg-neutral-900 kf-panel-glow p-5 sm:p-6 shadow-none space-y-4">
-        <div className="flex items-center gap-2">
-          <Maximize2 className="h-4 w-4 text-brand-600 dark:text-brand-400" />
-          <h4 className="font-semibold text-sm text-slate-900 dark:text-neutral-100">
-            Interlinia, odstępy i marginesy
-          </h4>
+      {/* 2. Density Presets + Compact Inline Spacing, Line Gap & Margins */}
+      <div className="rounded-xl border border-slate-200/80 dark:border-transparent bg-white dark:bg-neutral-900 p-4 shadow-none space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <Maximize2 className="h-4 w-4 text-brand-600 dark:text-brand-400" />
+            <h4 className="font-semibold text-sm text-slate-900 dark:text-neutral-100">
+              Gęstość, odstępy i marginesy
+            </h4>
+          </div>
+
+          {/* Compact Density Presets */}
+          <div
+            role="group"
+            aria-label="Presety gęstości układu"
+            className="inline-flex items-center rounded-lg bg-stone-100 dark:bg-neutral-950 p-0.5 border border-slate-200/80 dark:border-transparent"
+          >
+            {DENSITY_PRESETS.map((preset) => {
+              const isActive = activeDensityPresetId === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  title={preset.description}
+                  onClick={() => handleApplyDensityPreset(preset)}
+                  className={cn(
+                    "px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40",
+                    isActive
+                      ? "bg-white dark:bg-neutral-800 text-brand-600 dark:text-brand-400"
+                      : "bg-transparent text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white"
+                  )}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        <div className="divide-y divide-slate-100 dark:divide-neutral-800/80">
-          <div className="py-3.5 first:pt-1">
-            <StyleRangeControl
-              label="Marginesy boczne (lewy / prawy)"
-              hint="Domyślnie 1.6 cm"
-              value={currentStyling.margin_x_cm}
-              min={0.5}
-              max={3.5}
-              step={0.1}
-              unit="cm"
-              decimals={1}
-              onChange={(val) => onChange({ ...currentStyling, margin_x_cm: val })}
-              onReset={() =>
-                onChange({
-                  ...currentStyling,
-                  margin_x_cm: DEFAULT_CV_STYLING.margin_x_cm,
-                })
-              }
-            />
-          </div>
+        <div className="space-y-2.5 pt-1 border-t border-slate-100 dark:border-neutral-800/80">
+          <StyleRangeControl
+            label="Marginesy boczne"
+            hint="Marginesy lewy / prawy (domyślnie 1.6 cm)"
+            value={currentStyling.margin_x_cm}
+            min={0.5}
+            max={3.5}
+            step={0.1}
+            unit="cm"
+            decimals={1}
+            onChange={(val) =>
+              onChange({ ...currentStyling, margin_x_cm: val })
+            }
+            onReset={() =>
+              onChange({
+                ...currentStyling,
+                margin_x_cm: DEFAULT_CV_STYLING.margin_x_cm,
+              })
+            }
+          />
 
-          <div className="py-3.5">
-            <StyleRangeControl
-              label="Marginesy pionowe (górny / dolny)"
-              hint="Domyślnie 1.5 cm"
-              value={currentStyling.margin_y_cm}
-              min={0.5}
-              max={3.5}
-              step={0.1}
-              unit="cm"
-              decimals={1}
-              onChange={(val) => onChange({ ...currentStyling, margin_y_cm: val })}
-              onReset={() =>
-                onChange({
-                  ...currentStyling,
-                  margin_y_cm: DEFAULT_CV_STYLING.margin_y_cm,
-                })
-              }
-            />
-          </div>
+          <StyleRangeControl
+            label="Marginesy pionowe"
+            hint="Marginesy górny / dolny (domyślnie 1.5 cm)"
+            value={currentStyling.margin_y_cm}
+            min={0.5}
+            max={3.5}
+            step={0.1}
+            unit="cm"
+            decimals={1}
+            onChange={(val) =>
+              onChange({ ...currentStyling, margin_y_cm: val })
+            }
+            onReset={() =>
+              onChange({
+                ...currentStyling,
+                margin_y_cm: DEFAULT_CV_STYLING.margin_y_cm,
+              })
+            }
+          />
 
-          <div className="py-3.5">
-            <StyleRangeControl
-              label="Odstęp między sekcjami"
-              hint="Pionowy dystans między blokami (domyślnie 0.75 em)"
-              value={currentStyling.section_spacing_em}
-              min={0.1}
-              max={2.0}
-              step={0.05}
-              unit="em"
-              decimals={2}
-              onChange={(val) =>
-                onChange({ ...currentStyling, section_spacing_em: val })
-              }
-              onReset={() =>
-                onChange({
-                  ...currentStyling,
-                  section_spacing_em: DEFAULT_CV_STYLING.section_spacing_em,
-                })
-              }
-            />
-          </div>
+          <StyleRangeControl
+            label="Odstęp sekcji"
+            hint="Pionowy dystans między sekcjami (domyślnie 0.75 em)"
+            value={currentStyling.section_spacing_em}
+            min={0.1}
+            max={2.0}
+            step={0.05}
+            unit="em"
+            decimals={2}
+            onChange={(val) =>
+              onChange({ ...currentStyling, section_spacing_em: val })
+            }
+            onReset={() =>
+              onChange({
+                ...currentStyling,
+                section_spacing_em: DEFAULT_CV_STYLING.section_spacing_em,
+              })
+            }
+          />
 
-          <div className="py-3.5 last:pb-0">
-            <StyleRangeControl
-              label="Wysokość linii tekstu sekcji"
-              hint="Domyślnie 0.60 em"
-              value={currentStyling.section_text_line_height_em}
-              min={0.4}
-              max={1.5}
-              step={0.05}
-              unit="em"
-              decimals={2}
-              onChange={(val) =>
-                onChange({ ...currentStyling, section_text_line_height_em: val })
-              }
-              onReset={() =>
-                onChange({
-                  ...currentStyling,
-                  section_text_line_height_em:
-                    DEFAULT_CV_STYLING.section_text_line_height_em,
-                })
-              }
-            />
-          </div>
+          <StyleRangeControl
+            label="Interlinia"
+            hint="Odstęp między liniami tekstu (domyślnie 0.60 em)"
+            value={currentStyling.section_text_line_height_em}
+            min={0.4}
+            max={1.5}
+            step={0.05}
+            unit="em"
+            decimals={2}
+            onChange={(val) =>
+              onChange({
+                ...currentStyling,
+                section_text_line_height_em: val,
+              })
+            }
+            onReset={() =>
+              onChange({
+                ...currentStyling,
+                section_text_line_height_em:
+                  DEFAULT_CV_STYLING.section_text_line_height_em,
+              })
+            }
+          />
         </div>
       </div>
 
-      {/* 3. Individual Typography Elements (Compact Accordion inside one panel) */}
-      <div className="rounded-2xl border border-slate-200/80 dark:border-transparent bg-white dark:bg-neutral-900 kf-panel-glow p-5 sm:p-6 shadow-none space-y-3">
-        <div className="flex items-center gap-2">
+      {/* 3. Individual Typography Elements */}
+      <div className="rounded-xl border border-slate-200/80 dark:border-transparent bg-white dark:bg-neutral-900 p-4 shadow-none space-y-2">
+        <div className="flex items-center gap-1.5">
           <AlignLeft className="h-4 w-4 text-brand-600 dark:text-brand-400" />
           <h4 className="font-semibold text-sm text-slate-900 dark:text-white">
             Typografia poszczególnych elementów
@@ -764,14 +861,14 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
             const isOpen = expandedTypographyKey === elem.key;
 
             return (
-              <div key={elem.key} className="py-3 first:pt-1 last:pb-0">
+              <div key={elem.key} className="py-2 first:pt-1 last:pb-0">
                 <div className="flex items-center justify-between gap-2">
                   <button
                     type="button"
                     onClick={() =>
                       setExpandedTypographyKey(isOpen ? null : elem.key)
                     }
-                    className="flex-1 flex items-center justify-between gap-3 text-left py-1 rounded-xl hover:bg-stone-50 dark:hover:bg-neutral-800/35 px-2 -mx-2 transition-colors cursor-pointer outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
+                    className="flex-1 flex items-center justify-between gap-2 text-left py-1 rounded-lg hover:bg-stone-50 dark:hover:bg-neutral-800/35 px-2 -mx-2 transition-colors cursor-pointer outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
                     aria-expanded={isOpen}
                   >
                     <div className="min-w-0">
@@ -785,7 +882,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
                     </div>
                     <ChevronDown
                       className={cn(
-                        "h-4 w-4 text-slate-400 dark:text-neutral-500 transition-transform duration-200 shrink-0",
+                        "h-4 w-4 text-slate-400 dark:text-neutral-500 transition-transform duration-150 shrink-0",
                         isOpen && "rotate-180 text-brand-600 dark:text-brand-400"
                       )}
                     />
@@ -794,7 +891,7 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
                   <button
                     type="button"
                     onClick={() => handleElementReset(elem.key)}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:text-neutral-500 dark:hover:text-neutral-200 hover:bg-stone-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer shrink-0"
+                    className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:text-neutral-500 dark:hover:text-neutral-200 hover:bg-stone-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer shrink-0"
                     title="Przywróć domyślne dla tego elementu"
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
@@ -802,8 +899,8 @@ export const CVStylePanel: React.FC<CVStylePanelProps> = ({
                 </div>
 
                 {isOpen && (
-                  <div className="pt-3.5 pb-1 space-y-3.5">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="pt-2.5 pb-1 space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <div className="space-y-1">
                         <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-neutral-400">
                           Krój czcionki

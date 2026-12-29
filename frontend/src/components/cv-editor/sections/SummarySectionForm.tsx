@@ -10,13 +10,16 @@ export interface SummarySectionFormProps {
 export const SummarySectionForm: React.FC<SummarySectionFormProps> = React.memo(
   ({ block, onChange }) => {
     return (
-      <Textarea
-        value={block.content || ""}
-        onChange={(e) => onChange({ ...block, content: e.target.value })}
-        rows={4}
-        placeholder="Wprowadź treść podsumowania zawodowego..."
-        data-cv-field={`section-field:${block.id}:content`}
-      />
+      <div className="rounded-xl border border-slate-200/80 dark:border-transparent bg-white dark:bg-neutral-900 p-4">
+        <Textarea
+          label="Treść podsumowania"
+          value={block.content || ""}
+          onChange={(e) => onChange({ ...block, content: e.target.value })}
+          rows={5}
+          placeholder="Wprowadź treść podsumowania zawodowego..."
+          data-cv-field={`section-field:${block.id}:content`}
+        />
+      </div>
     );
   }
 );

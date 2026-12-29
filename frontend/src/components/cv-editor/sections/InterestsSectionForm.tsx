@@ -1,6 +1,6 @@
 import React from "react";
 import type { InterestsSectionBlock } from "../../../types";
-import { CommaSeparatedInput } from "./CommaSeparatedInput";
+import { TagChipInput } from "./TagChipInput";
 
 export interface InterestsSectionFormProps {
   block: InterestsSectionBlock;
@@ -10,12 +10,15 @@ export interface InterestsSectionFormProps {
 export const InterestsSectionForm: React.FC<InterestsSectionFormProps> = React.memo(
   ({ block, onChange }) => {
     return (
-      <div className="space-y-3" data-cv-field={`section-field:${block.id}:content`}>
-        <CommaSeparatedInput
-          label="Zainteresowania (zwięzłe tagi rozdzielone przecinkami)"
+      <div
+        className="rounded-xl border border-slate-200/80 dark:border-transparent bg-white dark:bg-neutral-900 p-4"
+        data-cv-field={`section-field:${block.id}:content`}
+      >
+        <TagChipInput
+          label="Zainteresowania"
           value={block.items || []}
           onChange={(items) => onChange({ ...block, items })}
-          placeholder="np. Kolarstwo, Druk 3D, Żeglarstwo"
+          placeholder="Wpisz zainteresowanie i naciśnij Enter lub przecinek..."
         />
       </div>
     );

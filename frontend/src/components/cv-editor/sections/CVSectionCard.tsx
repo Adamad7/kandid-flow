@@ -13,7 +13,7 @@ import {
   Heart,
   ShieldCheck,
   FolderPlus,
-  ChevronDown,
+  ChevronRight,
   Sparkles,
   Trash2,
   GripVertical,
@@ -25,14 +25,14 @@ export interface CVSectionCardProps {
   type: string;
   title?: string;
   summaryLabel?: string | null;
-  isExpanded: boolean;
+  isSelected: boolean;
+  isGroupedDragGhost: boolean;
   canRefine: boolean;
   canRemove: boolean;
-  onToggleExpand: (id: string) => void;
-  onUpdateTitle: (id: string, title: string) => void;
+  onSelectOrOpen: (id: string, event: React.MouseEvent<HTMLElement>) => void;
+  onOpenByKeyboard: (id: string) => void;
   onRefine: (id: string) => void;
-  onRemove?: (id: string) => void;
-  children: React.ReactNode;
+  onRemove?: (id: string, anchorEl: HTMLElement | null) => void;
 }
 
 export const getSectionIcon = (type: string) => {
@@ -59,79 +59,48 @@ export const getSectionIcon = (type: string) => {
     case "interests":
       return <Heart className={iconClass} />;
     case "clause":
-      return <ShieldCheck className="h-4 w-4 text-slate-500 dark:text-neutral-400 shrink-0" />;
+      return (
+        <ShieldCheck className="h-4 w-4 text-slate-500 dark:text-neutral-400 shrink-0" />
+      );
     default:
       return <FolderPlus className={iconClass} />;
   }
 };
-
-interface BlockPropHolder {
-  block?: unknown;
-}
-
-function areSectionCardPropsEqual(
-  prev: CVSectionCardProps,
-  next: CVSectionCardProps
-): boolean {
-  if (
-    prev.id !== next.id ||
-    prev.type !== next.type ||
-    prev.title !== next.title ||
-    prev.summaryLabel !== next.summaryLabel ||
-    prev.isExpanded !== next.isExpanded ||
-    prev.canRefine !== next.canRefine ||
-    prev.canRemove !== next.canRemove ||
-    prev.onToggleExpand !== next.onToggleExpand ||
-    prev.onUpdateTitle !== next.onUpdateTitle ||
-    prev.onRefine !== next.onRefine ||
-    prev.onRemove !== next.onRemove
-  ) {
-    return false;
-  }
-
-  if (prev.children === next.children) {
-    return true;
-  }
-
-  if (
-    React.isValidElement<BlockPropHolder>(prev.children) &&
-    React.isValidElement<BlockPropHolder>(next.children)
-  ) {
-    return (
-      prev.children.type === next.children.type &&
-      prev.children.props.block === next.children.props.block
-    );
-  }
-
-  return false;
-}
 
 const CVSectionCardComponent: React.FC<CVSectionCardProps> = ({
   id,
   type,
   title,
   summaryLabel,
-  isExpanded,
+  isSelected,
+  isGroupedDragGhost,
   canRefine,
   canRemove,
-  onToggleExpand,
-  onUpdateTitle,
+  onSelectOrOpen,
+  onOpenByKeyboard,
   onRefine,
   onRemove,
-  children,
 }) => {
   const {
     attributes,
     listeners,
     setNodeRef,
     transform,
-    transition,
     isDragging,
   } = useSortable({ id });
 
   const style: React.CSSProperties = {
     transform: CSS.Transform.toString(transform),
-    transition,
+  };
+
+  const displayTitle = title?.trim() || id;
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      onOpenByKeyboard(id);
+    }
   };
 
   return (
@@ -139,52 +108,58 @@ const CVSectionCardComponent: React.FC<CVSectionCardProps> = ({
       ref={setNodeRef}
       style={style}
       data-cv-section-id={id}
+      role="button"
+      tabIndex={0}
+      aria-pressed={isSelected || undefined}
+      onClick={(e) => onSelectOrOpen(id, e)}
+      onKeyDown={handleKeyDown}
       className={cn(
-        "rounded-2xl border border-slate-200/80 dark:border-transparent bg-white dark:bg-neutral-900 kf-panel-glow shadow-none transition-opacity",
-        isDragging && "opacity-35 ring-2 ring-brand-500/50"
+        "group rounded-xl border bg-white dark:bg-neutral-900 shadow-none transition-colors select-none cursor-pointer outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40",
+        isSelected
+          ? "border-brand-500/80 bg-brand-50/50 dark:bg-brand-950/35 dark:border-brand-500/60 ring-1 ring-brand-500/30"
+          : "border-slate-200/80 dark:border-transparent hover:border-slate-300 hover:bg-stone-50/60 dark:hover:bg-neutral-800/65",
+        (isDragging || isGroupedDragGhost) &&
+          "opacity-35 ring-2 ring-brand-500/50"
       )}
     >
-      {/* Section Header */}
-      <div className="flex items-center justify-between gap-2 px-4 py-3.5 sm:px-5 sm:py-4">
-        {/* Left: Drag Handle + Icon + Editable Title + Summary Pill */}
+      <div className="flex items-center justify-between gap-2 px-3 py-2">
+        {/* Left: Drag Handle + Icon + Static Title + Summary */}
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <button
             type="button"
             {...attributes}
             {...listeners}
-            aria-label={`Przeciągnij sekcję ${title || id}`}
+            onClick={(e) => e.stopPropagation()}
+            aria-label={`Przeciągnij sekcję ${displayTitle}`}
             title="Przeciągnij, aby zmienić kolejność lub stronę"
-            className="p-1.5 -ml-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:text-neutral-500 dark:hover:text-neutral-200 dark:hover:bg-neutral-800 cursor-grab active:cursor-grabbing touch-none transition-colors shrink-0 outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
+            className="p-1 -ml-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-stone-100 dark:text-neutral-500 dark:hover:text-neutral-200 dark:hover:bg-neutral-800 cursor-grab active:cursor-grabbing touch-none transition-colors shrink-0 outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
           >
             <GripVertical className="h-4 w-4" />
           </button>
 
           <div className="shrink-0">{getSectionIcon(type)}</div>
 
-          <input
-            type="text"
-            data-cv-field={`section-title:${id}`}
-            value={title || ""}
-            onChange={(e) => onUpdateTitle(id, e.target.value)}
-            aria-label="Nagłówek sekcji"
-            className="font-semibold text-sm text-slate-900 dark:text-neutral-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-neutral-700 focus:border-brand-500 focus:outline-none px-1 py-0.5 truncate min-w-0 flex-1 transition-colors"
-            title="Kliknij, aby edytować nagłówek sekcji"
-          />
+          <span className="font-semibold text-sm text-slate-900 dark:text-neutral-100 truncate">
+            {displayTitle}
+          </span>
 
-          {!isExpanded && summaryLabel && (
-            <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-stone-100 text-slate-500 dark:bg-neutral-800 dark:text-neutral-400 shrink-0 select-none">
+          {summaryLabel && (
+            <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-stone-100 text-slate-500 dark:bg-neutral-800 dark:text-neutral-400 shrink-0">
               {summaryLabel}
             </span>
           )}
         </div>
 
-        {/* Right: Actions and Expand/Collapse */}
-        <div className="flex items-center justify-end gap-1.5 shrink-0">
+        {/* Right: Always-visible AI + Delete + Open indicator */}
+        <div className="flex items-center justify-end gap-1 shrink-0">
           {canRefine && (
             <button
               type="button"
-              onClick={() => onRefine(id)}
-              className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-xl text-xs font-semibold text-brand-600 dark:text-brand-400 bg-brand-50/70 hover:bg-brand-100/80 dark:bg-brand-950/40 dark:hover:bg-brand-900/50 border border-brand-200/70 dark:border-transparent transition-colors cursor-pointer outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
+              onClick={(e) => {
+                e.stopPropagation();
+                onRefine(id);
+              }}
+              className="inline-flex items-center gap-1 h-7 px-2 rounded-lg text-xs font-semibold text-brand-600 dark:text-brand-400 bg-brand-50/80 hover:bg-brand-100 dark:bg-brand-950/45 dark:hover:bg-brand-900/55 border border-brand-200/70 dark:border-transparent transition-colors cursor-pointer outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
               title="Udoskonal treść tej sekcji z pomocą AI"
             >
               <Sparkles className="h-3.5 w-3.5 shrink-0" />
@@ -195,55 +170,28 @@ const CVSectionCardComponent: React.FC<CVSectionCardProps> = ({
           {canRemove && onRemove && (
             <button
               type="button"
-              onClick={() => onRemove(id)}
-              className="h-8 w-8 flex items-center justify-center text-slate-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/40"
+              onClick={(e) => {
+                e.stopPropagation();
+                onRemove(id, e.currentTarget);
+              }}
+              className="h-7 w-7 flex items-center justify-center text-slate-400 dark:text-neutral-500 hover:text-rose-600 dark:hover:text-rose-400 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/40"
               title="Usuń sekcję"
-              aria-label="Usuń sekcję"
+              aria-label={`Usuń sekcję ${displayTitle}`}
             >
-              <Trash2 className="h-4 w-4" />
+              <Trash2 className="h-3.5 w-3.5" />
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={() => onToggleExpand(id)}
-            aria-expanded={isExpanded}
-            className="h-8 w-9 rounded-xl border border-slate-200/80 dark:border-transparent bg-stone-50 hover:bg-stone-100 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-slate-600 hover:text-slate-900 dark:text-neutral-300 dark:hover:text-white transition-colors cursor-pointer flex items-center justify-center shrink-0 outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
-            title={isExpanded ? "Zwiń sekcję" : "Rozwiń sekcję"}
-            aria-label={isExpanded ? "Zwiń sekcję" : "Rozwiń sekcję"}
-          >
-            <ChevronDown
-              className={cn(
-                "h-4 w-4 transition-transform duration-200",
-                isExpanded && "rotate-180"
-              )}
-            />
-          </button>
-        </div>
-      </div>
-
-      {/* Expandable Section Form */}
-      <div
-        className={cn(
-          "grid transition-[grid-template-rows,opacity] duration-200 ease-in-out",
-          isExpanded
-            ? "grid-rows-[1fr] opacity-100"
-            : "grid-rows-[0fr] opacity-0 pointer-events-none"
-        )}
-      >
-        <div className="overflow-hidden min-h-0">
-          <div className="border-t border-slate-100 dark:border-neutral-800/80 px-5 pb-5 pt-4 sm:px-6 sm:pb-6">
-            {children}
-          </div>
+          <ChevronRight
+            aria-hidden="true"
+            className="h-4 w-4 text-slate-300 group-hover:text-slate-600 dark:text-neutral-600 dark:group-hover:text-neutral-300 transition-colors shrink-0 ml-0.5"
+          />
         </div>
       </div>
     </div>
   );
 };
 
-export const CVSectionCard = React.memo(
-  CVSectionCardComponent,
-  areSectionCardPropsEqual
-);
+export const CVSectionCard = React.memo(CVSectionCardComponent);
 
 CVSectionCard.displayName = "CVSectionCard";

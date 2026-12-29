@@ -33,20 +33,19 @@ export const CVPageContainer: React.FC<CVPageContainerProps> = ({
     <section
       ref={setNodeRef}
       aria-label={`Strona ${page.pageNumber}`}
-      className={cn(
-        "space-y-2.5 rounded-2xl transition-colors",
-        isDraggingAny && "p-2 -mx-2",
-        isOver
-          ? "bg-brand-50/50 dark:bg-brand-950/20 ring-2 ring-brand-500/40"
-          : isDraggingAny
-            ? "bg-transparent ring-1 ring-dashed ring-slate-300/70 dark:ring-neutral-800"
-            : ""
-      )}
+      className="space-y-1.5"
     >
-      {/* Page Header Strip (canvas-level, not a nested panel) */}
-      <div className="flex items-center justify-between gap-2 px-1 pt-1">
+      {/* Page Header Strip */}
+      <div className="flex items-center justify-between gap-2 px-0.5 pt-0.5">
         <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-neutral-300">
+          <span
+            className={cn(
+              "inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider transition-colors",
+              isOver && isDraggingAny
+                ? "text-brand-600 dark:text-brand-400"
+                : "text-slate-600 dark:text-neutral-300"
+            )}
+          >
             <FileStack className="h-3.5 w-3.5 text-brand-600 dark:text-brand-400" />
             <span>Strona {page.pageNumber}</span>
           </span>
@@ -65,7 +64,7 @@ export const CVPageContainer: React.FC<CVPageContainerProps> = ({
           <button
             type="button"
             onClick={() => onMergeWithPrevious(pageIndex)}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium text-slate-500 hover:text-slate-800 hover:bg-stone-200/60 dark:text-neutral-400 dark:hover:text-neutral-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-medium text-slate-500 hover:text-slate-800 hover:bg-stone-200/60 dark:text-neutral-400 dark:hover:text-neutral-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
             title="Usuń podział strony i połącz sekcje z poprzednią stroną"
           >
             <Merge className="h-3 w-3" />
@@ -74,24 +73,25 @@ export const CVPageContainer: React.FC<CVPageContainerProps> = ({
         )}
       </div>
 
-      {/* Sortable Section Cards */}
+      {/* Sortable Section Tiles */}
       <SortableContext
         items={sectionIds}
         strategy={verticalListSortingStrategy}
       >
-        <div className="space-y-2.5 min-h-[48px]">
+        <div className="space-y-1.5 min-h-[40px]">
           {count > 0 ? (
             children
           ) : (
             <div
               className={cn(
-                "rounded-2xl border-2 border-dashed px-4 py-6 text-center text-xs transition-colors",
+                "rounded-xl border-2 border-dashed px-3.5 py-4 text-center text-xs transition-colors",
                 isOver
                   ? "border-brand-500 bg-brand-50/40 text-brand-700 dark:bg-brand-950/30 dark:text-brand-300"
                   : "border-slate-200 dark:border-neutral-800 text-slate-400 dark:text-neutral-500"
               )}
             >
-              Przeciągnij tutaj sekcję, aby umieścić ją na Stronie {page.pageNumber}
+              Przeciągnij tutaj sekcję, aby umieścić ją na Stronie{" "}
+              {page.pageNumber}
             </div>
           )}
         </div>
@@ -114,14 +114,14 @@ export const NewPageDropZone: React.FC<NewPageDropZoneProps> = ({
   const { setNodeRef, isOver } = useDroppable({ id: NEW_PAGE_DROP_ID });
 
   return (
-    <div ref={setNodeRef} className="pt-1">
+    <div ref={setNodeRef} className="pt-0.5">
       <button
         type="button"
         onClick={onAddEmptyPage}
         className={cn(
-          "w-full rounded-2xl border-2 border-dashed px-4 py-3 text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40",
+          "w-full rounded-xl border-2 border-dashed px-3.5 py-2.5 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40",
           isOver
-            ? "border-brand-500 bg-brand-50/70 text-brand-700 dark:bg-brand-950/40 dark:text-brand-300 scale-[1.01]"
+            ? "border-brand-500 bg-brand-50/70 text-brand-700 dark:bg-brand-950/40 dark:text-brand-300"
             : isDraggingAny
               ? "border-brand-400/70 dark:border-brand-500/50 bg-brand-50/20 dark:bg-brand-950/15 text-brand-600 dark:text-brand-400"
               : "border-slate-200/90 dark:border-neutral-800 bg-transparent hover:border-brand-400 dark:hover:border-brand-500/60 text-slate-500 hover:text-brand-600 dark:text-neutral-400 dark:hover:text-brand-400 hover:bg-brand-50/30 dark:hover:bg-brand-950/15"
@@ -130,10 +130,10 @@ export const NewPageDropZone: React.FC<NewPageDropZoneProps> = ({
         <Plus className="h-3.5 w-3.5 shrink-0" />
         <span>
           {isOver
-            ? `Upuść sekcję, aby utworzyć Stronę ${nextPageNumber}`
+            ? `Upuść, aby utworzyć Stronę ${nextPageNumber}`
             : isDraggingAny
-              ? `Upuść tutaj, aby przenieść na nową Stronę ${nextPageNumber}`
-              : `Dodaj Stronę ${nextPageNumber} (lub przeciągnij sekcję tutaj)`}
+              ? `Upuść tutaj — nowa Strona ${nextPageNumber}`
+              : `Dodaj Stronę ${nextPageNumber} (lub przeciągnij tutaj)`}
         </span>
       </button>
     </div>
