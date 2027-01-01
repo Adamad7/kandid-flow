@@ -31,6 +31,7 @@ import type {
   CandidateProfileRead,
   CandidateSectionBlock,
   CVGenerateRequest,
+  CVLanguageType,
   CVSectionConfig,
   CVVersionRead,
   JobOfferRead,
@@ -250,7 +251,7 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
   const [useDefaultApiKey, setUseDefaultApiKey] = useState(true);
   const [customApiKey, setCustomApiKey] = useState("");
   const [customModel, setCustomModel] = useState("");
-  const [language, setLanguage] = useState<"pl" | "en">("pl");
+  const [language, setLanguage] = useState<CVLanguageType>("pl");
   const [targetPages, setTargetPages] = useState<1 | 2 | null>(null);
   const [customInstructions, setCustomInstructions] = useState("");
   const [enableThinking, setEnableThinking] = useState(false);
@@ -312,6 +313,21 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
 
   const jobId = job?.id;
   const jobLanguage = job?.language;
+  const offerLanguage: CVLanguageType = jobLanguage === "en" ? "en" : "pl";
+
+  const selectedPreset = useMemo(
+    () => presets.find((p) => p.id === selectedPresetId) || null,
+    [presets, selectedPresetId]
+  );
+
+  const selectedPresetLanguage: CVLanguageType | null = selectedPreset
+    ? selectedPreset.language === "en"
+      ? "en"
+      : "pl"
+    : null;
+
+  const hasPresetOfferLanguageMismatch =
+    selectedPresetLanguage !== null && selectedPresetLanguage !== offerLanguage;
 
   useEffect(() => {
     if (!isOpen && stageIntervalRef.current !== null) {
@@ -659,7 +675,7 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
           )}
 
           {/* 1. Base Template Selection */}
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-neutral-300">
               1. Szablon bazowy:
             </label>
@@ -675,6 +691,28 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
                 </option>
               ))}
             </Select>
+
+            {hasPresetOfferLanguageMismatch && selectedPresetLanguage && (
+              <div
+                role="status"
+                className="rounded-xl bg-amber-50/90 border border-amber-200 p-3 text-xs text-amber-900 dark:bg-neutral-950 dark:border-transparent dark:text-amber-300 flex items-start gap-2.5"
+              >
+                <Info className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
+                <span>
+                  Rozbieżność językowa: wybrany szablon bazowy jest w języku{" "}
+                  <strong className="font-semibold">
+                    {LANGUAGE_LABELS[selectedPresetLanguage]}
+                  </strong>
+                  , natomiast oferta jest w języku{" "}
+                  <strong className="font-semibold">
+                    {LANGUAGE_LABELS[offerLanguage]}
+                  </strong>
+                  . Sekcje w trybie „Z bazy wiedzy” zachowają język szablonu, a
+                  sekcje „Generuj AI” zostaną wygenerowane w języku wybranym w
+                  kroku 3.
+                </span>
+              </div>
+            )}
           </div>
 
           {/* 2. AI Engine Selection */}
@@ -831,7 +869,7 @@ export const CVGeneratorModal: React.FC<CVGeneratorModalProps> = ({
             </div>
             <Select
               value={language}
-              onChange={(e) => setLanguage(e.target.value as "pl" | "en")}
+              onChange={(e) => setLanguage(e.target.value as CVLanguageType)}
             >
               <option value="pl">Polski (PL)</option>
               <option value="en">Angielski (ENG)</option>

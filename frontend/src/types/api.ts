@@ -34,6 +34,8 @@ export type JobStatusType =
 
 export type JobLanguageType = "pl" | "en";
 
+export type CVLanguageType = JobLanguageType;
+
 export type EventType = "interview" | "task_deadline" | "other";
 
 export type TailoringModeType = "targeted_summary_keywords" | "full";
@@ -525,7 +527,7 @@ export interface CVLayoutSchema {
   full_name?: string | null;
   job_title?: string | null;
   contact_info?: CandidateContactInfo | null;
-  language: string;
+  language: CVLanguageType;
   sections: CandidateSectionBlock[];
   styling?: CVStyling;
 }
@@ -533,7 +535,7 @@ export interface CVLayoutSchema {
 export interface CVPreviewRequest {
   sections: string[];
   job_offer_id?: string | null; // UUID
-  language: string;
+  language: CVLanguageType;
   custom_instructions?: string | null;
   layout_schema?: CVLayoutSchema | null;
   section_only?: boolean;
@@ -568,7 +570,7 @@ export interface CVGenerateRequest {
   sections?: CVSectionConfig[];
   preset_id?: string | null; // UUID
   tailoring_mode?: TailoringModeType;
-  language?: string;
+  language?: CVLanguageType;
   target_pages?: 1 | 2 | null;
   custom_instructions?: string | null;
   llm_provider?: LLMProviderType;
@@ -584,7 +586,7 @@ export interface CVVersionBase {
   version_number: number;
   title?: string | null;
   is_active: boolean;
-  language: string;
+  language: CVLanguageType;
   layout_schema: CVLayoutSchema;
   change_summary?: string | null;
 }
@@ -674,7 +676,7 @@ export interface CVVisualAuditResponse {
 
 export interface BaseCVPresetBase {
   title: string;
-  language: string;
+  language: CVLanguageType;
   layout_schema: CVLayoutSchema;
 }
 
@@ -682,7 +684,7 @@ export interface BaseCVPresetCreate extends BaseCVPresetBase {}
 
 export interface BaseCVPresetUpdate {
   title?: string | null;
-  language?: string | null;
+  language?: CVLanguageType | null;
   layout_schema?: CVLayoutSchema | null;
 }
 

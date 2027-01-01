@@ -1704,3 +1704,115 @@ async def test_deterministic_fallback_selects_top_projects_and_condenses_essays(
         assert set(hub["technologies"][:4]) == {"FastAPI", "Python", "PostgreSQL", "Docker"}
     finally:
         await async_client.delete(f"/api/v1/presets/{preset_id}")
+
+
+@pytest.mark.asyncio
+async def test_cv_and_preset_language_validation(
+    async_client: httpx.AsyncClient,
+    sample_job_offer: JobOffer,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify strict pl/en language validation and case normalization across CV & preset APIs."""
+    # Invalid language in /cv/generate -> 422
+    for invalid_lang in ("de", "fr", "", "english"):
+        gen_err = await async_client.post(
+            "/api/v1/cv/generate",
+            json={
+                "job_offer_id": str(sample_job_offer.id),
+                "language": invalid_lang,
+            },
+        )
+        assert gen_err.status_code == 422
+
+    # Invalid language in /cv/preview -> 422
+    preview_err = await async_client.post(
+        "/api/v1/cv/preview",
+        json={
+            "sections": [],
+            "language": "de",
+        },
+    )
+    assert preview_err.status_code == 422
+
+    # Invalid language in layout_schema -> 422
+    layout_err = await async_client.post(
+        "/api/v1/cv/preview",
+        json={
+            "sections": [],
+            "language": "pl",
+            "layout_schema": {
+                "language": "es",
+                "sections": [],
+            },
+        },
+    )
+    assert layout_err.status_code == 422
+
+    # Invalid language in /presets -> 422
+    preset_err = await async_client.post(
+        "/api/v1/presets",
+        json={
+            "title": "Invalid Lang Preset",
+            "language": "de",
+            "layout_schema": {"language": "pl", "sections": []},
+        },
+    )
+    assert preset_err.status_code == 422
+
+    # Uppercase/padded valid language (' EN ') normalizes cleanly to 'en'
+    preset_ok = await async_client.post(
+        "/api/v1/presets",
+        json={
+            "title": "Normalized EN Preset",
+            "language": " EN ",
+            "layout_schema": {
+                "language": "EN",
+                "sections": [
+                    {"id": "summary", "type": "summary", "title": "Summary", "content": "Test"}
+                ],
+            },
+        },
+    )
+    assert preset_ok.status_code == 201
+    preset_data = preset_ok.json()
+    assert preset_data["language"] == "en"
+    assert preset_data["layout_schema"]["language"] == "en"
+    preset_id = preset_data["id"]
+
+    try:
+        put_err = await async_client.put(
+            f"/api/v1/presets/{preset_id}",
+            json={"language": "de"},
+        )
+        assert put_err.status_code == 422
+
+        async def mock_llm(**kwargs: Any) -> Any:
+            return {
+                "job_title": "Python Engineer",
+                "sections": [
+                    {
+                        "id": "summary",
+                        "type": "summary",
+                        "title": "Professional Summary",
+                        "content": "Experienced Python developer focused on backend APIs.",
+                    }
+                ],
+            }
+
+        monkeypatch.setattr(llm_client, "generate_json", mock_llm)
+
+        gen_ok = await async_client.post(
+            "/api/v1/cv/generate",
+            json={
+                "job_offer_id": str(sample_job_offer.id),
+                "preset_id": preset_id,
+                "sections": [{"id": "summary", "mode": "ai"}],
+                "language": " EN ",
+            },
+        )
+        assert gen_ok.status_code == 201
+        gen_data = gen_ok.json()
+        assert gen_data["language"] == "en"
+        assert gen_data["layout_schema"]["language"] == "en"
+    finally:
+        await async_client.delete(f"/api/v1/presets/{preset_id}")

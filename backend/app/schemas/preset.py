@@ -3,9 +3,9 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.schemas.cv import CVLayoutSchema
+from app.schemas.cv import CVLanguageType, CVLayoutSchema, normalize_cv_language
 
 
 class BaseCVPresetBase(BaseModel):
@@ -16,7 +16,7 @@ class BaseCVPresetBase(BaseModel):
         max_length=100,
         description="Preset archetype title (e.g. 'Senior Flutter Developer', 'DevOps Specialist')",
     )
-    language: str = Field(
+    language: CVLanguageType = Field(
         default="pl",
         description="Target language of the preset: pl or en",
     )
@@ -26,6 +26,11 @@ class BaseCVPresetBase(BaseModel):
             "Pre-crafted structured CV blocks (summary, skills, experience, projects, etc.)"
         ),
     )
+
+    @field_validator("language", mode="before")
+    @classmethod
+    def validate_language(cls, v: object) -> object:
+        return normalize_cv_language(v)
 
 
 class BaseCVPresetCreate(BaseCVPresetBase):
@@ -38,8 +43,13 @@ class BaseCVPresetUpdate(BaseModel):
     """Schema for updating an existing Archetype CV Preset."""
 
     title: str | None = Field(default=None, max_length=100)
-    language: str | None = None
+    language: CVLanguageType | None = None
     layout_schema: CVLayoutSchema | None = None
+
+    @field_validator("language", mode="before")
+    @classmethod
+    def validate_language(cls, v: object) -> object:
+        return normalize_cv_language(v)
 
 
 class BaseCVPresetRead(BaseCVPresetBase):

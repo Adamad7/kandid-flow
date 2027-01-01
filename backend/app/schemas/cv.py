@@ -10,6 +10,15 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from app.schemas.candidate import CandidateContactInfo, CandidateSectionBlock
 
 TailoringModeType = Literal["targeted_summary_keywords", "full"]
+CVLanguageType = Literal["pl", "en"]
+
+
+def normalize_cv_language(value: object) -> object:
+    """Normalize language casing/whitespace so Pydantic enforces strict 'pl' | 'en'."""
+    if isinstance(value, str):
+        return value.strip().lower()
+    return value
+
 
 CVSectionFallbackReason = Literal[
     "llm_error",
@@ -180,7 +189,7 @@ class CVLayoutSchema(BaseModel):
     contact_info: CandidateContactInfo | None = Field(
         default=None, description="Contact information"
     )
-    language: str = Field(default="pl", description="Resume language")
+    language: CVLanguageType = Field(default="pl", description="Resume language: pl or en")
     sections: list[CandidateSectionBlock] = Field(
         default_factory=list, description="Ordered list of resume sections"
     )
@@ -189,6 +198,11 @@ class CVLayoutSchema(BaseModel):
     )
 
     model_config = ConfigDict(extra="ignore")
+
+    @field_validator("language", mode="before")
+    @classmethod
+    def validate_language(cls, v: object) -> object:
+        return normalize_cv_language(v)
 
     @field_validator("styling", mode="before")
     @classmethod
@@ -220,7 +234,9 @@ class CVPreviewRequest(BaseModel):
     job_offer_id: UUID | None = Field(
         default=None, description="Optional job offer ID to contextualize preview"
     )
-    language: str = Field(default="pl", description="Target language of the CV: pl or en")
+    language: CVLanguageType = Field(
+        default="pl", description="Target language of the CV: pl or en"
+    )
     custom_instructions: str | None = Field(
         default=None, description="Optional inline prompt for AI refinement"
     )
@@ -233,6 +249,11 @@ class CVPreviewRequest(BaseModel):
             "When True, render only the supplied section(s) without CV header and auto-height"
         ),
     )
+
+    @field_validator("language", mode="before")
+    @classmethod
+    def validate_language(cls, v: object) -> object:
+        return normalize_cv_language(v)
 
 
 class CVPreviewResponse(BaseModel):
@@ -292,7 +313,9 @@ class CVGenerateRequest(BaseModel):
         default="full",
         description="Tailoring intensity: targeted_summary_keywords or full",
     )
-    language: str = Field(default="pl", description="Target language for resume output: pl or en")
+    language: CVLanguageType = Field(
+        default="pl", description="Target language for resume output: pl or en"
+    )
     target_pages: Literal[1, 2] | None = Field(
         default=None,
         description="Optional target page budget (1 or 2 pages; None = automatic)",
@@ -322,6 +345,11 @@ class CVGenerateRequest(BaseModel):
         default=None,
         description="Opcjonalne ID modelu z bazy modeli AI wybranego jednorazowo do generowania",
     )
+
+    @field_validator("language", mode="before")
+    @classmethod
+    def validate_language(cls, v: object) -> object:
+        return normalize_cv_language(v)
 
     @field_validator("custom_instructions", mode="before")
     @classmethod
@@ -374,13 +402,18 @@ class CVVersionBase(BaseModel):
         description="Optional user-defined CV display name",
     )
     is_active: bool = Field(default=True, description="Whether this version is currently active")
-    language: str = Field(default="pl", description="Resume language: pl or en")
+    language: CVLanguageType = Field(default="pl", description="Resume language: pl or en")
     layout_schema: CVLayoutSchema = Field(
         ..., description="Dynamic CV layout schema and content blocks"
     )
     change_summary: str | None = Field(
         default=None, description="Short summary of changes made in this version"
     )
+
+    @field_validator("language", mode="before")
+    @classmethod
+    def validate_language(cls, v: object) -> object:
+        return normalize_cv_language(v)
 
     @field_validator("title", mode="before")
     @classmethod

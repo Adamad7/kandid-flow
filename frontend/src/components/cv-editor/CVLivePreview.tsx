@@ -7,12 +7,12 @@ import {
   Maximize2,
 } from "lucide-react";
 import { api } from "../../lib/api";
-import type { CVLayoutSchema } from "../../types";
+import type { CVLanguageType, CVLayoutSchema } from "../../types";
 
 interface CVLivePreviewProps {
   layoutSchema: CVLayoutSchema;
   jobOfferId?: string | null;
-  language?: string;
+  language?: CVLanguageType;
   onExportPdf?: () => void;
   isExportingPdf?: boolean;
   onElementClick?: (targetId: string) => void;
