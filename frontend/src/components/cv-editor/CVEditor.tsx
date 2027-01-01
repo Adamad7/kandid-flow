@@ -24,7 +24,6 @@ import {
   Plus,
   Download,
   GripVertical,
-  FolderPlus,
   X,
   Target,
   ArrowRight,
@@ -32,7 +31,7 @@ import {
   Loader2,
   Trash2,
 } from "lucide-react";
-import { api } from "../../lib/api";
+import { api, ApiError } from "../../lib/api";
 import { useDebounce } from "../../hooks/useDebounce";
 import type {
   CVLayoutSchema,
@@ -41,6 +40,7 @@ import type {
   CVSectionFallbackWarning,
   CVVisualAuditResponse,
   CandidateContactInfo,
+  CandidateProfileRead,
   SummarySectionBlock,
   SkillsSectionBlock,
   ExperienceSectionBlock,
@@ -62,6 +62,15 @@ import { Modal } from "../ui/Modal";
 import { CVLivePreview } from "./CVLivePreview";
 import { CVStylePanel, DEFAULT_CV_STYLING } from "./CVStylePanel";
 import { CVMatchAndAuditPanel } from "./CVMatchAndAuditPanel";
+import { KBAddSectionModal } from "./KBAddSectionModal";
+import { KBSectionImportModal } from "./KBSectionImportModal";
+import { KBContactImportModal } from "./KBContactImportModal";
+import {
+  computeContactFieldDiffs,
+  prepareClonedKBSectionForCV,
+  type ContactFieldDiff,
+  type ContactFieldKey,
+} from "./kbImportUtils";
 import { ThemeToggle } from "../ui/ThemeToggle";
 import { CVPageContainer, NewPageDropZone } from "./CVPageContainer";
 import {
@@ -275,6 +284,17 @@ export const CVEditor: React.FC<CVEditorProps> = ({
   // Header & Contact Info inline accordion on Level 1 (collapsed by default)
   const [isHeaderExpanded, setIsHeaderExpanded] = useState<boolean>(false);
   const [isAddSectionOpen, setIsAddSectionOpen] = useState<boolean>(false);
+
+  // Knowledge Base Import State (shared across Level 1, Level 2 & Contact Header)
+  const [kbProfile, setKbProfile] = useState<CandidateProfileRead | null>(null);
+  const [isLoadingKB, setIsLoadingKB] = useState<boolean>(false);
+  const [kbError, setKbError] = useState<string | null>(null);
+  const [kbImportSectionId, setKbImportSectionId] = useState<string | null>(
+    null
+  );
+  const [contactImportDiffs, setContactImportDiffs] = useState<
+    ContactFieldDiff[] | null
+  >(null);
 
   // Multi-select state on Level 1 (Ctrl/Cmd + click, Shift + click)
   const [selectedSectionIds, setSelectedSectionIds] = useState<Set<string>>(
@@ -1245,6 +1265,162 @@ export const CVEditor: React.FC<CVEditorProps> = ({
     setActiveSectionId(newBlock.id);
   }, [activeLanguage]);
 
+  // ==========================================
+  // Knowledge Base Fetching & Independent Cloning
+  // ==========================================
+  const fetchKBProfile = useCallback(async (): Promise<CandidateProfileRead | null> => {
+    try {
+      setIsLoadingKB(true);
+      setKbError(null);
+      const profile = await api.candidate.get();
+      setKbProfile(profile);
+      return profile;
+    } catch (err: unknown) {
+      const message =
+        err instanceof ApiError
+          ? err.status === 404
+            ? "Baza wiedzy nie została jeszcze utworzona."
+            : err.detail
+          : "Nie udało się połączyć z bazą wiedzy.";
+      setKbError(message);
+      return null;
+    } finally {
+      setIsLoadingKB(false);
+    }
+  }, []);
+
+  const showImportToast = useCallback(
+    (baseMessage: string) => {
+      if (activeLanguage === "en") {
+        const suffix = onRefineBlock
+          ? " CV jest w języku angielskim — możesz przetłumaczyć sekcję przyciskiem „AI”."
+          : " CV jest w języku angielskim — pamiętaj o ewentualnym przetłumaczeniu treści.";
+        toast.success(`${baseMessage}${suffix}`);
+      } else {
+        toast.success(baseMessage);
+      }
+    },
+    [activeLanguage, onRefineBlock, toast]
+  );
+
+  const handleOpenAddSectionModal = useCallback(() => {
+    setIsAddSectionOpen(true);
+    void fetchKBProfile();
+  }, [fetchKBProfile]);
+
+  const handleAddSectionFromKB = useCallback(
+    (kbSection: CandidateSectionBlock) => {
+      const existingIds = new Set(
+        layoutSchemaRef.current.sections.map((s) => s.id)
+      );
+      const cloned = prepareClonedKBSectionForCV(kbSection, existingIds);
+      setLayoutSchema((prev) => ({
+        ...prev,
+        sections: [...prev.sections, cloned],
+      }));
+      setIsAddSectionOpen(false);
+      setSectionFocusTarget(null);
+      setActiveSectionId(cloned.id);
+      showImportToast(
+        `Dodano sekcję „${cloned.title || cloned.id}” z bazy wiedzy.`
+      );
+    },
+    [showImportToast]
+  );
+
+  const handleOpenKBSectionImport = useCallback(
+    (sectionId: string) => {
+      setKbImportSectionId(sectionId);
+      void fetchKBProfile();
+    },
+    [fetchKBProfile]
+  );
+
+  const handleApplyKBSectionImport = useCallback(
+    (updatedSection: CandidateSectionBlock, summaryText: string) => {
+      updateSectionBlock(updatedSection);
+      setKbImportSectionId(null);
+      showImportToast(summaryText);
+    },
+    [showImportToast, updateSectionBlock]
+  );
+
+  const applyContactKeysFromDiffs = useCallback(
+    (diffs: ContactFieldDiff[], selectedKeys: ContactFieldKey[]) => {
+      const keySet = new Set(selectedKeys);
+      const toApply = diffs.filter((d) => keySet.has(d.key));
+      if (toApply.length === 0) return;
+
+      hasEditedHeaderRef.current = true;
+      setLayoutSchema((prev) => {
+        let nextFullName = prev.full_name;
+        const nextContact: CandidateContactInfo = {
+          ...(prev.contact_info || {}),
+        };
+
+        for (const item of toApply) {
+          if (item.key === "full_name") {
+            nextFullName = item.kbValue;
+          } else {
+            nextContact[item.key] = item.kbValue;
+          }
+        }
+
+        return {
+          ...prev,
+          full_name: nextFullName,
+          contact_info: nextContact,
+        };
+      });
+
+      toast.success(
+        `Uzupełniono dane kontaktowe z bazy wiedzy (${toApply.length}).`
+      );
+    },
+    [toast]
+  );
+
+  const handleImportContactFromKB = useCallback(async () => {
+    const profile = await fetchKBProfile();
+    if (!profile) {
+      toast.error("Nie udało się wczytać danych kontaktowych z bazy wiedzy.");
+      return;
+    }
+
+    const current = layoutSchemaRef.current;
+    const diffs = computeContactFieldDiffs(
+      current.full_name,
+      current.contact_info,
+      profile
+    );
+
+    if (diffs.length === 0) {
+      toast.info("Dane kontaktowe w CV są już zgodne z bazą wiedzy.");
+      return;
+    }
+
+    const hasConflicts = diffs.some((d) => d.isConflict);
+    if (!hasConflicts) {
+      applyContactKeysFromDiffs(
+        diffs,
+        diffs.map((d) => d.key)
+      );
+      return;
+    }
+
+    setContactImportDiffs(diffs);
+  }, [applyContactKeysFromDiffs, fetchKBProfile, toast]);
+
+  const kbImportTargetSection = useMemo(
+    () =>
+      kbImportSectionId
+        ? layoutSchema.sections.find(
+            (s) => s.id === kbImportSectionId && s.type !== "pagebreak"
+          ) ?? null
+        : null,
+    [kbImportSectionId, layoutSchema.sections]
+  );
+
   // Candidate Details Handlers
   const handleUpdateFullName = useCallback((name: string) => {
     hasEditedHeaderRef.current = true;
@@ -1376,6 +1552,8 @@ export const CVEditor: React.FC<CVEditorProps> = ({
   );
 
   const renderSectionForm = (sec: CandidateSectionBlock) => {
+    const openSectionKBImport = () => handleOpenKBSectionImport(sec.id);
+
     switch (sec.type) {
       case "summary":
         return (
@@ -1383,6 +1561,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
             key={sec.id}
             block={sec as SummarySectionBlock}
             onChange={updateSectionBlock}
+            onImportFromKB={openSectionKBImport}
           />
         );
       case "skills":
@@ -1392,6 +1571,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
             block={sec as SkillsSectionBlock}
             onChange={updateSectionBlock}
             focusTarget={sectionFocusTarget}
+            onImportFromKB={openSectionKBImport}
           />
         );
       case "experience":
@@ -1401,6 +1581,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
             block={sec as ExperienceSectionBlock}
             onChange={updateSectionBlock}
             focusTarget={sectionFocusTarget}
+            onImportFromKB={openSectionKBImport}
           />
         );
       case "projects":
@@ -1410,6 +1591,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
             block={sec as ProjectsSectionBlock}
             onChange={updateSectionBlock}
             focusTarget={sectionFocusTarget}
+            onImportFromKB={openSectionKBImport}
           />
         );
       case "education":
@@ -1419,6 +1601,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
             block={sec as EducationSectionBlock}
             onChange={updateSectionBlock}
             focusTarget={sectionFocusTarget}
+            onImportFromKB={openSectionKBImport}
           />
         );
       case "certificates":
@@ -1428,6 +1611,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
             block={sec as CertificatesSectionBlock}
             onChange={updateSectionBlock}
             focusTarget={sectionFocusTarget}
+            onImportFromKB={openSectionKBImport}
           />
         );
       case "languages":
@@ -1437,6 +1621,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
             block={sec as LanguagesSectionBlock}
             onChange={updateSectionBlock}
             focusTarget={sectionFocusTarget}
+            onImportFromKB={openSectionKBImport}
           />
         );
       case "trainings":
@@ -1446,6 +1631,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
             block={sec as TrainingsSectionBlock}
             onChange={updateSectionBlock}
             focusTarget={sectionFocusTarget}
+            onImportFromKB={openSectionKBImport}
           />
         );
       case "achievements":
@@ -1455,6 +1641,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
             block={sec as AchievementsSectionBlock}
             onChange={updateSectionBlock}
             focusTarget={sectionFocusTarget}
+            onImportFromKB={openSectionKBImport}
           />
         );
       case "interests":
@@ -1463,6 +1650,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
             key={sec.id}
             block={sec as InterestsSectionBlock}
             onChange={updateSectionBlock}
+            onImportFromKB={openSectionKBImport}
           />
         );
       case "clause":
@@ -1471,6 +1659,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
             key={sec.id}
             block={sec as ClauseSectionBlock}
             onChange={updateSectionBlock}
+            onImportFromKB={openSectionKBImport}
           />
         );
       default:
@@ -1479,6 +1668,7 @@ export const CVEditor: React.FC<CVEditorProps> = ({
             key={sec.id}
             block={sec as CustomSectionBlock}
             onChange={updateSectionBlock}
+            onImportFromKB={openSectionKBImport}
           />
         );
     }
@@ -1866,6 +2056,8 @@ export const CVEditor: React.FC<CVEditorProps> = ({
                   onUpdateJobTitle={handleUpdateJobTitle}
                   onApplySuggestedJobTitle={handleApplySuggestedJobTitle}
                   onUpdateContactInfo={handleUpdateContactInfo}
+                  onImportFromKB={() => void handleImportContactFromKB()}
+                  isLoadingKB={isLoadingKB}
                 />
 
                 {/* Compact Sections List Heading */}
@@ -1962,64 +2154,17 @@ export const CVEditor: React.FC<CVEditorProps> = ({
                   </DragOverlay>
                 </DndContext>
 
-                {/* Add Section Picker */}
-                <div className="pt-0.5 pb-5 space-y-2.5">
-                  {!isAddSectionOpen ? (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => setIsAddSectionOpen(true)}
-                      className="rounded-xl border-dashed border-slate-300 dark:border-neutral-800 dark:bg-neutral-900/60 hover:border-brand-500 dark:hover:border-brand-400 hover:text-brand-600 dark:hover:text-brand-400 hover:bg-brand-50/40 dark:hover:bg-neutral-900 py-2.5 text-xs font-semibold w-full shadow-none"
-                    >
-                      <Plus className="h-3.5 w-3.5 mr-1.5" />
-                      Dodaj sekcję do CV
-                    </Button>
-                  ) : (
-                    <div className="rounded-xl border border-slate-200/80 dark:border-transparent bg-white dark:bg-neutral-900 p-4 space-y-3 shadow-none">
-                      <div className="flex items-center justify-between gap-2">
-                        <div>
-                          <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-neutral-200">
-                            Wybierz sekcję do dodania
-                          </h4>
-                          <p className="text-[11px] text-slate-500 dark:text-neutral-400 mt-0.5">
-                            Nowa sekcja zostanie dodana na końcu ostatniej strony
-                            i otwarta do edycji.
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setIsAddSectionOpen(false)}
-                          className="h-7 w-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-stone-100 dark:text-neutral-500 dark:hover:text-white dark:hover:bg-neutral-800 transition-colors cursor-pointer"
-                          aria-label="Zamknij wybór sekcji"
-                        >
-                          <X className="h-4 w-4" />
-                        </button>
-                      </div>
-
-                      <div className="flex flex-wrap gap-2">
-                        {missingStandardSections.map((opt) => (
-                          <button
-                            key={opt.type}
-                            type="button"
-                            onClick={() => addStandardSection(opt)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200/80 dark:border-transparent bg-stone-50 hover:bg-brand-50 hover:border-brand-300 hover:text-brand-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700 dark:hover:text-white transition-colors cursor-pointer"
-                          >
-                            {getSectionIcon(opt.type)}
-                            <span>{opt.label}</span>
-                          </button>
-                        ))}
-
-                        <button
-                          type="button"
-                          onClick={addCustomSection}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-dashed border-brand-300 dark:border-brand-500/40 bg-brand-50/50 hover:bg-brand-100/70 text-brand-700 dark:bg-brand-950/40 dark:text-brand-300 dark:hover:bg-brand-900/50 transition-colors cursor-pointer"
-                        >
-                          <FolderPlus className="h-3.5 w-3.5 shrink-0" />
-                          <span>Własna sekcja</span>
-                        </button>
-                      </div>
-                    </div>
-                  )}
+                {/* Add Section Trigger (Opens unified KB + Empty Templates Modal) */}
+                <div className="pt-0.5 pb-5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleOpenAddSectionModal}
+                    className="rounded-xl border-dashed border-slate-300 dark:border-neutral-800 dark:bg-neutral-900/60 hover:border-brand-500 dark:hover:border-brand-400 hover:text-brand-600 dark:hover:text-brand-400 hover:bg-brand-50/40 dark:hover:bg-neutral-900 py-2.5 text-xs font-semibold w-full shadow-none"
+                  >
+                    <Plus className="h-3.5 w-3.5 mr-1.5" />
+                    Dodaj sekcję do CV
+                  </Button>
                 </div>
               </>
             )}
@@ -2068,6 +2213,46 @@ export const CVEditor: React.FC<CVEditorProps> = ({
           />
         </div>
       </div>
+
+      {/* Unified Level 1 Add Section Modal (KB + Empty Templates) */}
+      <KBAddSectionModal
+        isOpen={isAddSectionOpen}
+        onClose={() => setIsAddSectionOpen(false)}
+        existingSections={layoutSchema.sections}
+        missingStandardSections={missingStandardSections}
+        kbProfile={kbProfile}
+        isLoadingKB={isLoadingKB}
+        kbError={kbError}
+        onRetryKB={() => void fetchKBProfile()}
+        onAddFromKB={handleAddSectionFromKB}
+        onAddStandardEmpty={addStandardSection}
+        onAddCustomEmpty={addCustomSection}
+      />
+
+      {/* Level 2 Section Import Modal (Items / Categories / Text from KB) */}
+      <KBSectionImportModal
+        isOpen={Boolean(kbImportTargetSection)}
+        onClose={() => setKbImportSectionId(null)}
+        targetSection={kbImportTargetSection}
+        kbProfile={kbProfile}
+        isLoadingKB={isLoadingKB}
+        kbError={kbError}
+        onRetryKB={() => void fetchKBProfile()}
+        onApplyImport={handleApplyKBSectionImport}
+      />
+
+      {/* Header Contact Conflict Resolution Modal */}
+      <KBContactImportModal
+        isOpen={Boolean(contactImportDiffs)}
+        onClose={() => setContactImportDiffs(null)}
+        diffs={contactImportDiffs ?? []}
+        onApply={(selectedKeys) => {
+          if (contactImportDiffs) {
+            applyContactKeysFromDiffs(contactImportDiffs, selectedKeys);
+          }
+          setContactImportDiffs(null);
+        }}
+      />
 
       {/* Inline AI Refinement Modal with Contextual Actions, Entry Scope & Diff Preview */}
       {onRefineBlock &&

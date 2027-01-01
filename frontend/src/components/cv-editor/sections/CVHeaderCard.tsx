@@ -1,5 +1,5 @@
 import React from "react";
-import { User, ChevronDown, Sparkles } from "lucide-react";
+import { User, ChevronDown, Sparkles, Database, Loader2 } from "lucide-react";
 import type { CandidateContactInfo } from "../../../types";
 import { Input } from "../../ui/Input";
 import { cn } from "../../../lib/utils";
@@ -15,6 +15,8 @@ export interface CVHeaderCardProps {
   onUpdateJobTitle: (title: string) => void;
   onApplySuggestedJobTitle: () => void;
   onUpdateContactInfo: (field: keyof CandidateContactInfo, value: string) => void;
+  onImportFromKB?: () => void;
+  isLoadingKB?: boolean;
 }
 
 export const CVHeaderCard: React.FC<CVHeaderCardProps> = React.memo(
@@ -29,6 +31,8 @@ export const CVHeaderCard: React.FC<CVHeaderCardProps> = React.memo(
     onUpdateJobTitle,
     onApplySuggestedJobTitle,
     onUpdateContactInfo,
+    onImportFromKB,
+    isLoadingKB = false,
   }) => {
     return (
       <div className="rounded-xl border border-slate-200/80 dark:border-transparent bg-white dark:bg-neutral-900 shadow-none transition-colors">
@@ -58,7 +62,27 @@ export const CVHeaderCard: React.FC<CVHeaderCardProps> = React.memo(
         </button>
 
         {isExpanded && (
-          <div className="border-t border-slate-100 dark:border-neutral-800/80 px-3.5 pb-3.5 pt-3">
+          <div className="border-t border-slate-100 dark:border-neutral-800/80 px-3.5 pb-3.5 pt-3 space-y-3">
+            {onImportFromKB && (
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-neutral-800/70">
+                <span className="text-[11px] text-slate-500 dark:text-neutral-400">
+                  Dane kontaktowe dla tego CV
+                </span>
+                <button
+                  type="button"
+                  onClick={onImportFromKB}
+                  disabled={isLoadingKB}
+                  className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-xs font-semibold text-brand-700 dark:text-brand-300 bg-brand-50/80 hover:bg-brand-100 dark:bg-brand-950/45 dark:hover:bg-brand-900/60 border border-brand-200/70 dark:border-transparent transition-colors cursor-pointer disabled:opacity-60 outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
+                >
+                  {isLoadingKB ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
+                  ) : (
+                    <Database className="h-3.5 w-3.5 shrink-0" />
+                  )}
+                  <span>Uzupełnij z bazy wiedzy</span>
+                </button>
+              </div>
+            )}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Input
                 label="Imię i nazwisko kandydata"

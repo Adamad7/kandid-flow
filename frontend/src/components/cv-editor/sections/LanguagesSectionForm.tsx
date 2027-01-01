@@ -1,5 +1,5 @@
 import React from "react";
-import { Plus } from "lucide-react";
+import { Database, Plus } from "lucide-react";
 import type { LanguageItem, LanguagesSectionBlock } from "../../../types";
 import { SUGGESTED_LANGUAGE_LEVELS } from "../../../lib/constants";
 import { Button } from "../../ui/Button";
@@ -14,10 +14,11 @@ export interface LanguagesSectionFormProps {
   block: LanguagesSectionBlock;
   onChange: (updated: LanguagesSectionBlock) => void;
   focusTarget?: SectionFocusTarget | null;
+  onImportFromKB?: () => void;
 }
 
 export const LanguagesSectionForm: React.FC<LanguagesSectionFormProps> = React.memo(
-  ({ block, onChange, focusTarget }) => {
+  ({ block, onChange, focusTarget, onImportFromKB }) => {
     const items = block.items || [];
     const {
       expandedIndices,
@@ -150,7 +151,7 @@ export const LanguagesSectionForm: React.FC<LanguagesSectionFormProps> = React.m
           </div>
         )}
 
-        <div className="pt-1">
+        <div className="pt-1 flex flex-wrap items-center gap-2">
           <Button
             size="sm"
             variant="outline"
@@ -158,8 +159,19 @@ export const LanguagesSectionForm: React.FC<LanguagesSectionFormProps> = React.m
             className="text-xs h-8 text-brand-600 dark:text-brand-400 border-brand-200 dark:border-transparent dark:bg-neutral-800 dark:hover:bg-neutral-700 hover:bg-brand-50 rounded-xl font-semibold"
           >
             <Plus className="h-3.5 w-3.5 mr-1" />
-            Dodaj język
+            Dodaj pusty język
           </Button>
+          {onImportFromKB && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={onImportFromKB}
+              className="text-xs h-8 text-slate-700 dark:text-neutral-200 border-slate-200 dark:border-transparent dark:bg-neutral-800 dark:hover:bg-neutral-700 hover:bg-stone-100 rounded-xl font-semibold"
+            >
+              <Database className="h-3.5 w-3.5 mr-1.5 text-brand-600 dark:text-brand-400" />
+              Dodaj język z bazy wiedzy
+            </Button>
+          )}
         </div>
       </div>
     );
